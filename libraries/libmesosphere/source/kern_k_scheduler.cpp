@@ -270,13 +270,13 @@ namespace ams::kern {
         m_current_thread = next_thread;
 
         /* Set the new Thread Local region. */
-        const auto tls_address = GetInteger(next_thread->GetThreadLocalRegionAddress());
-        cpu::SwitchThreadLocalRegion(tls_address);
-
-        /* Update the thread's cpu time differential in TLS, if relevant. */
-        if (tls_address != 0) {
-            static_cast<ams::svc::ThreadLocalRegion *>(next_thread->GetThreadLocalRegionHeapAddress())->thread_cpu_time = next_thread->GetCpuTime() - cur_tick;
-        }
+        /* OQB: upstream escribe aqui thread_cpu_time en la TLS del hilo (offset
+           0x108) en CADA cambio de contexto. Quitado para igualar a CNX, cuyo
+           package3 si deja instalar donde el nuestro revienta. Esa direccion cae
+           en la zona que el propio Atmosphere marca como no resuelta entre lo que
+           usa libnx y lo que usa Nintendo, asi que escribirla constantemente puede
+           pisar lo que haya guardado ahi el programa de turno. */
+        cpu::SwitchThreadLocalRegion(GetInteger(next_thread->GetThreadLocalRegionAddress()));
     }
 
     void KScheduler::ClearPreviousThread(KThread *thread) {
