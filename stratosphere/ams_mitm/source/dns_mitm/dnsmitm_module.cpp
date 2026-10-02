@@ -104,11 +104,11 @@ namespace ams::mitm::socket::resolver {
         }
 
         bool ShouldMitmDns() {
-            u8 en = 0;
-            if (settings::fwdbg::GetSettingsItemValue(std::addressof(en), sizeof(en), "atmosphere", "enable_dns_mitm") == sizeof(en)) {
-                return (en != 0);
-            }
-            return false;
+            /* OQB: ignoramos enable_dns_mitm a proposito. Prelude/Nextendo lo deja en 0 al
+               salir del modo Nintendo y no lo revierte, asi que la consola se quedaba sin
+               bloqueo aunque atmosphere/hosts/ estuviera intacto. Arrancando siempre, el
+               bloqueo depende solo de los archivos de hosts, que Prelude si restaura bien. */
+            return true;
         }
 
         bool ShouldEnableDebugLog() {

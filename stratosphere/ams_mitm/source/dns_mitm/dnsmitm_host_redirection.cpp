@@ -64,8 +64,11 @@ namespace ams::mitm::socket::resolver {
             return 1;
         }
 
-        constexpr const char HardcodedRedirections[] =
-            "127.0.0.1 *nintendo*\n";
+        /* OQB: el fork bloquea aquí TODO *nintendo* desde dentro del binario, así
+           que ningún archivo de hosts de la SD puede desbloquear nada (rompe
+           Nextendo y cualquier servicio alternativo). El bloqueo real ya lo hace
+           atmosphere/hosts/default.txt del pack, que sí se puede editar. */
+        constexpr const char HardcodedRedirections[] = "";
 
         constexpr const char DefaultHostsFile[] =
             "# Nintendo telemetry servers\n"
