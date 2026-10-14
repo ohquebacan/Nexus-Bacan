@@ -27,7 +27,9 @@ namespace ams::secmon {
         SecureMonitorConfigurationFlag_IsDevelopmentFunctionEnabledForUser    = (1u << 2),
         SecureMonitorConfigurationFlag_DisableUserModeExceptionHandlers       = (1u << 3),
         SecureMonitorConfigurationFlag_EnableUserModePerformanceCounterAccess = (1u << 4),
-        SecureMonitorConfigurationFlag_DisableBlankCalibrationBinary          = (1u << 5),
+        /* OQB: bit 5 con el significado oficial (blanquear). El fork 1.12.2 lo invirtio a «no blanquear», pero Hekate
+           lo pone con el significado oficial (EXO_FLAG_CAL0_BLANKING) al leer exosphere.ini, y por fss0 el ajuste quedaba al revés. */
+        SecureMonitorConfigurationFlag_ShouldUseBlankCalibrationBinary        = (1u << 5),
         SecureMonitorConfigurationFlag_AllowWritingToCalibrationBinarySysmmc  = (1u << 6),
         SecureMonitorConfigurationFlag_ForceEnableUsb30                       = (1u << 7),
         SecureMonitorConfigurationFlag_BootConfigMemoryModeEnabled            = (1u << 8),
@@ -39,7 +41,7 @@ namespace ams::secmon {
         SecureMonitorConfigurationFlag_DisableEmbeddedPatchesShift            = 9,
         SecureMonitorConfigurationFlag_DisableEmbeddedPatchesMask             = (0x7u << SecureMonitorConfigurationFlag_DisableEmbeddedPatchesShift),
 
-        SecureMonitorConfigurationFlag_Default = SecureMonitorConfigurationFlag_IsDevelopmentFunctionEnabledForKernel,
+        SecureMonitorConfigurationFlag_Default = SecureMonitorConfigurationFlag_IsDevelopmentFunctionEnabledForKernel | SecureMonitorConfigurationFlag_ShouldUseBlankCalibrationBinary,
     };
 
     struct SecureMonitorStorageConfiguration {
@@ -108,7 +110,13 @@ namespace ams::secmon {
         constexpr bool IsDevelopmentFunctionEnabledForUser()    const { return (this->flags[0] & SecureMonitorConfigurationFlag_IsDevelopmentFunctionEnabledForUser)    != 0; }
         constexpr bool DisableUserModeExceptionHandlers()       const { return (this->flags[0] & SecureMonitorConfigurationFlag_DisableUserModeExceptionHandlers)       != 0; }
         constexpr bool EnableUserModePerformanceCounterAccess() const { return (this->flags[0] & SecureMonitorConfigurationFlag_EnableUserModePerformanceCounterAccess) != 0; }
-        constexpr bool ShouldUseBlankCalibrationBinary()        const { return (this->flags[0] & SecureMonitorConfigurationFlag_DisableBlankCalibrationBinary)          == 0; }
+        /* OQB: el fork devolvia true a secas, ignorando exosphere.ini. Eso deja la
+           consola sin numero de serie pase lo que pase, y entonces Nextendo no la
+           puede identificar. Se devuelve el mando al ajuste, conservando el
+           blanqueo en SecureMonitorConfigurationFlag_Default: sin exosphere.ini, o
+           con blank_prodinfo en 1, se blanquea igual que antes; solo quien lo ponga
+           en 0 a proposito presenta su serial real. */
+        constexpr bool ShouldUseBlankCalibrationBinary()        const { return (this->flags[0] & SecureMonitorConfigurationFlag_ShouldUseBlankCalibrationBinary)        != 0; }
         constexpr bool AllowWritingToCalibrationBinarySysmmc()  const { return (this->flags[0] & SecureMonitorConfigurationFlag_AllowWritingToCalibrationBinarySysmmc)  != 0; }
         constexpr bool IsUsb30ForceEnabled()                    const { return (this->flags[0] & SecureMonitorConfigurationFlag_ForceEnableUsb30)                       != 0; }
         constexpr bool IsBootConfigMemoryModeEnabled()          const { return (this->flags[0] & SecureMonitorConfigurationFlag_BootConfigMemoryModeEnabled)            != 0; }

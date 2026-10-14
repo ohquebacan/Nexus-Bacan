@@ -557,18 +557,18 @@ namespace ams::nxboot {
                                 }
                             } else if (std::strcmp(entry.key, "blank_prodinfo_sysmmc") == 0) {
                                 if (!emummc_enabled) {
-                                    if (entry.value[0] == '0') {
-                                        storage_ctx.flags[0] |= secmon::SecureMonitorConfigurationFlag_DisableBlankCalibrationBinary;
+                                    if (entry.value[0] == '1') {
+                                        storage_ctx.flags[0] |= secmon::SecureMonitorConfigurationFlag_ShouldUseBlankCalibrationBinary;
                                     } else {
-                                        storage_ctx.flags[0] &= ~secmon::SecureMonitorConfigurationFlag_DisableBlankCalibrationBinary;
+                                        storage_ctx.flags[0] &= ~secmon::SecureMonitorConfigurationFlag_ShouldUseBlankCalibrationBinary;
                                     }
                                 }
                             } else if (std::strcmp(entry.key, "blank_prodinfo_emummc") == 0) {
                                 if (emummc_enabled) {
-                                    if (entry.value[0] == '0') {
-                                        storage_ctx.flags[0] |= secmon::SecureMonitorConfigurationFlag_DisableBlankCalibrationBinary;
+                                    if (entry.value[0] == '1') {
+                                        storage_ctx.flags[0] |= secmon::SecureMonitorConfigurationFlag_ShouldUseBlankCalibrationBinary;
                                     } else {
-                                        storage_ctx.flags[0] &= ~secmon::SecureMonitorConfigurationFlag_DisableBlankCalibrationBinary;
+                                        storage_ctx.flags[0] &= ~secmon::SecureMonitorConfigurationFlag_ShouldUseBlankCalibrationBinary;
                                     }
                                 }
                             } else if (std::strcmp(entry.key, "allow_writing_to_cal_sysmmc") == 0) {
