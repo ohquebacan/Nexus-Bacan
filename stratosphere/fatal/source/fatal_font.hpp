@@ -27,6 +27,9 @@ namespace ams::fatal::srv::font {
     u32 GetX();
     u32 GetY();
     void SetFontSize(float fsz);
+    void SetFontSizeEm(float px);
+    u32 GetAscentPixels();
+    u32 MeasureString(const char *str);
     void AddSpacingLines(float num_lines);
     void PrintLine(const char *str);
     void PrintFormatLine(const char *format, ...);

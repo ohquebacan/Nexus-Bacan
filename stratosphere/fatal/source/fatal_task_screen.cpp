@@ -17,6 +17,7 @@
 #include "fatal_task_screen.hpp"
 #include "fatal_config.hpp"
 #include "fatal_font.hpp"
+#include "fatal_oqb_screen.hpp"
 
 namespace ams::fatal::srv {
 
@@ -104,6 +105,136 @@ namespace ams::fatal::srv {
             tmp_pos += ((y%16)/8)*512 + ((x%32)/16)*256 + ((y%8)/2)*64 + ((x%16)/8)*32 + (y%2)*16 + (x%8)*2;//This line is a modified version of code from the Tegra X1 datasheet.
 
             return tmp_pos / 2;
+        }
+
+        /* OQB: modo de prueba para mostrar la pantalla sin un fallo real. La app
+           OQB-PruebaError deja en este archivo el programa a simular: 16 cifras hex y,
+           opcional, un nombre. Solo se obedece si el error lo lanzó el homebrew (el
+           Álbum o un forwarder), y el archivo se borra al leerlo para que no quede
+           pegado al siguiente error de verdad. */
+        constexpr const char RutaPrueba[] = "sdmc:/atmosphere/config/oqb-prueba-error.txt";
+
+        bool LeerPrueba(u64 lanzador, u64 &id, char *nombre, size_t nombre_len) {
+            if (lanzador != 0x010000000000100Dul && (lanzador >> 56) != 0x05) {
+                return false;
+            }
+
+            char texto[64] = {};
+            {
+                fs::FileHandle f;
+                if (R_FAILED(fs::OpenFile(std::addressof(f), RutaPrueba, fs::OpenMode_Read))) {
+                    return false;
+                }
+                ON_SCOPE_EXIT { fs::CloseFile(f); };
+                size_t leido = 0;
+                if (R_FAILED(fs::ReadFile(std::addressof(leido), f, 0, texto, sizeof(texto) - 1))) {
+                    return false;
+                }
+            }
+            R_DISCARD(fs::DeleteFile(RutaPrueba));
+
+            u64 valor = 0;
+            size_t i = 0;
+            for (; i < 16; ++i) {
+                const char c = texto[i];
+                const u32 d = (c >= '0' && c <= '9') ? c - '0' : (c >= 'a' && c <= 'f') ? c - 'a' + 10 : (c >= 'A' && c <= 'F') ? c - 'A' + 10 : 0x10;
+                if (d == 0x10) {
+                    return false;
+                }
+                valor = (valor << 4) | d;
+            }
+            id = valor;
+
+            size_t j = 0;
+            for (i = 17; texto[i] != '\0' && texto[i] != '\n' && texto[i] != '\r' && j + 1 < nombre_len; ++i) {
+                nombre[j++] = texto[i];
+            }
+            nombre[j] = '\0';
+            return true;
+        }
+
+        /* OQB: nombre de la app de homebrew que cayó. Cuando el fallo viene de creport,
+           su informe ya está en crash_reports (lo guarda antes de llamar a fatal), y la
+           línea del PC dice en qué módulo estaba: "PC: 0000003feeca74 (tinfoil + 0x2eca74)".
+           Solo se usa si la dirección coincide con el PC de este fallo, así nunca se
+           toma el nombre de una caída anterior. */
+        bool LeerNombreApp(u64 programa, u64 pc, char *nombre, size_t nombre_len) {
+            char sufijo[32];
+            util::SNPrintf(sufijo, sizeof(sufijo), "_%016lx.log", programa);
+            const size_t sufijo_len = std::strlen(sufijo);
+
+            /* El informe más nuevo de este programa: el nombre empieza con la fecha. */
+            char mejor[fs::EntryNameLengthMax + 1] = {};
+            {
+                fs::DirectoryHandle dir;
+                if (R_FAILED(fs::OpenDirectory(std::addressof(dir), "sdmc:/atmosphere/crash_reports", fs::OpenDirectoryMode_File))) {
+                    return false;
+                }
+                ON_SCOPE_EXIT { fs::CloseDirectory(dir); };
+
+                fs::DirectoryEntry entradas[4];
+                s64 n = 0;
+                while (R_SUCCEEDED(fs::ReadDirectory(std::addressof(n), entradas, dir, util::size(entradas))) && n > 0) {
+                    for (s64 i = 0; i < n; ++i) {
+                        const char *e = entradas[i].name;
+                        const size_t len = std::strlen(e);
+                        if (len > sufijo_len && std::strcmp(e + len - sufijo_len, sufijo) == 0 && std::strcmp(e, mejor) > 0) {
+                            util::SNPrintf(mejor, sizeof(mejor), "%s", e);
+                        }
+                    }
+                }
+            }
+            if (mejor[0] == '\0') {
+                return false;
+            }
+
+            char ruta[fs::EntryNameLengthMax + 1];
+            util::SNPrintf(ruta, sizeof(ruta), "sdmc:/atmosphere/crash_reports/%s", mejor);
+            char texto[0x1000] = {};
+            {
+                fs::FileHandle f;
+                if (R_FAILED(fs::OpenFile(std::addressof(f), ruta, fs::OpenMode_Read))) {
+                    return false;
+                }
+                ON_SCOPE_EXIT { fs::CloseFile(f); };
+                size_t leido = 0;
+                if (R_FAILED(fs::ReadFile(std::addressof(leido), f, 0, texto, sizeof(texto) - 1))) {
+                    return false;
+                }
+            }
+
+            const char *hilo = std::strstr(texto, "Crashed Thread Info:");
+            const char *linea = hilo ? std::strstr(hilo, "PC:") : nullptr;
+            if (linea == nullptr) {
+                return false;
+            }
+            linea += 3;
+            while (*linea == ' ') {
+                ++linea;
+            }
+
+            u64 direccion = 0;
+            while ((*linea >= '0' && *linea <= '9') || (*linea >= 'a' && *linea <= 'f') || (*linea >= 'A' && *linea <= 'F')) {
+                const char c = *linea++;
+                direccion = (direccion << 4) | static_cast<u64>((c <= '9') ? c - '0' : ((c | 0x20) - 'a' + 10));
+            }
+            if (direccion != pc) {
+                return false;
+            }
+
+            /* "(tinfoil + 0x...)": los módulos sin nombre salen como "([f35b0f5b] + ...)". */
+            const char *abre = std::strchr(linea, '(');
+            if (abre == nullptr || abre[1] == '[') {
+                return false;
+            }
+            ++abre;
+            size_t j = 0;
+            while (abre[j] != '\0' && abre[j] != ' ' && abre[j] != ')' && abre[j] != '\n' && j + 1 < nombre_len) {
+                nombre[j] = abre[j];
+                ++j;
+            }
+            nombre[j] = '\0';
+            return j > 0;
         }
 
         /* Task definitions. */
@@ -255,6 +386,37 @@ namespace ams::fatal::srv {
             /* Let the font manager know about our framebuffer. */
             font::ConfigureFontFramebuffer(tiled_buf, GetPixelOffset);
             font::SetFontColor(0xFFFF);
+
+            /* OQB: pantalla de error en español (fatal_oqb_screen.cpp). La de Atmosphère
+               queda debajo tal cual, sin usarse, para que rebasar sobre upstream no choque. */
+            {
+                u64 programa = static_cast<u64>(m_context->program_id);
+                char nombre_prueba[0x20] = {};
+                const bool prueba = LeerPrueba(static_cast<u64>(m_context->throw_program_id), programa, nombre_prueba, sizeof(nombre_prueba));
+                char nombre_app[0x40] = {};
+                if (prueba && (programa == 0x010000000000100Dul || (programa >> 56) == 0x05)) {
+                    util::SNPrintf(nombre_app, sizeof(nombre_app), "%s", nombre_prueba);
+                } else if (!prueba && m_context->is_creport && m_context->cpu_ctx.architecture == CpuContext::Architecture_Aarch64 &&
+                    (programa == 0x010000000000100Dul || (programa >> 56) == 0x05)) {
+                    LeerNombreApp(programa, m_context->cpu_ctx.aarch64_ctx.pc, nombre_app, sizeof(nombre_app));
+                }
+                const oqb::DatosPantalla datos = {
+                    .program_id       = programa,
+                    .modulo           = m_context->result.GetModule(),
+                    .descripcion      = m_context->result.GetDescription(),
+                    .version_distinta = exosphere::ResultVersionMismatch::Includes(m_context->result),
+                    /* El código de idioma son letras ASCII en orden: "es", "es-419"... */
+                    .ingles           = (config.GetLanguageCode() & 0xFFFF) != (static_cast<u64>('e') | (static_cast<u64>('s') << 8)),
+                    .nombre_proceso   = prueba ? nombre_prueba : m_context->proc_name,
+                    .nombre_app       = nombre_app,
+                    .firmware         = config.GetFirmwareVersion().display_version,
+                    .ams_major        = ATMOSPHERE_RELEASE_VERSION_MAJOR,
+                    .ams_minor        = ATMOSPHERE_RELEASE_VERSION_MINOR,
+                    .ams_micro        = ATMOSPHERE_RELEASE_VERSION_MICRO,
+                };
+                oqb::Dibujar(tiled_buf, FrameBufferRequiredSizeBytes / sizeof(*tiled_buf), GetPixelOffset, datos);
+                return;
+            }
 
             /* Draw a background. */
             for (size_t i = 0; i < FrameBufferRequiredSizeBytes / sizeof(*tiled_buf); i++) {

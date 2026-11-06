@@ -237,6 +237,45 @@ namespace ams::fatal::srv::font {
         g_mono_adv = adv_width * g_font_size;
     }
 
+    /* OQB: tamaño por em (como lo miden los programas de diseño), ancho de un texto y
+       ascendente, para la pantalla de error de OQB (fatal_oqb_screen.cpp). */
+    void SetFontSizeEm(float px) {
+        g_font_size = stbtt_ScaleForMappingEmToPixels(std::addressof(g_stb_font), px);
+
+        int ascent, descent, line_gap;
+        stbtt_GetFontVMetrics(std::addressof(g_stb_font), std::addressof(ascent), std::addressof(descent), std::addressof(line_gap));
+        g_font_line_pixels = (ascent - descent + line_gap) * g_font_size;
+
+        g_mono_adv = 0;
+    }
+
+    u32 GetAscentPixels() {
+        int ascent;
+        stbtt_GetFontVMetrics(std::addressof(g_stb_font), std::addressof(ascent), nullptr, nullptr);
+        return static_cast<u32>(ascent * g_font_size);
+    }
+
+    u32 MeasureString(const char *str) {
+        const size_t len = strlen(str);
+        float width = 0;
+        u32 prev_char = 0;
+        for (u32 i = 0; i < len; ) {
+            u32 cur_char;
+            ssize_t unit_count = decode_utf8(std::addressof(cur_char), reinterpret_cast<const u8 *>(str + i));
+            if (unit_count <= 0 || cur_char == '\n') break;
+            if (i > 0) {
+                width += g_font_size * stbtt_GetCodepointKernAdvance(std::addressof(g_stb_font), prev_char, cur_char);
+            }
+            i += unit_count;
+
+            int adv_width, left_side_bearing;
+            stbtt_GetCodepointHMetrics(std::addressof(g_stb_font), cur_char, std::addressof(adv_width), std::addressof(left_side_bearing));
+            width += static_cast<u32>(static_cast<u32>(adv_width) * g_font_size);
+            prev_char = cur_char;
+        }
+        return static_cast<u32>(width);
+    }
+
     void AddSpacingLines(float num_lines) {
         g_cur_x = g_line_x;
         g_cur_y += static_cast<u32>(g_font_line_pixels * num_lines);
