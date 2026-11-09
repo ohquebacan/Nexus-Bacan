@@ -242,6 +242,7 @@ namespace ams::fatal::srv::oqb {
             const char *sysmodule_t, *sysmodule_c, *sysmodule_p;
             const char *homebrew_t, *homebrew_c;
             const char *home_t, *home_c, *home_p;
+            const char *home_paso[4];
             const char *acceso_t, *acceso_c;
             const char *juego_t, *juego_c, *juego_p;
             const char *sistema_t, *sistema_c;
@@ -254,7 +255,7 @@ namespace ams::fatal::srv::oqb {
         constexpr Textos Es = {
             "Código de error", "Programa", "Informe guardado en la SD", "Más ayuda", "Escanéalo con", "tu teléfono", "Reiniciar", "Abrir Hekate",
             "Pulsa POWER para reiniciar.",
-            "Más detalle en OQB Updater › Herramientas › Diagnóstico de errores.",
+            "Más detalle en OQB Updater › Inicio › Estado.",
             "Si se repite sin homebrew abierto, es probable que sea una falla de la consola y no de los archivos: llévala a revisión.",
             "Falló %s", "Falló %s (sysmodule)", "Falló %s (acceso directo)",
             "Archivos de Atmosphère de versiones distintas",
@@ -269,8 +270,12 @@ namespace ams::fatal::srv::oqb {
             "Falló una app de homebrew",
             "La app que abriste se cerró por un error. Es probable que esté desactualizada o no funcione con este firmware. Si pasa con todas las apps, la causa es otra. Verifica que el HATS PACK esté instalado correctamente y actualizado.",
             "Falló el menú HOME",
-            "El menú principal se cerró por un error. Es probable que sea un tema o un menú alternativo causando el error. Si no instalaste ninguno, la causa es otra. Verifica que el HATS PACK esté instalado correctamente y actualizado.",
-            "Si pusiste un tema, en Hekate usa el payload OQB-LimpiaTema.",
+            "El menú principal se cerró por un error. Lo más probable es un tema o un menú alternativo (HomeNX, Switch U). Para quitarlo no hace falta sacar la SD ni usar la PC; si no tenías ninguno, verifica que el HATS PACK esté instalado correctamente y actualizado.",
+            nullptr,
+            {"Pulsa un botón de volumen (− o +) para abrir Hekate.",
+             "En Hekate toca «More Configs» y elige «LIMPIAR TEMA».",
+             "Elige «Limpiar tema» con POWER y confirma con VOL+.",
+             "Elige «Volver a hekate» y arranca tu CFW: el menú HOME vuelve al original."},
             "Falló un acceso directo",
             "El acceso directo se cerró por un error. Es probable que falle el acceso directo o la app a la que lleva. Verifica que el HATS PACK esté instalado correctamente o crea un nuevo acceso directo.",
             "Falló un juego",
@@ -292,7 +297,7 @@ namespace ams::fatal::srv::oqb {
         constexpr Textos En = {
             "Error code", "Program", "Report saved on the SD card", "More help", "Scan it with", "your phone", "Restart", "Open Hekate",
             "Press POWER to restart.",
-            "More details in OQB Updater › Tools › Error diagnostics.",
+            "More details in OQB Updater › Home › Status.",
             "If it happens again with no homebrew open, it is probably a hardware fault and not a file problem: take the console in for repair.",
             "%s crashed", "%s crashed (sysmodule)", "%s crashed (shortcut)",
             "Atmosphère files from different versions",
@@ -307,8 +312,12 @@ namespace ams::fatal::srv::oqb {
             "A homebrew app crashed",
             "The app you opened closed due to an error. It is probably outdated or not compatible with this firmware. If it happens with every app, the cause is something else. Make sure the HATS PACK is installed correctly and up to date.",
             "The HOME Menu crashed",
-            "The main menu closed due to an error. A theme or an alternative menu is probably causing it. If you didn't install either, the cause is something else. Make sure the HATS PACK is installed correctly and up to date.",
-            "If you installed a theme, use the OQB-LimpiaTema payload in Hekate.",
+            "The main menu closed due to an error. It is most likely a theme or an alternative menu (HomeNX, Switch U). You don't need to remove the SD card or use a PC to remove it; if you had neither, make sure the HATS PACK is installed correctly and up to date.",
+            nullptr,
+            {"Press a volume button (− or +) to open Hekate.",
+             "In Hekate tap «More Configs» and choose «LIMPIAR TEMA».",
+             "Choose «Limpiar tema» with POWER and confirm with VOL+.",
+             "Choose «Volver a hekate» and boot your CFW: the HOME Menu is back to the original."},
             "A shortcut crashed",
             "The shortcut closed due to an error. The shortcut or the app it opens is probably failing. Make sure the HATS PACK is installed correctly, or create a new shortcut.",
             "A game crashed",
@@ -426,7 +435,12 @@ namespace ams::fatal::srv::oqb {
         } else if (EsDelSistema(id) && MensajeHardware(datos.modulo, out)) {
             /* Ya está puesto. */
         } else if (id == MenuHome) {
-            Poner(out, T.home_t, T.home_c, T.home_p);
+            /* Casi siempre es un tema: los pasos exactos para quitarlo desde la misma
+               consola (Hekate > More Configs > LIMPIAR TEMA), sin SD ni PC. Sin el
+               paso del diagnostico: no cabe y aqui lo util es quitar el tema. */
+            Poner(out, T.home_t, T.home_c, nullptr);
+            for (int i = 0; i < 4; ++i) out.pasos[i] = T.home_paso[i];
+            return;
         } else if (EsForwarder(id)) {
             Poner(out, T.acceso_t, T.acceso_c, nullptr);
             if (con_nombre) {
