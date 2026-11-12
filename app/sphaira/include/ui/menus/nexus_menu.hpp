@@ -24,6 +24,12 @@ private:
     std::string path="/";
     std::vector<nexusapp::Item> files;
     std::vector<nexusapp::Game> games;
+    // Nexus Bacán: filtro de Tus juegos (L/R). vista guarda índices de games.
+    int filtro{};
+    std::vector<size_t> vista;
+    void ArmarVista();
+    bool PasaFiltro(const nexusapp::Game&,int) const;
+    nexusapp::Game* Elegido(){return selected<vista.size()?&games[vista[selected]]:nullptr;}
     std::vector<nexusapp::Placeholder> placeholders;
     std::vector<nexus::mods::Candidate> mods;
     std::string mod_folder="/atmosphere";

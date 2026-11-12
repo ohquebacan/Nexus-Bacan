@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/nexus_temas.hpp"
+#include "ui/nexus_confirmar.hpp"
 #include "ui/menus/nexus_menu.hpp"
 #include "ui/menus/manager_tools_menu.hpp"
 #include "ui/menus/extended_tools_menu.hpp"
@@ -178,7 +179,27 @@ size_t Menu::Count() const {
     if(page==Page::ModFolders)return files.size();
     if(page==Page::Queue)return packages.Entries().size();
     if(page==Page::Results)return batch_result?batch_result->items.size():0;
-    return page==Page::Home?view::HomeCount:page==Page::More?view::MoreCount:page==Page::Installed?games.size():(page==Page::Files || page==Page::Homebrew)?files.size():placeholders.size();
+    return page==Page::Home?view::HomeCount:page==Page::More?view::MoreCount:page==Page::Installed?vista.size():(page==Page::Files || page==Page::Homebrew)?files.size():placeholders.size();
+}
+bool Menu::PasaFiltro(const nexusapp::Game& g,int f) const{
+    const bool atajo=!g.homebrew_path.empty()||!g.forwarder_path.empty();
+    const bool en_usb=!g.homebrew_path.empty()||(!g.forwarder_path.empty()&&g.usb_forwarder)||
+        (g.forwarder_path.empty()&&(g.location_checked?g.bytes[2]!=0:g.badge_state==1));
+    // Sin revisar y sin marca de USB: casi seguro en la SD (o en la consola).
+    const bool en_sd=(!g.forwarder_path.empty()&&!g.usb_forwarder)||
+        (!atajo&&(g.location_checked?g.bytes[0]!=0:g.badge_state==0));
+    switch(f){
+        case 1:return !atajo;
+        case 2:return en_sd;
+        case 3:return en_usb;
+        case 4:return atajo;
+        default:return true;
+    }
+}
+void Menu::ArmarVista(){
+    vista.clear();
+    for(size_t i=0;i<games.size();++i)if(PasaFiltro(games[i],filtro))vista.push_back(i);
+    if(selected>=vista.size())selected=vista.empty()?0:vista.size()-1;
 }
 void Menu::Report(Result rc,const std::string& text) {
     if(R_FAILED(rc)) App::PushErrorBox(rc,text);
@@ -203,7 +224,7 @@ void Menu::Refresh(){
     actions_dirty=true;
     GetPolledData(true);
     const auto previous_index=selected;
-    const auto previous_key=page==Page::Installed && selected<games.size()?games[selected].CacheKey():std::string{};
+    const auto previous_key=page==Page::Installed && Elegido()?Elegido()->CacheKey():std::string{};
     if(page!=Page::Installed)selected=0;
     if(page==Page::Mods){
         auto result=std::make_shared<std::vector<nexus::mods::Candidate>>();auto detail=std::make_shared<std::string>();auto gen=std::make_shared<u64>();const auto folder=mod_folder;
@@ -219,8 +240,9 @@ void Menu::Refresh(){
         },[this,result,previous_key,previous_index](Result rc){
             if(R_FAILED(rc)){Report(rc,"Installed scan failed; no content was changed.");return;}
             games=std::move(*result);
-            const auto previous=std::find_if(games.begin(),games.end(),[&](const auto& game){return game.CacheKey()==previous_key;});
-            selected=previous!=games.end()?size_t(previous-games.begin()):games.empty()?0:std::min(previous_index,games.size()-1);
+            ArmarVista();
+            const auto previous=std::find_if(vista.begin(),vista.end(),[&](size_t i){return games[i].CacheKey()==previous_key;});
+            selected=previous!=vista.end()?size_t(previous-vista.begin()):vista.empty()?0:std::min(previous_index,vista.size()-1);
             actions_dirty=true;
             for(const auto& [key,image]:icons)nvgDeleteImage(App::GetVg(),image);
             icons.clear();icon_checked.clear();
@@ -378,9 +400,11 @@ void Menu::SetupActions(){
     SetAction(Button::B,page==Page::Home?Action{[this]{Back();}}:Action{"Back",[this]{Back();}});
     if(page==Page::Installed){
         SetAction(Button::A,Action{"Manage",[this]{GameActions();}});
-        SetAction(Button::X,Action{selected<games.size()?PrimaryLabel(games[selected]):"Move game",[this]{GameActions(true);}});
-        SetAction(Button::Y,Action{"Refresh",[this]{Refresh();}});
-        SetAction(Button::R,Action{"Repair USB games",[this]{OpenUsbRepair();}});
+        SetAction(Button::X,Action{Elegido()?PrimaryLabel(*Elegido()):"Move game",[this]{GameActions(true);}});
+        // Nexus Bacán (maqueta 2): L/R cambian el filtro, Y revisa el USB.
+        SetAction(Button::L,Action{[this]{filtro=(filtro+4)%5;selected=0;ArmarVista();actions_dirty=true;}});
+        SetAction(Button::R,Action{"Filtro",[this]{filtro=(filtro+1)%5;selected=0;ArmarVista();actions_dirty=true;}});
+        SetAction(Button::Y,Action{"Revisar USB",[this]{OpenUsbRepair();}});
         // Nexus Bacán: el pie solo muestra lo de esta pantalla (si no, no cabe).
         SetAction(Button::SELECT,Action{[this]{Updates();}});
         SetAction(Button::START,Action{App::Exit});
@@ -470,8 +494,8 @@ void Menu::BatchResultDetails(){
 }
 void Menu::GameActions(bool primary_move){
     if(App::IsApplet()){Report(nexus::Unavailable,"Open Nexus Manager in full-memory mode (hold R while starting a game), not through Album.");return;}
-    if(selected>=games.size())return;
-    const auto game=games[selected];
+    if(!Elegido())return;
+    const auto game=*Elegido();
     if(!game.homebrew_path.empty()){
         HomebrewActions({game.name,game.homebrew_path,game.file_size,false},game.generation);return;
     }
@@ -487,6 +511,11 @@ void Menu::GameActions(bool primary_move){
         if(row==games.end())return;
         checked->name=game.name;*row=*checked;
         actions_dirty=true;
+        {   // Que el juego siga elegido aunque cambie de filtro al revisarlo.
+            const auto key=checked->CacheKey();ArmarVista();
+            const auto it=std::find_if(vista.begin(),vista.end(),[&](size_t i){return games[i].CacheKey()==key;});
+            if(it!=vista.end())selected=size_t(it-vista.begin());else if(selected>=vista.size())selected=vista.empty()?0:vista.size()-1;
+        }
         if(primary_move)MoveGameOptions(*checked,true,true);else ShowGameActions(*checked);
     },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
 }
@@ -536,14 +565,30 @@ void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,
         Report(nexus::Invalid,"Choose the game again so its storage can be checked. Nothing was changed.");return;
     }
     const auto route=std::string(nexus::TargetName(source))+" to "+nexus::TargetName(target);
-    const auto size=utils::formatSizeStorage(game.bytes[static_cast<size_t>(source)]);
-    const auto text=game.name+"\n\n"+route+"  |  "+size+"\nIncludes game, updates and extra content on "+nexus::TargetName(source)+".\n\n"+
-        (move?"The original is removed only after the destination copy is checked.":"Both copies will be kept.")+
-        " Your saves stay unchanged.\n\nClose the game and other installers. Keep storage connected until finished.";
-    App::Push<OptionBox>(text,"Cancel",move?"Move game":"Copy game",0,[this,game,source,target,route,move](auto choice){
-        if(!choice || *choice!=1)return;
+    const auto nombre=[](Target t){return std::string(t==Target::Usb?"USB":t==Target::Internal?"Consola":"Tarjeta SD");};
+    const auto hacia=[](Target t){return std::string(t==Target::Usb?"AL USB":t==Target::Internal?"A LA CONSOLA":"A LA SD");};
+    const double gb=1024.0*1024*1024;
+    const double peso=double(game.bytes[static_cast<size_t>(source)])/gb;
+    const auto p=GetPolledData();
+    const auto libre=[&](Target t,bool& ok)->double{
+        ok=true;
+        if(t==Target::Sd){ok=p.sd_valid;return double(p.sd_free)/gb;}
+        if(t==Target::Internal){ok=p.emmc_valid;return double(p.emmc_free)/gb;}
+        ok=p.usb_state==1;return double(p.usb_free)/gb;
+    };
+    ConfirmarMover::Lado o{nombre(source)},d{nombre(target)};
+    o.antes=libre(source,o.conocido);o.despues=move?o.antes+peso:o.antes;
+    d.antes=libre(target,d.conocido);d.despues=d.antes-peso;
+    // Si no se sabe el espacio, que decida el traspaso (también lo revisa).
+    const bool cabe=!d.conocido||d.despues>=0;
+    char sub[256];std::snprintf(sub,sizeof(sub),"%s  ·  %.1f GB",game.name.c_str(),peso);
+    std::string aviso;
+    if(!cabe){char b[160];std::snprintf(b,sizeof(b),"No cabe: en %s faltan %.1f GB. Libera espacio o elige otro destino. No se cambió nada.",nombre(target).c_str(),-d.despues);aviso=b;}
+    else aviso=move?"Se mueven el juego, su actualización y su DLC. La copia de "+nombre(source)+" se borra solo cuando la nueva está comprobada. Tus partidas no se mueven: siguen en la consola.":
+        "Se copian el juego, su actualización y su DLC. Quedan las dos copias. Tus partidas no se tocan.";
+    App::Push<ConfirmarMover>(std::string(move?"MOVER ":"COPIAR ")+hacia(target),sub,o,d,aviso,move?"Mover":"Copiar",cabe,[this,game,source,target,route,move,hacia]{
         auto report=std::make_shared<nexusapp::TransferReport>();
-        App::Push<ProgressBox>(0,std::string(move?"Moving ":"Copying ")+route,game.name,[game,source,target,move,report](ProgressBox* p){
+        App::Push<ProgressBox>(0,std::string(move?"Moviendo ":"Copiando ")+hacia(target),game.name,[game,source,target,move,report](ProgressBox* p){
             return nexusapp::TransferGame(p,game.id,source,target,move,*report);
         },[this,route,report](Result rc){
             refresh_pending=true;
@@ -899,9 +944,9 @@ void Menu::Update(Controller* c,TouchInfo* touch){
     else SetTitleSubHeading(std::string("Nexus Manager ")+nexus::updates::Version);
     PollIcon();
     if(page==Page::Installed && HasFocus()){
-        const auto start=view::PageStart(selected),end=std::min(games.size(),start+view::PageSize);
+        const auto start=view::PageStart(selected),end=std::min(vista.size(),start+view::PageSize);
         for(size_t i=start;i<end;++i){
-            auto& game=games[i];const auto key=game.CacheKey();
+            auto& game=games[vista[i]];const auto key=game.CacheKey();
             const std::vector<u8>* data=nullptr;
             if(!game.homebrew_path.empty()){
                 QueueIcon(game);continue;
@@ -928,7 +973,7 @@ void Menu::Update(Controller* c,TouchInfo* touch){
         // Bound GPU icon memory regardless of library size.
         for(auto it=icons.begin();it!=icons.end();){
             bool visible=false;
-            for(size_t i=start;i<end;++i)visible|=games[i].CacheKey()==it->first;
+            for(size_t i=start;i<end;++i)visible|=games[vista[i]].CacheKey()==it->first;
             if(!visible){nvgDeleteImage(App::GetVg(),it->second);icon_checked.erase(it->first);it=icons.erase(it);}else ++it;
         }
     }
@@ -967,8 +1012,10 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             nvgTextLineHeight(vg,1.4f);
             gfx::drawTextBox(vg,x+24,y+172,19,r.w-48,muted,desc[i]);
             nvgRestore(vg);
-            if(i==0 && !games.empty()){
-                const auto count=std::to_string(games.size());
+            size_t solo_juegos=0;
+            if(i==0)for(const auto& g:games)solo_juegos+=PasaFiltro(g,1);
+            if(i==0 && solo_juegos){
+                const auto count=std::to_string(solo_juegos);
                 violet::Title(vg,x+24,y+r.h-74,46,violet::Accent(),count.c_str());
                 gfx::drawText(vg,x+24+violet::TitleWidth(vg,46,count.c_str())+10,y+r.h-50,17,muted,"juegos");
             }
@@ -1019,24 +1066,36 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     }else if(page==Page::Installed){
         violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Installed games");
         {
-            // Cuántos hay y cuántos ya están en el USB (de lo que ya se sabe).
-            size_t en_usb=0;
-            for(const auto& g:games){
-                if(!g.homebrew_path.empty()||!g.forwarder_path.empty())continue;
-                if(g.location_checked?(g.bytes[2]&&!g.bytes[0]&&!g.bytes[1]):g.badge_state==1)++en_usb;
+            // Filtros como pestañas (L/R), con cuántos hay en cada uno.
+            const char* nombres[]={"Todos","Juegos","SD","USB","Accesos"};
+            float tx=54+violet::TitleWidth(vg,30,"TUS JUEGOS")+26;
+            gfx::drawText(vg,tx,122,15,muted,gfx::getButton(Button::L));
+            tx+=30;
+            for(int f=0;f<5;++f){
+                size_t n=0;for(const auto& g:games)n+=PasaFiltro(g,f);
+                char t[48];std::snprintf(t,sizeof(t),"%s %zu",nombres[f],n);
+                nvgSave(vg);nvgFontSize(vg,16);float bb[4]{};nvgTextBounds(vg,0,0,t,nullptr,bb);nvgRestore(vg);
+                const float w=bb[2]-bb[0]+22;
+                const bool on=f==filtro;
+                violet::Shape(vg,{tx,114,w,32},16);
+                if(on){nvgFillColor(vg,violet::Accent());nvgFill(vg);}
+                else{nvgStrokeColor(vg,violet::Line());nvgStrokeWidth(vg,1);nvgStroke(vg);}
+                gfx::drawText(vg,tx+w/2,130,16,on?violet::Background():muted,t,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
+                tx+=w+8;
             }
-            char resumen[64];
-            std::snprintf(resumen,sizeof(resumen),"%zu %s  ·  %zu en el USB",games.size(),games.size()==1?"juego":"juegos",en_usb);
-            const float tw=violet::TitleWidth(vg,30,"TUS JUEGOS");
-            gfx::drawText(vg,54+tw+18,121,18,muted,resumen);
+            gfx::drawText(vg,tx+2,122,15,muted,gfx::getButton(Button::R));
+        }
+        if(!games.empty() && vista.empty()){
+            violet::TitleText(vg,412,300,24,NVG_ALIGN_CENTER,fg,"Nada en este filtro");
+            Text(vg,412,344,18,NVG_ALIGN_CENTER,muted,"Usa L o R para ver otro filtro.");return;
         }
         if(games.empty()){
             violet::TitleText(vg,640,296,28,NVG_ALIGN_CENTER,fg,"Your game library is empty");
             Text(vg,640,340,20,NVG_ALIGN_CENTER,muted,"Already have games installed on USB? Choose Repair USB games.");
             Text(vg,640,376,18,NVG_ALIGN_CENTER,muted,"For NSP, NSZ, XCI or XCZ files, go back to Install games.");return;
         }
-        const auto start=view::PageStart(selected),end=std::min(games.size(),start+view::PageSize);
-        const auto page_label="Page "+std::to_string(selected/view::PageSize+1)+" / "+std::to_string((games.size()+view::PageSize-1)/view::PageSize);
+        const auto start=view::PageStart(selected),end=std::min(vista.size(),start+view::PageSize);
+        const auto page_label="Página "+std::to_string(selected/view::PageSize+1)+" de "+std::to_string((vista.size()+view::PageSize-1)/view::PageSize);
         Text(vg,1226,121,18,NVG_ALIGN_RIGHT|NVG_ALIGN_TOP,muted,page_label.c_str());
         // Dónde está cada juego, como píldora: SD en dorado, USB en el acento.
         const auto pill_of=[](const nexusapp::Game& g,std::string& text,NVGcolor& colour)->bool{
@@ -1060,7 +1119,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             char b[32];std::snprintf(b,sizeof(b),"%.1f GB",double(total)/(1024.0*1024*1024));return b;
         };
         for(size_t i=start;i<end;++i){
-            const auto& game=games[i];const auto r=view::Card(i);
+            const auto& game=games[vista[i]];const auto r=view::Card(i);
             violet::Card(vg,{r.x,r.y,r.w,r.h},i==selected);
             const auto it=icons.find(game.CacheKey());
             gfx::drawImage(vg,r.x+8,r.y+7,52,52,it==icons.end()?App::GetDefaultImage():it->second,8);
@@ -1071,7 +1130,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             BoundedLine(vg,{r.x+76,r.y+36,r.w-76-right,24},16,muted,size_of(game));
             if(has_pill)violet::Pill(vg,r.x+r.w-18,r.y+r.h/2,pill.c_str(),pill_colour);
         }
-        const auto& game=games[selected];const auto detail=view::DetailPanel();
+        const auto& game=*Elegido();const auto detail=view::DetailPanel();
         violet::Card(vg,{detail.x,detail.y,detail.w,detail.h},false,true);
         const auto icon=icons.find(game.CacheKey());
         gfx::drawImage(vg,detail.x+20,detail.y+20,96,96,icon==icons.end()?App::GetDefaultImage():icon->second,10);
@@ -1118,7 +1177,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
                 gfx::drawText(vg,x+12,hint_y+38,18,good?violet::Accent():fg,b);
             };
             box(src,detail.x+20,double(game.bytes[src]),true);
-            box(dst,detail.x+206,-double(total-game.bytes[dst]),false);
+            box(dst,detail.x+206,-double(game.bytes[src]),false);
             hint_y+=92;
         }
         const char* hint=!game.homebrew_path.empty()?"Open this app or create a HOME shortcut.":
