@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/nexus_temas.hpp"
+#include "ui/nexus_iconos_bacan.hpp"
 #include "ui/nexus_confirmar.hpp"
 #include "ui/menus/nexus_menu.hpp"
 #include "ui/menus/manager_tools_menu.hpp"
@@ -72,11 +73,20 @@ struct IconPainter {
     void Circle(float x,float y,float radius) {
         nvgBeginPath(vg);nvgCircle(vg,x,y,radius);nvgStroke(vg);
     }
+    // Nexus Bacán: punto relleno y arco (grados, sentido horario).
+    void Dot(float x,float y,float radius) {
+        nvgSave(vg);nvgBeginPath(vg);nvgCircle(vg,x,y,radius);
+        nvgFillColor(vg,color);nvgFill(vg);nvgRestore(vg);
+    }
+    void Arc(float cx,float cy,float r,float a0,float a1) {
+        nvgBeginPath(vg);nvgArc(vg,cx,cy,r,nvgDegToRad(a0),nvgDegToRad(a1),NVG_CW);nvgStroke(vg);
+    }
+    NVGcolor color{};
 };
 static void MenuIcon(NVGcontext* vg,view::MenuIcon icon,float x,float y,float size,NVGcolor colour) {
     nvgSave(vg);nvgTranslate(vg,x,y);nvgScale(vg,size/96,size/96);
-    nvgStrokeColor(vg,colour);nvgStrokeWidth(vg,3.2f);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);
-    IconPainter painter{vg};view::PaintIcon(painter,icon);nvgRestore(vg);
+    nvgStrokeColor(vg,colour);nvgStrokeWidth(vg,4.6f);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);
+    IconPainter painter{vg};painter.color=colour;view::PaintIconBacan(painter,icon);nvgRestore(vg);
 }
 static std::string StorageLabel(const nexusapp::Game& game) {
     if(!game.homebrew_path.empty())return "USB app";
@@ -590,7 +600,7 @@ void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,
     char sub[256];std::snprintf(sub,sizeof(sub),"%s  ·  %.1f GB",game.name.c_str(),peso);
     std::string aviso;
     if(!cabe){char b[160];std::snprintf(b,sizeof(b),"No cabe: en %s faltan %.1f GB. Libera espacio o elige otro destino. No se cambió nada.",nombre(target).c_str(),-d.despues);aviso=b;}
-    else aviso=move?"Se mueven el juego, su actualización y su DLC. La copia de "+nombre(source)+" se borra solo cuando la nueva está comprobada. Tus partidas no se mueven: siguen en la consola.":
+    else aviso=move?"Se mueven el juego, su actualización y su DLC. La copia de "+std::string(source==Target::Usb?"el USB":source==Target::Internal?"la consola":"la SD")+" se borra solo cuando la nueva está comprobada. Tus partidas no se mueven: siguen en la consola.":
         "Se copian el juego, su actualización y su DLC. Quedan las dos copias. Tus partidas no se tocan.";
     App::Push<ConfirmarMover>(std::string(move?"MOVER ":"COPIAR ")+hacia(target),sub,o,d,aviso,move?"Mover":"Copiar",cabe,[this,game,source,target,route,move,hacia]{
         auto report=std::make_shared<nexusapp::TransferReport>();

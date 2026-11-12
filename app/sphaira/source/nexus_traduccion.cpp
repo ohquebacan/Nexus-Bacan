@@ -86,6 +86,35 @@ const char* Traducir(const char* string, const char* end, const char** out_end) 
         std::string tr;
         buscar(s, tr);
         // Botones con el glifo delante («Ⓐ  Cancel»): se traduce lo que sigue al glifo.
+        // Mensajes armados por partes: se traduce línea por línea y, dentro de
+        // cada línea, oración por oración. Lo que no está en la tabla queda igual.
+        if (tr.empty() && (s.find('\n') != std::string::npos || s.find(". ") != std::string::npos)) {
+            std::string res; bool alguno = false; size_t ini = 0;
+            while (ini <= s.size()) {
+                size_t fin = s.find('\n', ini); if (fin == std::string::npos) fin = s.size();
+                const std::string linea = s.substr(ini, fin - ini);
+                std::string tl; if (!linea.empty()) buscar(linea, tl);
+                if (!tl.empty()) { res += tl; alguno = true; }
+                else {
+                    // oraciones: corta después de ". ", "! " o "? " si sigue mayúscula o número
+                    size_t a = 0; std::string acum;
+                    for (size_t i = 0; i < linea.size(); ++i) {
+                        const bool corte = (linea[i] == '.' || linea[i] == '!' || linea[i] == '?') && i + 2 < linea.size() && linea[i + 1] == ' ' &&
+                            ((linea[i + 2] >= 'A' && linea[i + 2] <= 'Z') || (linea[i + 2] >= '0' && linea[i + 2] <= '9') || linea[i + 2] == '(');
+                        if (corte || i + 1 == linea.size()) {
+                            const std::string o = linea.substr(a, i + 1 - a);
+                            std::string to; buscar(o, to);
+                            if (!to.empty()) { acum += to; alguno = true; } else acum += o;
+                            if (corte) { acum += ' '; a = i + 2; ++i; }
+                        }
+                    }
+                    res += acum;
+                }
+                if (fin == s.size()) break;
+                res += '\n'; ini = fin + 1;
+            }
+            if (alguno) tr = res;
+        }
         if (tr.empty() && (unsigned char)s[0] >= 0x80) {
             size_t i = 0;
             while (i < s.size() && (unsigned char)s[i] >= 0x80) ++i;

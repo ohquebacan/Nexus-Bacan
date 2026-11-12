@@ -598,12 +598,43 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
         const char* nombres[] = {"1 · Copiar", "2 · Verificar", mover ? "3 · Borrar del origen" : "3 · Terminar"};
         const int total = 3;
         const float sx = 104, sw = (1072 - 2 * 16) / 3.0f, sy = 262;
+        // Animación suave según el paso: copiar fluye hacia la derecha,
+        // verificar va y vuelve como un escáner, borrar se vacía hacia la izquierda.
+        const double t = armTicksToNs(armGetSystemTick()) / 1e9;
         for (int i = 0; i < total; ++i) {
             const float x = sx + i * (sw + 16);
             const bool hecho = i < paso, ahora = i == paso;
-            gfx::drawRect(vg, x, sy, sw, 5, hecho ? violet::Green() : ahora ? violet::Accent() : violet::Line(), 2);
-            std::string t = nombres[i];
-            gfx::drawText(vg, x, sy + 18, 20, hecho ? violet::Green() : ahora ? violet::Text() : violet::Lilac(), t.c_str());
+            if (hecho) {
+                gfx::drawRect(vg, x, sy, sw, 6, violet::Green(), 3);
+            } else if (ahora) {
+                auto base = violet::Accent(); base.a = 0.28f;
+                gfx::drawRect(vg, x, sy, sw, 6, base, 3);
+                const float banda = sw * 0.32f;
+                float pos;
+                if (i == 1) {               // verificar: escáner de ida y vuelta
+                    const double f = std::fmod(t / 1.6, 2.0);
+                    pos = float((f < 1 ? f : 2 - f) * (sw - banda));
+                } else if (i == 2 && mover) { // borrar: se vacía hacia la izquierda
+                    pos = float((1.0 - std::fmod(t / 1.3, 1.0)) * (sw + banda)) - banda;
+                } else {                    // copiar: fluye hacia la derecha
+                    pos = float(std::fmod(t / 1.3, 1.0) * (sw + banda)) - banda;
+                }
+                nvgSave(vg);
+                nvgIntersectScissor(vg, x, sy - 2, sw, 10);
+                auto claro = violet::Accent(), trans = violet::Accent(); trans.a = 0;
+                const float bx = x + pos;
+                auto g1 = nvgLinearGradient(vg, bx, 0, bx + banda / 2, 0, trans, claro);
+                nvgBeginPath(vg); nvgRect(vg, bx, sy, banda / 2, 6); nvgFillPaint(vg, g1); nvgFill(vg);
+                auto g2 = nvgLinearGradient(vg, bx + banda / 2, 0, bx + banda, 0, claro, trans);
+                nvgBeginPath(vg); nvgRect(vg, bx + banda / 2, sy, banda / 2, 6); nvgFillPaint(vg, g2); nvgFill(vg);
+                nvgRestore(vg);
+                // Punto que late junto al nombre del paso.
+                auto punto = violet::Accent(); punto.a = float(0.45 + 0.55 * (0.5 + 0.5 * std::sin(t * 4.0)));
+                nvgBeginPath(vg); nvgCircle(vg, x + 6, sy + 30, 5); nvgFillColor(vg, punto); nvgFill(vg);
+            } else {
+                gfx::drawRect(vg, x, sy, sw, 6, violet::Line(), 3);
+            }
+            gfx::drawText(vg, x + (ahora ? 18 : 0), sy + 18, 20, hecho ? violet::Green() : ahora ? violet::Text() : violet::Lilac(), nombres[i]);
         }
     }
 
@@ -630,6 +661,20 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
 
     gfx::drawRect(vg, 104, 440, 1072, 18, violet::Track(), 9);
     gfx::drawRect(vg, 104, 440, float(1072 * fraction), 18, violet::Accent(), 9);
+    if (fraction > 0.02 && !finishing) {
+        // Un brillo que recorre lo ya copiado, para que se note que avanza.
+        const double tt = armTicksToNs(armGetSystemTick()) / 1e9;
+        const float lleno = float(1072 * fraction), ancho = 140;
+        const float bx = 104 + float(std::fmod(tt / 2.2, 1.0)) * (lleno + ancho) - ancho;
+        auto claro = nvgRGBAf(1, 1, 1, 0.28f), nada = nvgRGBAf(1, 1, 1, 0);
+        nvgSave(vg);
+        nvgIntersectScissor(vg, 104, 440, lleno, 18);
+        auto g = nvgLinearGradient(vg, bx, 0, bx + ancho / 2, 0, nada, claro);
+        nvgBeginPath(vg); nvgRect(vg, bx, 440, ancho / 2, 18); nvgFillPaint(vg, g); nvgFill(vg);
+        auto g2 = nvgLinearGradient(vg, bx + ancho / 2, 0, bx + ancho, 0, claro, nada);
+        nvgBeginPath(vg); nvgRect(vg, bx + ancho / 2, 440, ancho / 2, 18); nvgFillPaint(vg, g2); nvgFill(vg);
+        nvgRestore(vg);
+    }
     nvgSave(vg);
     nvgIntersectScissor(vg, 104, 470, 1072, 28);
     gfx::drawText(vg, 104, 472, 17, violet::Lilac(), stage.c_str());

@@ -26,6 +26,9 @@ ConfirmarMover::ConfirmarMover(std::string titulo, std::string subtitulo, Lado o
 void ConfirmarMover::Draw(NVGcontext* vg, Theme* theme) {
     auto velo = violet::Background(); velo.a = 0.82f;
     gfx::drawRect(vg, 0, 0, 1280, 720, velo);
+    // El pie de abajo, liso: así no se mezclan los botones de la pantalla de atrás.
+    gfx::drawRect(vg, 0, 653, 1280, 67, violet::Background());
+    gfx::drawRect(vg, 30, 652, 1220, 1, violet::Line());
 
     const float w = 760, x = (1280 - w) / 2, y = 112, h = 470;
     violet::Shape(vg, {x, y, w, h}, 12);

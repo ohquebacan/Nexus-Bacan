@@ -402,3 +402,1705 @@ Finding USB game files	Buscando juegos en el USB
 Checking this game	Revisando este juego
 Reading port folder	Leyendo la carpeta del port
 Internal Storage	Consola
+# --- Traducción completa (12-nov-2026): frases y oraciones de los mensajes
+Nexus Manager	Nexus Bacán
+USB Loader	Nexus Bacán
+Move to	Mover a
+USB icon read is busy.	El icono del USB se está leyendo.
+You can still use Back; keep the drive connected.	Igual puedes volver; deja el disco conectado.
+Leave this source?	¿Salir de esta carpeta?
+The selected-package queue will be cleared.	Se vacía la lista de paquetes elegidos.
+No files will be deleted.	No se borra ningún archivo.
+Stay	Quedarme
+Clear queue + leave	Vaciar la lista y salir
+Could not read this drive.	No se pudo leer este disco.
+Selections were cleared.	Se quitó lo que habías elegido.
+Reconnect, then reopen the source from Nexus Manager.	Vuelve a conectarlo y abre la carpeta otra vez desde Nexus Bacán.
+Standalone edition	Edición independiente
+To run USB homebrew, choose Create HOME shortcut, then open that shortcut from HOME.	Para abrir homebrew del USB, elige «Crear acceso en el HOME» y ábrelo desde el HOME.
+Direct launch is available in the NRO edition.	Abrirlo directo funciona en la edición NRO.
+No USB launch session was opened.	No se abrió nada del USB.
+NRO location not supported	Esa ubicación del NRO no es compatible
+Use USB:/switch/<port>/<port>.nro for a normal USB-root layout, or USB:/homebrew/<profile>/sdmc/... for an isolated profile.	Usa USB:/switch/<port>/<port>.nro para la estructura normal, o USB:/homebrew/<perfil>/sdmc/... para un perfil aparte.
+Keep the port's data files with it.	Deja los archivos de datos del port junto a él.
+Paths must be under 256 bytes with no .. segments.	Las rutas tienen que medir menos de 256 bytes y no llevar «..».
+USB homebrew needs the matching Virtual SD companion and homebrew loader.	El homebrew del USB necesita el SD virtual y el cargador de homebrew que van con esta versión.
+Use this release's Nexus Manager HOME-menu NSP, or full-memory R-title override with the matching atmosphere/hbl.nsp.	Usa el NSP del menú HOME de esta versión, o ábrelo con R sobre un juego (memoria completa) con el atmosphere/hbl.nsp que corresponde.
+Old forwarders may embed a different loader.	Los accesos viejos pueden traer otro cargador.
+Normal installs remain available.	Las instalaciones normales siguen funcionando.
+This companion only supports isolated profiles.	Este complemento solo funciona con perfiles aparte.
+Install the matching 0.5.1-preview firmware package and reboot to launch your normal USB:/switch layout.	Instala el paquete de firmware 0.5.1-preview que corresponde y reinicia para abrir la estructura normal USB:/switch.
+The app update alone cannot enable that route.	Actualizar solo la app no habilita esa ruta.
+USB-root mode: this homebrew can read and write the WHOLE USB drive, including game folders.	Modo raíz del USB: este homebrew puede leer y escribir TODO el USB, incluidas las carpetas de juegos.
+Only launch trusted homebrew.	Abre solo homebrew de confianza.
+The real microSD is not merged into this view.	La microSD real no se mezcla con esta vista.
+This homebrew uses its isolated USB profile.	Este homebrew usa su perfil aparte en el USB.
+Launch USB homebrew?	¿Abrir el homebrew del USB?
+sdmc:/ maps to USB:	sdmc:/ apunta al USB:
+Existing SD saves are NOT copied.	Las partidas que tengas en la SD NO se copian.
+Keep USB connected.	Deja el USB conectado.
+Compatibility is experimental.	La compatibilidad es experimental.
+USB homebrew was not launched.	No se abrió el homebrew del USB.
+Close Nexus Manager before retrying; the drive or session may be busy.	Cierra Nexus Bacán antes de volver a intentar; puede que el disco o la sesión estén ocupados.
+Closing unused launch session	Cerrando la sesión que no se usó
+Could not hand off to the homebrew loader.	No se pudo pasar el control al cargador de homebrew.
+Close Nexus Manager before retrying if cancellation failed.	Si no se pudo cancelar, cierra Nexus Bacán antes de volver a intentar.
+Homebrew/USB	Homebrew/USB
+Homebrew/SD timing	Homebrew/tiempos en SD
+Create SD timing shortcut	Crear acceso de tiempos en SD
+Create USB timing shortcut	Crear acceso de tiempos en USB
+Startup timing needs SD8 firmware.	La medición de arranque necesita el firmware SD8.
+Install SD8 and reboot first.	Instala SD8 y reinicia primero.
+Create a separate SD timing shortcut?	¿Crear un acceso aparte para medir tiempos en la SD?
+Launch it from HOME, follow the same steps as the USB test, and leave it running for at least 60 seconds.	Ábrelo desde el HOME, sigue los mismos pasos que con el USB y déjalo abierto al menos 60 segundos.
+Close the game and export startup captures with X in the benchmark app before rebooting.	Cierra el juego y exporta las capturas de arranque con X en la app de pruebas antes de reiniciar.
+Both timing shortcuts use the same memory and CPU settings.	Los dos accesos de medición usan la misma memoria y CPU.
+The launcher is installed internally; app files stay on SD.	El lanzador se instala en la consola; los archivos de la app se quedan en la SD.
+Create	Crear
+SD timing shortcut installed.	Acceso de tiempos en SD instalado.
+Exit Nexus Manager and launch it from HOME.	Sal de Nexus Bacán y ábrelo desde el HOME.
+Could not create SD timing shortcut.	No se pudo crear el acceso de tiempos en SD.
+Existing titles and app files were not replaced.	No se reemplazó ningún título ni archivo de la app.
+If this timing shortcut exists, remove it in System Settings before recreating it.	Si ese acceso ya existe, bórralo en Configuración antes de crearlo otra vez.
+This separate timing shortcut captures the first 60 seconds of filesystem activity.	Este acceso aparte registra el primer minuto de uso del almacenamiento.
+Follow the same steps as the SD test, then close the game and export startup captures with X in the benchmark app before rebooting.	Sigue los mismos pasos que con la SD, cierra el juego y exporta las capturas con X en la app de pruebas antes de reiniciar.
+Create a HOME shortcut?	¿Crear un acceso en el HOME?
+A small launcher is installed to Internal Storage.	Se instala un lanzador chico en la consola.
+The app, data and saves stay on USB.	La app, sus datos y sus partidas se quedan en el USB.
+Only use trusted homebrew: it can write to the USB drive.	Usa solo homebrew de confianza: puede escribir en el USB.
+After replacing the app's NRO file, remove the shortcut and recreate it.	Si reemplazas el NRO de la app, borra el acceso y créalo otra vez.
+Existing titles are never replaced.	Nunca se reemplaza un título que ya existe.
+HOME forwarder installed.	Acceso del HOME instalado.
+Exit Nexus Manager, then launch it from HOME with USB connected.	Sal de Nexus Bacán y ábrelo desde el HOME con el USB conectado.
+Forwarder creation stopped.	Se detuvo la creación del acceso.
+Existing titles and USB files were not replaced.	No se reemplazó ningún título ni archivo del USB.
+If this shortcut already exists, remove it in System Settings before recreating it.	Si ese acceso ya existe, bórralo en Configuración antes de crearlo otra vez.
+An interrupted install may leave an incomplete launcher/placeholder.	Una instalación cortada puede dejar un lanzador incompleto.
+Open Nexus Manager through full-memory R-title override first.	Primero abre Nexus Bacán con R sobre un juego (memoria completa).
+Checking USB diagnostics	Revisando el diagnóstico del USB
+Checking the companion	Revisando el complemento
+Built-in USB diagnostics needs the matching Virtual SD package3 and hbl.nsp.	El diagnóstico del USB necesita el package3 del SD virtual y el hbl.nsp que corresponden.
+Reboot after installing, then use full-memory R-title override.	Reinicia después de instalarlos y ábrelo con R sobre un juego (memoria completa).
+Run built-in USB diagnostics?	¿Hacer el diagnóstico del USB?
+Nexus Manager will copy its bundled probe to a NEW private folder on USB, verify it, then offer Launch.	Nexus Bacán copia su prueba a una carpeta NUEVA del USB, la comprueba y te ofrece abrirla.
+No separate download or manual copy is needed.	No hace falta descargar ni copiar nada a mano.
+It tests USB-backed sdmc reads, writes, seek and directory operations.	Prueba lecturas, escrituras, saltos y carpetas del USB visto como SD.
+Existing files are not replaced.	No se reemplaza ningún archivo.
+Prepare test	Preparar la prueba
+Preparing bundled probe	Preparando la prueba
+Probe preparation stopped.	Se detuvo la preparación de la prueba.
+No existing files were replaced; a new incomplete usbloader-probe folder may remain on USB.	No se reemplazó nada; puede quedar en el USB una carpeta usbloader-probe incompleta.
+Select a non-empty NSP, XCI, NSZ or XCZ.	Elige un NSP, XCI, NSZ o XCZ que no esté vacío.
+A queue holds up to 256 packages.	La lista admite hasta 256 paquetes.
+The whole folder was not added: queue limit is 256 packages.	No se agregó la carpeta completa: la lista admite hasta 256 paquetes.
+Select fewer files.	Elige menos archivos.
+Package	Paquete
+Source size:	Tamaño:
+Use L/R to change installation order.	Usa L/R para cambiar el orden de instalación.
+selected files	archivos elegidos
+package(s) to	paquete(s) a
+All selected packages use this destination and the reviewed queue order.	Todos los paquetes elegidos van a este destino y en el orden de la lista.
+Select base, update, then DLC.	Pon primero el juego, después la actualización y al final el DLC.
+The queue stops on the first error or cancellation.	La lista se detiene en el primer error o si cancelas.
+Completed installs stay installed; a stopped package may be incomplete.	Lo que ya se instaló queda instalado; un paquete detenido puede quedar incompleto.
+Source files are kept.	Los archivos originales se quedan.
+Keep the drive connected and other installers closed.	Deja el disco conectado y cierra otros instaladores.
+Destination:	Destino:
+Source file kept.	El archivo original se queda.
+Failed/cancelled packages may be partly installed.	Los paquetes que fallaron o se cancelaron pueden quedar instalados a medias.
+Details: switch/nexusmanager/batch-last.log	Detalles: switch/nexusmanager/batch-last.log
+Could not check this game's storage.	No se pudo revisar dónde está este juego.
+Reconnect the drive and try again.	Vuelve a conectar el disco e inténtalo otra vez.
+Nothing was changed.	No se cambió nada.
+From	Desde
+Save to	Guardar en
+Read from:	Se lee de:
+Save to:	Se guarda en:
+Includes the game, updates and extra content on this source, not saves.	Incluye el juego, sus actualizaciones y su DLC de este lugar, pero no las partidas.
+Originals stay installed.	Lo instalado se queda como está.
+Keep storage connected and other installers closed.	Deja el almacenamiento conectado y cierra otros instaladores.
+The saved NSP is fully checked.	El NSP guardado se comprueba completo.
+USB backups of 4 GiB or more need exFAT.	En el USB, los respaldos de 4 GiB o más necesitan exFAT.
+Large files work on FAT32 SD.	En la SD FAT32 los archivos grandes funcionan.
+Missing/personalized licenses stop this version.	Si falta la licencia o es personalizada, esta versión se detiene.
+Keep backups private.	No compartas tus respaldos.
+Dump NSP to	Guardar NSP en
+A / Close	A / Cerrar
+No complete installed location was found.	No se encontró una instalación completa.
+Connect the game storage and refresh Installed games.	Conecta el almacenamiento del juego y actualiza Tus juegos.
+HOME-menu forwarder	Acceso del menú HOME
+Move/Copy game transfers the full port folder, including every file and subfolder, and creates a shortcut for SD or USB.	Mover o copiar pasa la carpeta completa del port, con todos sus archivos y subcarpetas, y crea un acceso para la SD o el USB.
+Known separate data folders are included automatically.	Las carpetas de datos aparte que se conocen se incluyen solas.
+Choose the game again so its storage can be checked.	Elige el juego otra vez para revisar dónde está.
+This game's storage is unavailable.	No se puede leer dónde está este juego.
+Connect the drive, then refresh Installed games.	Conecta el disco y actualiza Tus juegos.
+This forwarder's launch settings could not be read safely.	No se pudo leer con seguridad cómo se abre este acceso.
+Its files were kept.	Sus archivos se quedaron.
+Create a recognised NRO shortcut before transferring this port.	Crea un acceso a un NRO reconocido antes de pasar este port.
+Could not prepare the transfer.	No se pudo preparar el traspaso.
+Check that the port's source files and USB storage are available.	Revisa que los archivos del port y el USB estén disponibles.
+Files were not changed.	No se cambió ningún archivo.
+HOME icon refresh finished.	Se terminaron de actualizar los iconos del HOME.
+Some icons may remain pending if their storage is unavailable.	Puede que algunos queden pendientes si su almacenamiento no está disponible.
+Game files were not changed.	No se cambió ningún juego.
+HOME icon refresh stopped.	Se detuvo la actualización de los iconos del HOME.
+Repair library	Reparar la biblioteca
+Badges disabled.	Marcas desactivadas.
+Restart the console if HOME retains old icons.	Reinicia la consola si el HOME sigue mostrando los iconos viejos.
+Nexus Manager is up to date.	Nexus Bacán está al día.
+A USB game repair needs recovery	Una reparación de juegos del USB necesita recuperarse
+An earlier operation left a saved recovery journal.	Algo que se hizo antes dejó guardado un registro de recuperación.
+Review the backup before adding, installing or moving games.	Revisa el respaldo antes de agregar, instalar o mover juegos.
+Your USB game files and saves remain in place.	Tus juegos del USB y tus partidas siguen ahí.
+No automatic repair has been made.	No se reparó nada por su cuenta.
+The USB check could not finish	No se pudo terminar de revisar el USB
+Review a fresh scan to see what needs attention.	Haz una revisión nueva para ver qué necesita atención.
+Keep any existing repair backup folders.	No borres las carpetas de respaldo de reparaciones.
+USB games need attention	Hay juegos del USB que necesitan atención
+Games needing attention:	Juegos que necesitan atención:
+Each game is checked together with its updates and DLC.	Cada juego se revisa junto con sus actualizaciones y su DLC.
+Review a fresh scan, then choose whether to repair the ready families.	Haz una revisión nueva y después elige si reparar los que están listos.
+No game registrations have been changed.	No se cambió el registro de ningún juego.
+game families need permissions on this system.	grupos de juegos necesitan permisos en esta consola.
+Review their details for preparation or original-backup instructions.	Mira sus detalles para ver cómo prepararlos o recuperar el respaldo original.
+You can also open Installed games and choose Repair USB games later.	También puedes hacerlo después con Y Revisar USB en Tus juegos.
+Previous	Anterior
+Recovery checkpoint unreadable.	No se puede leer el punto de recuperación.
+No game files changed.	No se cambió ningún juego.
+Keep completion-p3 for diagnosis; do not assume installs are complete.	Guarda completion-p3 para revisarlo; no des por hecho que las instalaciones terminaron.
+Revalidate files; never replay uncertain writes	Se vuelven a comprobar los archivos; nunca se repite una escritura dudosa
+Resume by checking the original package again?	¿Seguir revisando otra vez el paquete original?
+Connect the original source and destination.	Conecta el origen y el destino originales.
+Every reused NCA is rehashed; incomplete placeholders are not trusted.	Cada NCA que se reutiliza se vuelve a comprobar; los archivos incompletos no se usan.
+Saves and other games are untouched.	No se tocan las partidas ni los demás juegos.
+Changed/bad files stop this attempt.	Si un archivo cambió o está dañado, este intento se detiene.
+USB source is not ready.	El USB de origen no está listo.
+Nothing resumed.	No se retomó nada.
+Start	Empezar
+An earlier repair was interrupted	Una reparación anterior quedó a medias
+Restore the saved USB library backup before trying another repair?	¿Restaurar el respaldo de la biblioteca del USB antes de intentar otra reparación?
+Game files and saves will not be changed.	No se cambian los juegos ni las partidas.
+After restoring, close Nexus Manager and fully restart the Switch, then run Repair USB library again.	Después de restaurar, cierra Nexus Bacán, reinicia la Switch por completo y vuelve a hacer «Reparar la biblioteca del USB».
+Cleanup scan failed.	Falló la búsqueda de restos.
+Nothing was deleted.	No se borró nada.
+SD apps for startup timing	Apps de la SD para medir el arranque
+Remove this unfinished placeholder from	¿Borrar este archivo de instalación incompleta de
+Only proceed if all installers/downloads are stopped and this is a failed install you no longer need.	Sigue solo si no hay instaladores ni descargas abiertos y es una instalación fallida que ya no necesitas.
+Size alone does not prove it is stale.	Que pese mucho no prueba que sobre.
+Registered games, saves and tickets are excluded.	Se excluyen juegos registrados, partidas y tickets.
+Remove this file	Borrar este archivo
+Cleanup stopped.	Se detuvo la limpieza.
+Candidate changed or storage unavailable.	El archivo cambió o el almacenamiento no está disponible.
+USB Homebrew  /	Homebrew del USB  /
+SD timing apps  /	Apps para medir en la SD  /
+USB Mods  /	Mods del USB  /
+Choose USB Atmosphere folder  /  X: Use folder	Elige la carpeta de Atmosphère del USB  /  X: usar esta carpeta
+Unfinished placeholders only  /  select one to review  /  no automatic deletion	Solo instalaciones incompletas  /  elige una para revisarla  /  nada se borra solo
+Your SD is almost full.	Tu SD está casi llena.
+Move games to the USB to free space: your saves stay on the console.	Mueve juegos al USB para liberar espacio: tus partidas no se mueven.
+Open a tool with A.	A abre una herramienta.
+Press B to return home.	B vuelve al inicio.
+Game /	Juego /
+No subfolders.	No hay subcarpetas.
+X selects this folder.	X elige esta carpeta.
+No supported mods here.	Aquí no hay mods compatibles.
+Y: choose another Atmosphere folder.	Y: elige otra carpeta de Atmosphère.
+Review before applying.	Revísalo antes de aplicarlo.
+Game data stays on USB; boot files and system modules are excluded.	Los datos del juego se quedan en el USB; no se incluyen archivos de arranque ni módulos del sistema.
+Already have games installed on USB?	¿Ya tienes juegos instalados en el USB?
+Choose Repair USB games.	Pulsa Y Revisar USB.
+The game, its update and DLC move together.	Se mueven juntos el juego, su actualización y su DLC.
+Your saves stay on the console.	Tus partidas no se mueven: siguen en la consola.
+Press A or X to check where this game is.	Pulsa A o X para ver dónde está este juego.
+Nothing is moved yet.	Todavía no se mueve nada.
+installed /	instalados /
+failed /	fallaron /
+cancelled /	cancelados /
+not attempted	sin intentar
+Selection order is install order.	El orden en que los eliges es el orden de instalación.
+Use L/R to arrange base, update, then DLC.	Usa L/R para poner el juego, después la actualización y al final el DLC.
+Stage:	Etapa:
+/  A: file result  /  Saved: switch/nexusmanager/batch-last.log	/  A: resultado del archivo  /  Guardado en: switch/nexusmanager/batch-last.log
+Source files:	Archivos de origen:
+(not installed size)  /  +: choose SD, Internal Storage or USB	(tamaño sin instalar)  /  +: elige SD, consola o USB
+Press B to go back.	Pulsa B para volver.
+A: open folder or choose file.	A: abre la carpeta o elige el archivo.
+For several files: Y to select, then + to review and choose where to install.	Para varios archivos: Y para elegirlos y + para revisarlos y elegir dónde instalar.
+Choose an app to create a timed SD HOME shortcut.	Elige una app para crear un acceso de medición en la SD.
+Use the same app version and test steps as USB.	Usa la misma versión de la app y los mismos pasos que con el USB.
+Choose an app to create a HOME shortcut.	Elige una app para crear un acceso en el HOME.
+Its files stay on USB; keep the drive connected.	Sus archivos se quedan en el USB; deja el disco conectado.
+Choose an app to open it or create a HOME shortcut.	Elige una app para abrirla o crear un acceso en el HOME.
+Keep its data files together on USB.	Deja sus archivos de datos juntos en el USB.
+The current storage request must finish first.	Primero tiene que terminar lo que se está leyendo o escribiendo.
+Keep the SD card and USB drive connected until the result appears.	No saques la SD ni el USB hasta que aparezca el resultado.
+This check is taking longer than expected.	Esta revisión está tardando más de lo normal.
+It is not changing files.	No está cambiando ningún archivo.
+You can keep waiting or close Nexus Manager.	Puedes seguir esperando o cerrar Nexus Bacán.
+Keep the USB drive connected.	Deja el USB conectado.
+Keep waiting	Seguir esperando
+Close app	Cerrar la app
+Stopping safely.	Deteniendo con cuidado.
+Waiting for the current storage request to finish.	Esperando a que termine lo que se está escribiendo.
+The drive is taking longer than usual.	El disco está tardando más de lo normal.
+Please keep it connected.	Déjalo conectado.
+This is a read-only check.	Esto solo lee, no cambia nada.
+X: Close app, or keep waiting.	X: cerrar la app, o sigue esperando.
+Copy, check, finish.	Copiar, comprobar, terminar.
+Keep both storage devices connected.	Deja los dos almacenamientos conectados.
+Preparing the copy	Preparando la copia
+Files copied and verified.	Archivos copiados y comprobados.
+The HOME refresh did not finish.	No se terminaron de actualizar los iconos del HOME.
+Stopped during:	Se detuvo en:
+The verified destination was kept.	Se dejó la copia de destino comprobada.
+The destination may be incomplete.	Puede que el destino esté incompleto.
+Keep the original; do not treat this as a completed game.	Quédate con el original; no lo uses como un juego terminado.
+Details saved to switch/nexusmanager/nexus.log.	Los detalles se guardaron en switch/nexusmanager/nexus.log.
+Preparing source cleanup	Preparando el borrado del origen
+Both copies were kept.	Quedaron las dos copias.
+Your save data is unchanged.	Tus partidas no cambiaron.
+The game is now on the destination.	El juego ya está en el destino.
+Files also used by other games were kept on the source.	Los archivos que también usan otros juegos se dejaron en el origen.
+The original game files were removed.	Se borraron los archivos del juego original.
+The destination copy was verified and kept.	Se comprobó y se dejó la copia del destino.
+Source cleanup started.	Se empezó a borrar el origen.
+The original may now be incomplete.	Puede que ahora el original esté incompleto.
+Use the destination copy.	Usa la copia del destino.
+Do not delete leftover files manually or start another move to finish cleanup.	No borres a mano lo que haya quedado ni empieces otro movimiento para terminar.
+The original was not removed.	No se borró el original.
+Port move complete.	Port movido.
+Port copy complete.	Port copiado.
+Both file copies were kept.	Quedaron las dos copias de los archivos.
+A new HOME shortcut was created for the destination.	Se creó un acceso nuevo en el HOME para el destino.
+The old shortcut was kept; remove it in System Settings after testing the new one.	El acceso anterior se dejó; bórralo en Configuración cuando pruebes el nuevo.
+Shared runtime files were kept on the source for other ports.	Los archivos que comparten otros ports se dejaron en el origen.
+Port saves/settings inside the selected folders were included.	Se incluyeron las partidas y ajustes que estaban dentro de las carpetas del port.
+Console save data was not changed.	No se cambiaron las partidas de la consola.
+Port transfer stopped	Se detuvo el traspaso del port
+Some source files were removed.	Se borraron algunos archivos del origen.
+The verified destination and new shortcut were kept.	Se dejaron el destino comprobado y el acceso nuevo.
+The original files were kept.	Los archivos originales se quedaron.
+The new destination shortcut was installed.	Se instaló el acceso nuevo del destino.
+Do not use an incomplete destination as a finished port.	No uses un destino incompleto como si fuera el port terminado.
+Checking source files, destination conflicts and available space	Revisando archivos de origen, choques en el destino y espacio libre
+Copying port files	Copiando los archivos del port
+Verifying all destination files	Comprobando todos los archivos del destino
+Creating the destination HOME shortcut	Creando el acceso del HOME del destino
+Rechecking both copies before removing source files	Revisando las dos copias antes de borrar el origen
+Removing verified source files; the destination is complete	Borrando los archivos comprobados del origen; el destino está completo
+Checking folders and existing files	Revisando carpetas y archivos
+Copying game files	Copiando los archivos del juego
+Verifying copied files	Comprobando lo copiado
+Creating HOME shortcut	Creando el acceso del HOME
+Checking originals before removal	Revisando los originales antes de borrarlos
+Verifying and removing originals	Comprobando y borrando los originales
+Port move complete	Port movido
+Port copy complete	Port copiado
+Copied	Copiado
+Already present	Ya estaba
+All files verified; destination shortcut created	Todos los archivos comprobados; acceso del destino creado
+Game size	Tamaño
+Nexus Manager / Port	Nexus Bacán / Port
+Reading the installed forwarder's launch target	Leyendo cómo se abre el acceso instalado
+The catalogue reports a mismatched launch target for	El catálogo indica que no coincide cómo se abre
+Reading the complete port folder	Leyendo la carpeta completa del port
+Shared runtime: source files will be kept for other ports.	Archivos compartidos: se dejan en el origen para otros ports.
+— all files and subfolders included.	— con todos los archivos y subcarpetas.
+A new HOME shortcut will launch the destination copy.	Un acceso nuevo en el HOME abrirá la copia del destino.
+Source files are removed after the copy is verified and its shortcut is created.	Los archivos de origen se borran cuando la copia está comprobada y su acceso creado.
+The original folder is kept.	La carpeta original se queda.
+Checking the copy on	Comprobando la copia en
+Checking existing files on	Comprobando los archivos en
+Reading the original for verification	Leyendo el original para comprobarlo
+Reading the destination for verification	Leyendo el destino para comprobarlo
+Comparing the original and copied file	Comparando el original con la copia
+Recovery checkpoint could not be saved; keep the source package.	No se pudo guardar el punto de recuperación; guarda el paquete de origen.
+Nexus Manager batch	Lote de Nexus Bacán
+Source: {}	Origen: {}
+Destination: {}	Destino: {}
+Stage: {}	Etapa: {}
+Result: 0x{}	Resultado: 0x{}
+Details: {}	Detalles: {}
+Check destination	Revisar el destino
+Check batch /	Revisar el lote /
+Opening package	Abriendo el paquete
+Unavailable / not verified	No disponible / sin comprobar
+Copying to	Copiando a
+- file	- archivo
+Open source and destination	Abriendo origen y destino
+Find complete source records	Buscando los registros completos del origen
+Compare destination metadata	Comparando los datos del destino
+Confirm this operation's verified copy	Confirmando la copia comprobada
+Verify destination files and hashes	Comprobando archivos y huellas del destino
+Ensure destination USB registration	Asegurando el registro en el USB
+Count shared content references	Contando el contenido compartido
+Read shared content references	Leyendo el contenido compartido
+Check another record for shared files	Buscando archivos compartidos en otro registro
+Recheck metadata and device	Revisando otra vez los datos y el disco
+Confirm destination launch records	Confirmando cómo se abre el destino
+Validate physical source deletion paths	Validando las rutas que se van a borrar
+Removing original from	Borrando el original de
+Remove original internal metadata	Borrando los datos internos del original
+Remove verified source file	Borrando un archivo comprobado del origen
+Refresh HOME menu cache	Actualizando el menú HOME
+Moving:	Moviendo:
+Copying:	Copiando:
+A file is blocking a required transfer folder.	Un archivo está bloqueando una carpeta que hace falta para el traspaso.
+Existing files were kept.	Los archivos que había se quedaron.
+Check nexus.log for the folder name.	Mira nexus.log para ver el nombre de la carpeta.
+A transfer folder could not be read.	No se pudo leer una carpeta del traspaso.
+Reopen the app and try again; check nexus.log if it repeats.	Vuelve a abrir la app e inténtalo otra vez; si se repite, mira nexus.log.
+A transfer folder could not be created.	No se pudo crear una carpeta del traspaso.
+Check storage space and write access; see nexus.log for the folder name.	Revisa el espacio libre y que se pueda escribir; mira nexus.log para ver el nombre.
+PC transfer could not start.	No se pudo empezar a pasar archivos a la PC.
+Reopen the app and try again.	Vuelve a abrir la app e inténtalo otra vez.
+Details: switch/nexusmanager/nexus.log	Detalles: switch/nexusmanager/nexus.log
+PC: sd-install:/ or usb-install:/ | games:/ to export.	PC: sd-install:/ o usb-install:/ | games:/ para exportar.
+B disconnects.	B desconecta.
+PC: SD Install or USB Install | Games to export.	PC: SD Install o USB Install | Games para exportar.
+USB not shared.	El USB no se comparte.
+Mount it first and reconnect.	Ábrelo primero y vuelve a conectar.
+SD and Games remain available.	La SD y los juegos siguen disponibles.
+Close the current transfer or installation first.	Primero cierra el traspaso o la instalación que está en curso.
+Use full-memory mode, not Album.	Usa el modo de memoria completa, no el Álbum.
+The physical SD card could not be checked.	No se pudo revisar la tarjeta SD.
+Reopen the app in full-memory mode and check that the SD is available.	Abre la app otra vez en memoria completa y revisa que la SD esté disponible.
+The SD card could not be opened for PC transfer.	No se pudo abrir la SD para pasar archivos a la PC.
+Sphaira's installed-game browser could not be mounted.	No se pudo abrir el explorador de juegos instalados.
+Reopen Manager in full-memory mode.	Abre Nexus Bacán otra vez en memoria completa.
+Installed games could not be read.	No se pudieron leer los juegos instalados.
+Reopen Manager and check nexus.log.	Abre Nexus Bacán otra vez y mira nexus.log.
+The transfer session is no longer ready.	La conexión ya no está lista.
+Keep Nexus Manager open and try connecting again.	Deja Nexus Bacán abierto e intenta conectar otra vez.
+USB cable sharing could not start.	No se pudo empezar a compartir por cable USB.
+Disconnect other USB-transfer apps, reopen Manager and use a data cable directly to the PC.	Cierra otras apps de traspaso por USB, abre Nexus Bacán otra vez y usa un cable de datos directo a la PC.
+Network sockets could not be opened.	No se pudo abrir la red.
+Close other transfer apps and reopen Manager.	Cierra otras apps de traspaso y abre Nexus Bacán otra vez.
+Reopen Manager and try again.	Abre Nexus Bacán otra vez e inténtalo de nuevo.
+No network address is available.	No hay dirección de red.
+Connect the Switch and PC to the same trusted network, then try again.	Conecta la Switch y la PC a la misma red de confianza e inténtalo otra vez.
+The Switch is not connected to a network.	La Switch no está conectada a una red.
+Connect it before starting FTP.	Conéctala antes de abrir el FTP.
+Sphaira FTP could not start.	No se pudo abrir el FTP.
+Connection stopped	Se cortó la conexión
+Check your connection and try again.	Revisa tu conexión e inténtalo otra vez.
+Incomplete uploads stay unfinished; existing files are kept.	Lo que se estaba subiendo queda a medias; los archivos que había se quedan.
+USB cable is ready	El cable USB está listo
+Connect directly to your PC, then open Nintendo Switch in its file browser.	Conecta la consola directo a tu PC y abre «Nintendo Switch» en su explorador de archivos.
+Choose Anonymous in your FTP app.	Elige «Anónimo» en tu app de FTP.
+No login details to enter.	No hace falta usuario ni contraseña.
+Trusted network only: anyone on it can access your SD files.	Solo en redes de confianza: cualquiera en la red puede ver tu SD.
+Sphaira SD and Games +	SD y juegos +
+Nexus destinations	destinos de Nexus
+/ some unavailable	/ algunos no disponibles
+Uploaded:	Subido:
+Received:	Recibido:
+Install queue paused.	Instalación en pausa.
+Your uploaded packages are kept.	Los paquetes que subiste se quedan.
+Choose a destination on your PC.	Elige un destino en tu PC.
+A file failed.	Falló un archivo.
+Check space/connection; partial uploads are not installed.	Revisa el espacio o la conexión; lo que quedó a medias no se instala.
+1 - SD Files	1 - Archivos de la SD
+2 - USB Files	2 - Archivos del USB
+3 - SD Install	3 - Instalar en la SD
+4 - USB Install	4 - Instalar en el USB
+5 - Games on SD	5 - Juegos en la SD
+6 - Games on USB	6 - Juegos en el USB
+7 - Games in System Memory	7 - Juegos en la consola
+8 - Save Backups	8 - Respaldos de partidas
+9 - Save Uploads	9 - Subir respaldos de partidas
+SD file transfer	Archivos de la SD
+USB file transfer	Archivos del USB
+Install games to SD	Instalar juegos en la SD
+Install games to USB	Instalar juegos en el USB
+Download save backups	Bajar respaldos de partidas
+Upload save backups	Subir respaldos de partidas
+Installed games on SD	Juegos instalados en la SD
+Installed games on USB	Juegos instalados en el USB
+Installed games in system memory	Juegos instalados en la consola
+Invalid	No válido
+USB library recovery is pending	Hay una recuperación de la biblioteca del USB pendiente
+USB changes are blocked because an earlier library change is unfinished.	Los cambios en el USB están bloqueados porque un cambio anterior de la biblioteca quedó a medias.
+Fully restart.	Reinicia la consola por completo.
+Keep the import and repair backup files.	Guarda los archivos de respaldo de la importación y la reparación.
+Required firmware command unavailable	Falta un comando del firmware
+USB Loader 0.7.17 P2 requires matching P2 firmware for USB content registration.	Esta versión necesita el firmware USB que le corresponde para registrar contenido en el USB.
+Install the matching firmware and fully reboot, then retry.	Instala el firmware que corresponde, reinicia por completo y vuelve a intentar.
+Keep the original source and exact error/log.	Guarda el origen original y el error o registro exacto.
+NCA header signature rejected	Se rechazó la firma del encabezado del NCA
+The reader rejected an NCA header signature.	El lector rechazó la firma del encabezado de un NCA.
+This is not a game-data hash failure.	No es un fallo de los datos del juego.
+SC1 has built-in USB application-header compatibility.	Esta versión ya trae compatibilidad de encabezados para aplicaciones del USB.
+If it persists, keep the exact error and fresh usb_loader_trace.txt.	Si sigue pasando, guarda el error exacto y un usb_loader_trace.txt nuevo.
+Do not format the drive or repeatedly reinstall the same package.	No formatees el disco ni reinstales el mismo paquete una y otra vez.
+NCA secondary signature rejected	Se rechazó la firma secundaria del NCA
+The NCA secondary signature was rejected.	Se rechazó la firma secundaria del NCA.
+The USB header-compatibility setting does not disable this separate check.	El ajuste de compatibilidad del USB no apaga esta revisión aparte.
+Keep the exact error and fresh USB launch log so the failing stage can be checked.	Guarda el error exacto y un registro nuevo de arranque desde el USB para ver en qué paso falla.
+Index recovery does not repair signatures.	Recuperar la biblioteca no arregla firmas.
+NCA content key unavailable or inconsistent	La clave del contenido del NCA no está o no coincide
+The reader could not use the required content key.	El lector no pudo usar la clave que necesita el contenido.
+This is separate from file corruption.	Esto no es lo mismo que un archivo dañado.
+Check that this game's legitimate ticket/content installation and matching firmware are intact.	Revisa que el ticket y la instalación legítima de este juego, y el firmware que le corresponde, estén bien.
+Index recovery cannot recreate missing tickets or keys.	Recuperar la biblioteca no puede recrear tickets ni claves que falten.
+Never share keys or tickets in a support log.	Nunca compartas claves ni tickets en un registro de soporte.
+NCA integrity verification failed	Falló la comprobación de integridad del NCA
+A content/header/metadata integrity check failed.	Falló una comprobación de integridad del contenido, el encabezado o los datos.
+Damaged or modified bytes, or a reader problem, can cause this.	Puede deberse a bytes dañados o cambiados, o a un problema del lector.
+Use Scan / repair USB indexes to verify registered content and review the exact NCA/game report.	Usa «Revisar / reparar la biblioteca del USB» para comprobar el contenido registrado y mira el reporte exacto del NCA o del juego.
+Keep the drive connected.	Deja el disco conectado.
+Unsupported NCA signature-key generation	Generación de clave de firma del NCA no compatible
+The reader does not recognise this NCA signature-key generation.	El lector no reconoce esta generación de clave de firma del NCA.
+Check the firmware/reader version and the package source.	Revisa la versión del firmware y del lector, y de dónde salió el paquete.
+Rebuilding indexes or deleting saves does not add support for a new NCA format.	Rehacer la biblioteca o borrar partidas no agrega soporte para un formato nuevo de NCA.
+NCA format / patch / compression read failure	Falló la lectura del formato, la actualización o la compresión del NCA
+The NCA reader failed while interpreting a filesystem, encryption, patch or compression structure.	El lector del NCA falló al interpretar el sistema de archivos, el cifrado, la actualización o la compresión.
+This result alone does not prove damaged media.	Este resultado solo no prueba que el disco esté dañado.
+Keep the exact code and fresh USB launch log.	Guarda el código exacto y un registro nuevo de arranque desde el USB.
+Install the matching firmware update before retesting.	Instala la actualización del firmware que corresponde antes de volver a probar.
+Index repair cannot add reader-format support.	Reparar la biblioteca no agrega soporte de formatos.
+An earlier USB repair is unfinished.	Hay una reparación del USB anterior sin terminar.
+Restart the Switch, then open Options > Check / repair USB games before making more changes.	Reinicia la Switch y abre «Revisar / reparar juegos del USB» antes de hacer más cambios.
+This feature needs the matching USB firmware.	Esta función necesita el firmware USB que corresponde.
+Install the firmware supplied with this app, fully restart the Switch, then try again.	Instala el firmware que viene con esta app, reinicia la Switch por completo e inténtalo otra vez.
+The system could not accept this game's signed information.	La consola no pudo aceptar la información firmada de este juego.
+Check that the app and USB firmware match.	Revisa que la app y el firmware USB vayan juntos.
+This does not by itself mean the game files are damaged.	Eso solo no quiere decir que los archivos del juego estén dañados.
+The information needed to unlock this game's content is missing or could not be used.	Falta la información para desbloquear el contenido de este juego, o no se pudo usar.
+The game did not pass a file check.	El juego no pasó una comprobación de archivos.
+A changed file or a read problem may be responsible.	Puede ser un archivo cambiado o un problema de lectura.
+Keep the drive connected and use Options > Check / repair USB games to investigate.	Deja el disco conectado y usa «Revisar / reparar juegos del USB» para investigarlo.
+This game's format is not supported by the current reader.	El lector actual no es compatible con el formato de este juego.
+Check for a matching app and firmware update.	Busca una actualización de la app y del firmware que vayan juntas.
+Do not delete your saves or format the drive.	No borres tus partidas ni formatees el disco.
+The system could not read this game's format.	La consola no pudo leer el formato de este juego.
+This result alone does not prove the files are damaged.	Este resultado solo no prueba que los archivos estén dañados.
+Code	Código
+Code:	Código:
+Module:	Módulo:
+Description:	Descripción:
+/ Description	/ Descripción
+Code 0x	Código 0x
+/ Module	/ Módulo
+[details in log]	[detalles en el registro]
+Nexus Manager couldn't complete this request.	Nexus Bacán no pudo terminar esto.
+The cause isn't known yet.	Todavía no se sabe la causa.
+Check the app log before trying again.	Mira el registro de la app antes de volver a intentar.
+Nexus Manager	Nexus Bacán
+Invalid or truncated XCI/XCZ container	Archivo XCI/XCZ no válido o cortado
+Invalid or truncated NSP/NSZ container	Archivo NSP/NSZ no válido o cortado
+The file or folder could not be found.	No se encontró el archivo o la carpeta.
+Check that the correct drive is connected, then refresh the list.	Revisa que esté conectado el disco correcto y actualiza la lista.
+A file with this name already exists.	Ya hay un archivo con ese nombre.
+Check the existing file before trying again.	Revisa ese archivo antes de volver a intentar.
+The file or storage is being used by another operation.	Otra tarea está usando el archivo o el almacenamiento.
+Wait for it to finish before trying again.	Espera a que termine antes de volver a intentar.
+There is not enough free space in the chosen storage.	No hay espacio libre suficiente donde elegiste.
+Choose another destination or free up space before trying again.	Elige otro destino o libera espacio antes de volver a intentar.
+The app ran out of available memory.	La app se quedó sin memoria.
+Close it before trying again.	Ciérrala antes de volver a intentar.
+Use the standalone app or full-memory homebrew mode, not Album.	Ábrela como app o con R sobre un juego (memoria completa), no desde el Álbum.
+The system took too long to respond.	La consola tardó demasiado en responder.
+Keep the drive connected until any activity has finished.	Deja el disco conectado hasta que termine lo que esté haciendo.
+The operation was cancelled.	Se canceló.
+If it had already started, some work may be incomplete.	Si ya había empezado, puede que algo haya quedado a medias.
+The file or folder path is too long.	La ruta del archivo o la carpeta es demasiado larga.
+Use a shorter name or move it closer to the drive's main folder.	Usa un nombre más corto o muévelo más cerca de la carpeta principal del disco.
+The file or folder name contains a character the system cannot use.	El nombre tiene un carácter que la consola no puede usar.
+Rename it and try again.	Cámbiale el nombre e inténtalo otra vez.
+The storage is read-only.	El almacenamiento es de solo lectura.
+Check its write-protection setting before making changes.	Revisa su protección contra escritura antes de hacer cambios.
+The storage is not available.	El almacenamiento no está disponible.
+Check the connection, then reopen it from the main menu.	Revisa la conexión y ábrelo otra vez desde el inicio.
+The app could not read the file.	La app no pudo leer el archivo.
+Check the drive connection and try again when the drive is ready.	Revisa la conexión del disco e inténtalo otra vez cuando esté listo.
+The app could not finish saving to the drive.	La app no pudo terminar de guardar en el disco.
+Check free space and write protection.	Revisa el espacio libre y la protección contra escritura.
+This install file is incomplete or is not a supported package.	Este archivo de instalación está incompleto o no es un paquete compatible.
+Check the original file before retrying.	Revisa el archivo original antes de volver a intentar.
+This homebrew app file is incomplete or is not a supported NRO.	Este archivo de homebrew está incompleto o no es un NRO compatible.
+A file did not pass verification.	Un archivo no pasó la comprobación.
+Do not ignore this check.	No ignores esta revisión.
+Check the source file and drive connection before retrying.	Revisa el archivo de origen y la conexión del disco antes de volver a intentar.
+The app is missing information needed to read this content.	A la app le falta información para leer este contenido.
+Check your private setup and original game installation.	Revisa tu configuración privada y la instalación original del juego.
+Never share keys in a support log.	Nunca compartas claves en un registro de soporte.
+Technical details: config/nexusmanager/log.txt	Detalles técnicos: config/nexusmanager/log.txt
+Package could not be read or its layout was rejected.	No se pudo leer el paquete o su estructura no es válida.
+Check the source file and connection.	Revisa el archivo de origen y la conexión.
+NCA install/validation failed.	Falló la instalación o comprobación de un NCA.
+Content publication/registration failed.	Falló el registro del contenido.
+Required content could not be resolved safely in this package.	No se pudo ubicar con seguridad un contenido que hace falta en este paquete.
+Check that the package is complete.	Revisa que el paquete esté completo.
+NCA size disagrees with this package's content metadata.	El tamaño del NCA no coincide con los datos del paquete.
+This package was not installed.	Este paquete no se instaló.
+Decoded NCA header declares an invalid size.	El encabezado del NCA indica un tamaño no válido.
+Decoded NCA size disagrees with its expected uncompressed size.	El tamaño del NCA no coincide con el que debería tener sin comprimir.
+Recheck the source package and connection.	Revisa otra vez el paquete de origen y la conexión.
+NCA header could not be decoded.	No se pudo leer el encabezado del NCA.
+Do not format the drive.	No formatees el disco.
+Expected bytes:	Bytes esperados:
+Package entry bytes:	Bytes en el paquete:
+Expected expanded bytes:	Bytes esperados sin comprimir:
+NCA header declared bytes:	Bytes que indica el encabezado del NCA:
+No permanent block: a replacement/reinstall is checked afresh.	No queda bloqueado: si lo reemplazas o reinstalas, se revisa de nuevo.
+Repair did not finish	La reparación no terminó
+Close USB Loader and fully restart the Switch.	Cierra Nexus Bacán y reinicia la Switch por completo.
+Then open Help & options > Repair USB library before installing or moving games.	Después abre Ayuda y opciones > Reparar la biblioteca del USB antes de instalar o mover juegos.
+Keep all repair backups.	Guarda todos los respaldos de la reparación.
+An earlier library change needs attention	Un cambio anterior en la biblioteca necesita atención
+If a USB import was interrupted, open Help & options > Import USB games into this system and restore its backup.	Si se cortó una importación del USB, abre Ayuda y opciones > Importar juegos del USB a esta consola y restaura su respaldo.
+Otherwise use Repair USB library to restore the repair backup first.	Si no, usa primero «Reparar la biblioteca del USB» para restaurar el respaldo de la reparación.
+Check cancelled	Revisión cancelada
+Check could not finish	No se pudo terminar la revisión
+No live library entries or game files were changed.	No se cambió la biblioteca ni ningún juego.
+Check that the SD and USB drive are connected, close other installers, then try again.	Revisa que la SD y el USB estén conectados, cierra otros instaladores e inténtalo otra vez.
+Details has more information.	En Detalles hay más información.
+The previous USB library was restored.	Se restauró la biblioteca anterior del USB.
+Close USB Loader and fully restart the Switch, then run Repair USB library again.	Cierra Nexus Bacán, reinicia la Switch por completo y vuelve a hacer «Reparar la biblioteca del USB».
+Game files and saves were not changed.	No se cambiaron los juegos ni las partidas.
+Some content needs attention	Hay contenido que necesita atención
+Some files did not match their expected contents.	Algunos archivos no coinciden con lo que deberían tener.
+Modified files can also cause this.	También puede pasar con archivos modificados.
+These files were not changed.	Esos archivos no se cambiaron.
+Some content could not be fully checked.	Parte del contenido no se pudo revisar completo.
+It may be missing, incomplete or conflict with another copy.	Puede faltar, estar incompleto o chocar con otra copia.
+Open Details to review the findings.	Abre Detalles para ver lo que se encontró.
+Missing or damaged content needs reinstalling from your known-good backup.	Lo que falta o está dañado hay que reinstalarlo desde un respaldo que sepas que está bien.
+Saves are unchanged.	Tus partidas no cambiaron.
+Other verified entries were repaired.	Se repararon los demás registros comprobados.
+Close the app and fully restart the Switch before continuing.	Cierra la app y reinicia la Switch por completo antes de seguir.
+Repair complete	Reparación terminada
+Missing USB library entries were repaired after checking their game files.	Se repararon los registros que faltaban en la biblioteca del USB, después de revisar sus archivos.
+Close USB Loader and fully restart the Switch before playing.	Cierra Nexus Bacán y reinicia la Switch por completo antes de jugar.
+Check complete	Revisión terminada
+The available game files passed the check.	Los archivos del juego disponibles pasaron la revisión.
+No library repairs were needed.	No hizo falta reparar la biblioteca.
+If the game still will not start, it may need reinstalling from your original backup.	Si el juego sigue sin abrir, puede que haya que reinstalarlo desde tu respaldo original.
+This check does not reset the system's corruption warning.	Esta revisión no quita el aviso de datos dañados de la consola.
+No missing library entries found	No falta nada en la biblioteca
+This checks the USB game list, not the contents of every game.	Esto revisa la lista de juegos del USB, no el contenido de cada juego.
+To fully check a game's available files, select it in My games and choose Check and repair.	Para revisar todos los archivos de un juego, elígelo en Tus juegos y pulsa A > Revisar y reparar.
+No repair available from this system's records	Con los registros de esta consola no hay nada que reparar
+This does not mean the USB drive is empty.	Eso no quiere decir que el USB esté vacío.
+Games installed from another SD card, emuMMC or sysMMC may not be registered here.	Puede que los juegos instalados desde otra SD, emuMMC o sysMMC no estén registrados aquí.
+Use Help & options > Import USB games into this system to scan the drive and preview those games.	Usa Ayuda y opciones > Importar juegos del USB a esta consola para revisar el disco y ver esos juegos.
+Missing files or tickets still require your original backup.	Para los archivos o tickets que faltan sigue haciendo falta tu respaldo original.
+The detailed report could not be saved.	No se pudo guardar el reporte detallado.
+Details is still available here.	Igual puedes verlo aquí en Detalles.
+A detailed report was saved to SD.	Se guardó un reporte detallado en la SD.
+Check and repair this USB game?	¿Revisar y reparar este juego del USB?
+Repair the USB game library?	¿Reparar la biblioteca de juegos del USB?
+Check the available game, update and extra-content files, then repair any missing library entries automatically.	Se revisan los archivos del juego, su actualización y su DLC, y se repara solo lo que falte en la biblioteca.
+Look for missing library entries and check the affected files before repairing them.	Se buscan registros que falten en la biblioteca y se revisan sus archivos antes de repararlos.
+Game files and saves are kept.	Los juegos y las partidas se quedan.
+Missing or damaged files need reinstalling from your own backup.	Lo que falte o esté dañado hay que reinstalarlo desde tu propio respaldo.
+This does not reset the system's corruption warning.	Esto no quita el aviso de datos dañados de la consola.
+Close other games and installers.	Cierra otros juegos e instaladores.
+Keep the SD and USB drive connected until finished.	No saques la SD ni el USB hasta que termine.
+Repair interrupted.	Reparación cortada.
+Fully restart, then run Help & options > Repair USB library to restore the saved indexes before installing anything.	Reinicia por completo y haz Ayuda y opciones > Reparar la biblioteca del USB para restaurar los índices guardados antes de instalar nada.
+Cancelled or USB disconnected/changed.	Se canceló o el USB se desconectó o cambió.
+No live indexes were changed.	No se cambió ningún índice en uso.
+usb_content is a file, not a directory.	usb_content es un archivo, no una carpeta.
+Base game/app	Juego o app base
+DLC data patch	Actualización del DLC
+Content record	Registro de contenido
+An index repair was started but is not verified complete.	Empezó una reparación de índices que no está comprobada como terminada.
+Fully restart, then run Help & options > Repair USB library before any installs.	Reinicia por completo y haz Ayuda y opciones > Reparar la biblioteca del USB antes de instalar nada.
+An interrupted repair can restore its saved original indexes.	Una reparación cortada puede restaurar los índices originales que guardó.
+Keep the repair backup folder.	Guarda la carpeta de respaldo de la reparación.
+Recovery scan failed.	Falló la búsqueda de recuperación.
+Large games take longer to check.	Los juegos grandes tardan más en revisarse.
+A library index repair is already pending.	Ya hay una reparación de índices pendiente.
+Use Help & options > Repair USB library to restore that transaction first.	Usa Ayuda y opciones > Reparar la biblioteca del USB para restaurar eso primero.
+No per-game changes made.	No se cambió ningún juego.
+An unreadable index-repair journal was found.	Se encontró un registro de reparación que no se puede leer.
+Preserve usb_content and usb_content-repair files for diagnosis.	Guarda los archivos usb_content y usb_content-repair para revisarlos.
+An earlier index repair was interrupted.	Una reparación de índices anterior se cortó.
+Restore its saved original indexes first?	¿Restaurar primero los índices originales que guardó?
+This restores only the three routing indexes.	Esto solo restaura los tres índices de ubicación.
+Other files and settings are preserved.	Los demás archivos y ajustes se quedan.
+If an index was changed by another app, restoration will stop without guessing.	Si otra app cambió un índice, la restauración se detiene sin adivinar.
+After restoration, fully restart and scan again to repair missing records.	Después de restaurar, reinicia por completo y vuelve a revisar para reparar lo que falte.
+An existing routing index is malformed, truncated or unsupported.	Un índice de ubicación está mal formado, cortado o no es compatible.
+It was NOT treated as empty.	NO se tomó como vacío.
+Shared content metadata disagrees.	Los datos de contenido compartido no coinciden.
+Records needing missing index entries:	Registros a los que les faltan entradas:
+Skipped incomplete/conflicting records:	Registros incompletos o en conflicto que se saltaron:
+Conflicts:	Conflictos:
+/ index capacity limits:	/ límites de capacidad del índice:
+Includes secondary Program NCAs in game collections.	Incluye NCAs de programa secundarios en colecciones de juegos.
+No safe index additions found.	No hay nada que agregar sin riesgo.
+Already indexed does not prove a game can boot.	Que ya esté registrado no prueba que el juego abra.
+Missing USB files, system metadata or tickets require a reinstall from your original backup.	Si faltan archivos en el USB, datos del sistema o tickets, hay que reinstalar desde tu respaldo original.
+Verify + repair checks affected USB files.	Comprobar + reparar revisa los archivos del USB afectados.
+Review issues lists each mismatched NCA and its owner.	En «Revisar problemas» aparece cada NCA que no coincide y de qué juego es.
+Restart afterwards.	Reinicia después.
+Missing files/tickets cannot be recreated.	Los archivos o tickets que faltan no se pueden recrear.
+Any staging directory is safe to keep.	Puedes dejar cualquier carpeta temporal.
+Keep storage connected until finished.	No desconectes nada hasta que termine.
+Restoration refused: the journal or indexes changed, or SD is unavailable.	No se restauró: cambió el registro o los índices, o la SD no está disponible.
+Keep all repair files for diagnosis.	Guarda todos los archivos de la reparación para revisarlos.
+Nothing was overwritten.	No se sobrescribió nada.
+Original routing indexes restored.	Se restauraron los índices de ubicación originales.
+Other files and settings were preserved.	Los demás archivos y ajustes se quedaron.
+Fully power off and restart, then run Help & options > Repair USB library again to fill missing records.	Apaga la consola por completo, vuelve a encenderla y haz otra vez Ayuda y opciones > Reparar la biblioteca del USB para completar lo que falta.
+Backup restored	Respaldo restaurado
+Indexes changed since the scan.	Los índices cambiaron desde la revisión.
+Checking file	Revisando el archivo
+No indexes repaired	No se reparó ningún índice
+No complete, independently verified game set was available for publication.	No había un juego completo y comprobado para registrar.
+Existing indexes and USB files were not changed.	No se cambiaron los índices ni los archivos del USB.
+Verification finished.	Comprobación terminada.
+Mismatched files:	Archivos que no coinciden:
+No files, tickets, saves or unrelated games were changed.	No se cambió ningún archivo, ticket, partida ni otro juego.
+This does not clear Nintendo's corruption flag or prove launch compatibility.	Esto no quita la marca de datos dañados de Nintendo ni prueba que el juego abra.
+Repairing library entries	Reparando la biblioteca
+USB index repair finished	Terminó la reparación de índices del USB
+Records repaired:	Registros reparados:
+Records skipped due to mismatches in their game:	Registros que se saltaron porque su juego no coincide:
+Fully power off and restart before launching or reinstalling games.	Apaga la consola por completo y vuelve a encenderla antes de abrir o reinstalar juegos.
+This is not a guarantee that every game can boot.	No garantiza que todos los juegos abran.
+Recovery folder was named, but SD commit failed.	Se nombró la carpeta de recuperación, pero no se pudo guardar en la SD.
+Stop here and fully restart before any further installs.	Detente aquí y reinicia por completo antes de instalar nada más.
+USB indexes rebuilt	Se rehicieron los índices del USB
+USB game files were not changed.	No se cambiaron los juegos del USB.
+Deleted compatibility settings were not recreated.	No se recrearon los ajustes de compatibilidad borrados.
+D1 - USB index repair report	D1 - reporte de reparación de índices del USB
+Verification complete:	Comprobación terminada:
+NO - interrupted	NO - cortada
+Index publication complete:	Registro de índices terminado:
+Publication started:	Registro empezado:
+Unique mismatched NCAs:	NCAs distintos que no coinciden:
+Verified cartridge/download header conversions:	Conversiones de encabezado de cartucho o descarga comprobadas:
+Verified plaintext-origin Control headers:	Encabezados de Control de origen sin cifrar comprobados:
+Other records skipped during scan:	Otros registros que se saltaron en la revisión:
+HASH MISMATCH DOES NOT PROVE CORRUPTION: modified files also differ.	QUE LA HUELLA NO COINCIDA NO PRUEBA QUE ESTÉ DAÑADO: los archivos modificados también cambian.
+No USB files, tickets or saves were deleted.	No se borró ningún archivo, ticket ni partida del USB.
+Keep this report and your original backups.	Guarda este reporte y tus respaldos originales.
+Restart before further installs.	Reinicia antes de instalar nada más.
+Existing index entries are preserved, including entries for skipped games.	Las entradas que ya estaban se quedan, incluidas las de los juegos que se saltaron.
+Skipped means no new repairs for that game, not that it was uninstalled.	Que se salte un juego quiere decir que no se le reparó nada, no que se haya desinstalado.
+There is NO permanent block/blacklist.	NO queda nada bloqueado para siempre.
+This report is diagnostic only and is never read by installation or launch.	Este reporte es solo para diagnóstico; ni la instalación ni el arranque lo leen.
+A fresh scan resets all mismatch results and checks the current files again after reinstall.	Una revisión nueva borra los resultados anteriores y vuelve a revisar los archivos después de reinstalar.
+Game/app:	Juego o app:
+Application ID:	ID de la aplicación:
+unavailable - not guessed	no disponible - no se adivina
+Record:	Registro:
+, version	, versión
+USB path:	Ruta en el USB:
+Observed SHA-256:	SHA-256 encontrado:
+Skipped record:	Registro saltado:
+No mismatches observed	No se encontraron diferencias
+before the operation stopped.	antes de que se detuviera.
+Unread files are NOT verified.	Los archivos que no se leyeron NO están comprobados.
+No mismatch details available	No hay detalles de las diferencias
+Hash mismatch	La huella no coincide
+Game ID:	ID del juego:
+/ record	/ registro
+This game's planned repairs were skipped.	Se saltaron las reparaciones de este juego.
+Other verified games can recover.	Los demás juegos comprobados se pueden recuperar.
+No permanent block.	No queda bloqueado.
+Restart, then reinstall the affected content from a known-good backup and scan again.	Reinicia y reinstala el contenido afectado desde un respaldo que esté bien; después vuelve a revisar.
+Modified files also fail this check.	Los archivos modificados también fallan esta revisión.
+Do not manually delete NCAs or saves.	No borres NCAs ni partidas a mano.
+Saving the report	Guardando el reporte
+Full report:	Reporte completo:
+WARNING: report could not be saved.	AVISO: no se pudo guardar el reporte.
+Photograph each Review issues page before exiting.	Sácale una foto a cada página de «Revisar problemas» antes de salir.
+Review issues:	Revisar problemas:
+Diagnostic code: 0x{}	Código de diagnóstico: 0x{}
+Left / right: page	Izquierda / derecha: página
+Full details and long reports  /	Detalles completos y reportes largos  /
+Choose an item	Elige uno
+Ready to verify and repair with this game's USB updates and DLC.	Listo para comprobar y reparar junto con las actualizaciones y el DLC de este juego en el USB.
+The existing USB files will be reused.	Se reutilizan los archivos que ya están en el USB.
+This item is not part of the current repair plan.	Esto no entra en la reparación de ahora.
+A newer version or a native registration can take priority.	Puede tener prioridad una versión más nueva o un registro de la consola.
+This item is ready individually, but its whole game family must pass the checks before any member is repaired.	Esto está listo, pero todo su grupo de juego tiene que pasar las revisiones antes de reparar cualquiera.
+This USB item is already healthy.	Esto del USB ya está bien.
+It is included so the base game, updates and DLC stay together while this family is repaired.	Se incluye para que el juego, sus actualizaciones y su DLC sigan juntos mientras se repara el grupo.
+This item is already registered on this system.	Esto ya está registrado en esta consola.
+Its current registration will be kept.	Su registro actual se queda.
+This item cannot be added safely yet.	Todavía no se puede agregar sin riesgo.
+Read the check below before retrying.	Lee la revisión de abajo antes de volver a intentar.
+The files are present, but this system needs their game permissions.	Los archivos están, pero esta consola necesita los permisos del juego.
+On the original SD card/system where the game works, use Prepare USB.	En la SD o consola original donde el juego funciona, usa «Preparar el USB».
+If that system is unavailable or preparation cannot provide the permission, reinstall from your original backup.	Si esa consola no está o la preparación no puede dar el permiso, reinstala desde tu respaldo original.
+Game family not selected:	Grupo de juego sin elegir:
+Check:	Revisión:
+Title ID:	ID del título:
+Version:	Versión:
+Metadata file:	Archivo de datos:
+Restore the saved USB import backup?	¿Restaurar el respaldo guardado de la importación del USB?
+This restores the interrupted game's registration and routing.	Restaura el registro y la ubicación del juego que se cortó.
+USB game files and saves stay in place.	Los juegos del USB y las partidas se quedan como están.
+Any game permissions already added remain installed.	Los permisos de juego que ya se agregaron se quedan instalados.
+Keep the SD and USB connected.	Deja la SD y el USB conectados.
+Fully restart the Switch after restoration.	Reinicia la Switch por completo después de restaurar.
+Restore import backup	Restaurar el respaldo de la importación
+Restoring previous game registration	Restaurando el registro anterior del juego
+Restoration could not finish.	No se pudo terminar de restaurar.
+Keep the backup folders and avoid further installs until recovery completes.	Guarda las carpetas de respaldo y no instales nada hasta que se termine de recuperar.
+Added:	Agregados:
+items  /  Not added:	elementos  /  Sin agregar:
+Keep the backups.	Guarda los respaldos.
+Restore them before installing or moving anything.	Restáuralos antes de instalar o mover cualquier cosa.
+The interrupted game's changes were restored.	Se restauraron los cambios del juego que se cortó.
+Earlier completed imports are kept.	Las importaciones que ya habían terminado se quedan.
+Game files and saves were not copied or deleted.	No se copió ni se borró ningún juego ni partida.
+Game permissions already added remain installed after a rollback.	Los permisos de juego que ya se agregaron se quedan aunque se deshaga.
+Saved report:	Reporte guardado:
+Preparation stopped	Se detuvo la preparación
+USB preparation complete	USB preparado
+Prepared:	Preparados:
+/  Already prepared:	/  Ya preparados:
+/  Need backup:	/  Necesitan respaldo:
+Open the summary and outcomes before retrying.	Mira el resumen y los resultados antes de volver a intentar.
+Next: boot the new SD card/system and scan this USB again.	Siguiente: arranca la SD o consola nueva y vuelve a revisar este USB.
+Skipped:	Saltados:
+Game files, saves and the current game list were not changed.	No se cambiaron los juegos, las partidas ni la lista de juegos.
+Items without usable permissions must be reinstalled from your original backup.	Lo que no tiene permisos que sirvan hay que reinstalarlo desde tu respaldo original.
+Preparation outcome	Resultado de la preparación
+Check USB preparation	Revisar la preparación del USB
+Preparation check could not finish.	No se pudo terminar de revisar la preparación.
+No setup files were saved.	No se guardó ningún archivo.
+Keep the original game backup and review the diagnostic before retrying.	Guarda el respaldo original del juego y mira el diagnóstico antes de volver a intentar.
+What preparation does	Qué hace la preparación
+Use the original SD card/system where these games work	Usa la SD o consola original donde estos juegos funcionan
+Preparation copies only supported game-permission files.	La preparación solo copia los archivos de permisos de juego compatibles.
+It does not copy games or saves.	No copia juegos ni partidas.
+Games that cannot be prepared need your original backup.	Los juegos que no se pueden preparar necesitan tu respaldo original.
+permission files can be saved	archivos de permisos se pueden guardar
+Save preparation	Guardar la preparación
+supported permission files on USB?	archivos de permisos compatibles en el USB?
+Use the original SD card/system where the games work.	Usa la SD o consola original donde los juegos funcionan.
+Existing copies are kept.	Las copias que ya hay se quedan.
+Game files, saves and current registrations are unchanged.	No cambian los juegos, las partidas ni los registros actuales.
+Keep the USB connected until it finishes.	Deja el USB conectado hasta que termine.
+Save on USB	Guardar en el USB
+Saving supported game permissions	Guardando los permisos de juego compatibles
+Preparation could not finish.	No se pudo terminar la preparación.
+Need permissions on a new SD card/system?	¿Necesitas los permisos en una SD o consola nueva?
+Start the original SD card/system where these USB games work.	Arranca la SD o consola original donde funcionan estos juegos del USB.
+Scan the USB here, then choose Prepare USB and save the supported permissions.	Revisa el USB aquí, elige «Preparar el USB» y guarda los permisos compatibles.
+Boot the new SD card/system, scan again and add the ready games.	Arranca la SD o consola nueva, revisa otra vez y agrega los juegos listos.
+If the original system is unavailable, or a permission cannot be saved, reinstall that game from your original backup.	Si la consola original no está, o no se puede guardar un permiso, reinstala ese juego desde tu respaldo original.
+Games and saves are not copied by this tool.	Esta herramienta no copia juegos ni partidas.
+Check preparation	Revisar la preparación
+Games ready:	Juegos listos:
+items to verify	para comprobar
+Need checking:	Por revisar:
+Other items:	Otros:
+Base games, updates and DLC are checked and repaired together as game families.	El juego, sus actualizaciones y su DLC se revisan y reparan juntos, como un grupo.
+Healthy USB members are included when another member needs repair.	Si otro del grupo necesita reparación, se incluyen también los que ya están bien.
+A missing or unsafe member blocks that family's changes.	Si falta uno o no es seguro, ese grupo no se cambia.
+Native registrations are kept and newer installed versions are not downgraded.	Los registros de la consola se quedan y no se baja de versión lo que ya está instalado.
+DLC items include DLC updates.	El DLC incluye sus actualizaciones.
+Your USB game files and saves stay in place.	Tus juegos del USB y tus partidas se quedan como están.
+Scan details:	Detalles de la revisión:
+Content files are present, but the scan could not read any supported game details.	Hay archivos de contenido, pero no se pudo leer ningún juego compatible.
+The drive is not necessarily empty.	No quiere decir que el disco esté vacío.
+This tool adds games already installed on USB.	Esta herramienta agrega juegos que ya están instalados en el USB.
+For NSP, NSZ, XCI or XCZ files, use Install games instead.	Para archivos NSP, NSZ, XCI o XCZ, usa Instalar.
+No complete game family is ready to repair.	No hay ningún grupo de juego completo listo para reparar.
+Browse the items to see what they need, or use Prepare USB for missing permissions.	Mira cada uno para ver qué le falta, o usa «Preparar el USB» si faltan permisos.
+No USB game family needs repair.	Ningún juego del USB necesita reparación.
+Existing registrations will be kept.	Los registros que ya hay se quedan.
+Game family needs checking	Este grupo de juego hay que revisarlo
+/ version	/ versión
+Needs checking / open for the file and diagnostic	Por revisar / ábrelo para ver el archivo y el diagnóstico
+Unrecognised content	Contenido que no se reconoce
+Nexus verifies the USB files and backs up this system's game records first.	Nexus Bacán comprueba los archivos del USB y primero respalda los registros de juegos de esta consola.
+Each family's USB base game, updates and DLC are handled together, including healthy USB members.	El juego, sus actualizaciones y su DLC del USB se tratan juntos, incluidos los que ya están bien.
+Native registrations are kept.	Los registros de la consola se quedan.
+Game files and saves stay in place.	Los juegos y las partidas se quedan como están.
+Blocked families are skipped and listed in the report.	Los grupos bloqueados se saltan y aparecen en el reporte.
+Game permissions added during repair remain installed after a rollback.	Los permisos de juego que se agregaron al reparar se quedan aunque se deshaga.
+Keep SD and USB connected, then fully restart the Switch afterward.	Deja la SD y el USB conectados y, al terminar, reinicia la Switch por completo.
+Repair games	Reparar juegos
+The import could not finish.	No se pudo terminar la importación.
+Review the diagnostic and per-item outcomes before trying again.	Mira el diagnóstico y el resultado de cada uno antes de volver a intentar.
+Could not check for an interrupted import on this SD card.	No se pudo revisar si hay una importación cortada en esta SD.
+No library changes were made.	No se cambió la biblioteca.
+Keep any existing import backup folders.	Guarda las carpetas de respaldo de importaciones que haya.
+Why recovery is needed	Por qué hace falta recuperar
+An earlier import has a saved recovery journal.	Una importación anterior dejó guardado un registro de recuperación.
+Restore the previous registration and routing before making more changes.	Restaura el registro y la ubicación anteriores antes de hacer más cambios.
+Keep all import backup folders.	Guarda todas las carpetas de respaldo de importaciones.
+Game permissions already installed remain installed.	Los permisos de juego que ya están instalados se quedan.
+The USB scan could not finish.	No se pudo terminar de revisar el USB.
+Review the diagnostic before retrying.	Mira el diagnóstico antes de volver a intentar.
+Open the Nexus Manager HOME app, or hold R while starting a game for full-memory mode, then scan USB again.	Abre Nexus Bacán desde el HOME, o mantén R al abrir un juego (memoria completa), y vuelve a revisar el USB.
+Nexus USB import system v2	Importación del USB de Nexus Bacán
+checking the import request	revisando el pedido de importación
+identifying this system and physical SD card	identificando esta consola y la SD
+checking the physical SD view	revisando la SD
+opening the physical SD filesystem	abriendo el sistema de archivos de la SD
+opening the content manager service	abriendo el servicio de contenidos
+opening the HOME registration service	abriendo el servicio de registros del HOME
+opening the SD content database	abriendo la base de contenidos de la SD
+checking cancellation	revisando si se canceló
+checking the connected USB drive	revisando el USB conectado
+reading an import backup or routing index	leyendo un respaldo de importación o un índice
+writing and checking the import backup	escribiendo y revisando el respaldo de importación
+creating the import backup directory	creando la carpeta del respaldo de importación
+checking the import backup directory	revisando la carpeta del respaldo de importación
+committing the import backup to SD	guardando el respaldo de importación en la SD
+publishing the import recovery marker	guardando la marca de recuperación
+reading existing SD content metadata	leyendo los datos de contenido de la SD
+writing and checking SD content metadata	escribiendo y revisando los datos de contenido de la SD
+reading existing HOME game records	leyendo los registros de juegos del HOME
+writing and checking HOME game records	escribiendo y revisando los registros de juegos del HOME
+restoring the previous routing indexes	restaurando los índices de ubicación anteriores
+committing the import recovery marker	guardando la marca de recuperación
+checking whether the game is running or downloading	revisando si el juego está abierto o descargándose
+checking the existing USB routing index format	revisando el formato del índice del USB
+checking for conflicting content metadata	buscando datos de contenido en conflicto
+checking the existing HOME version and storage location	revisando la versión y la ubicación en el HOME
+checking for conflicting USB routing entries	buscando entradas del USB en conflicto
+validating the import recovery snapshot	validando la copia de recuperación
+USB library import	Importación de la biblioteca del USB
+Result:	Resultado:
+Imported records:	Registros importados:
+Skipped records:	Registros saltados:
+No NCA files or saves were copied or deleted.	No se copió ni se borró ningún NCA ni partida.
+Valid imported tickets are retained if registration is rolled back.	Si se deshace el registro, los tickets importados válidos se quedan.
+Index and system-record backups remain in atmosphere/usb-import-* on this SD.	Los respaldos de índices y registros quedan en atmosphere/usb-import-* en esta SD.
+checking the restore request	revisando el pedido de restauración
+This import backup cannot be verified or has no system identity.	Este respaldo de importación no se puede comprobar o no tiene identificación de consola.
+Nothing was restored.	No se restauró nada.
+Keep the pending import and backup folders for diagnosis.	Guarda la importación pendiente y las carpetas de respaldo para revisarlas.
+This import backup belongs to a different emuMMC or system on this console.	Este respaldo de importación es de otro emuMMC o sistema de esta consola.
+Boot the original emuMMC/system, then restore it there.	Arranca el emuMMC o sistema original y restáuralo ahí.
+The running system could not be identified safely.	No se pudo identificar con seguridad el sistema que está corriendo.
+Boot the original emuMMC/system before restoring this import.	Arranca el emuMMC o sistema original antes de restaurar esta importación.
+Restoring USB import backup	Restaurando el respaldo de la importación del USB
+Previous game records and routing restored.	Se restauraron los registros de juegos y la ubicación anteriores.
+Fully restart the Switch before continuing.	Reinicia la Switch por completo antes de seguir.
+Restoration stopped.	Se detuvo la restauración.
+State changed or storage could not be written.	Algo cambió o no se pudo escribir en el almacenamiento.
+checking unfinished USB recovery work	revisando recuperaciones del USB sin terminar
+checking USB firmware compatibility	revisando la compatibilidad del firmware USB
+No registration changes will be made for this family.	No se va a cambiar el registro de este grupo.
+The existing state does not allow import while	Lo que hay ahora no permite importar mientras
+Not added:	Sin agregar:
+No registration changes were made for this game.	No se cambió el registro de este juego.
+verifying existing USB content hashes	comprobando las huellas del contenido del USB
+Not imported:	Sin importar:
+restoring saved tickets for this system	restaurando los tickets guardados para esta consola
+publishing USB routing indexes	guardando los índices del USB
+registering existing USB content and HOME records	registrando el contenido del USB y los registros del HOME
+Import stopped:	Se detuvo la importación:
+- previous registration restored.	- se restauró el registro anterior.
+- recovery needs checking before further changes.	- hay que revisar la recuperación antes de hacer más cambios.
+Imported:	Importados:
+Game registration completed, but its launch-version refresh could not be confirmed.	El juego quedó registrado, pero no se pudo confirmar la versión con la que abre.
+Keep the report if HOME asks for an update.	Guarda el reporte por si el HOME pide una actualización.
+HOME icon refresh pending for	Icono del HOME pendiente para
+Not attempted:	Sin intentar:
+- import stopped before this title completed.	- la importación se detuvo antes de terminar este título.
+Scan again after recovery/restart.	Vuelve a revisar después de recuperar o reiniciar.
+Repair stopped.	Se detuvo la reparación.
+Open Installed games > Repair USB games > Restore backup before installing or moving anything.	Abre Tus juegos > Y Revisar USB > Restaurar respaldo antes de instalar o mover nada.
+Keep all backup folders.	Guarda todas las carpetas de respaldo.
+Fully restart the Switch.	Reinicia la Switch por completo.
+Import stopped.	Se detuvo la importación.
+Review the report before trying again.	Mira el reporte antes de volver a intentar.
+Repair completed for the repairable game families.	Se repararon los grupos de juego que se podían reparar.
+No game families were repaired.	No se reparó ningún grupo de juego.
+game families were blocked and left unchanged.	grupos de juego quedaron bloqueados y sin cambios.
+Review their missing-content, permission or registration checks before retrying.	Mira qué les falta (contenido, permisos o registro) antes de volver a intentar.
+Fully restart the Switch before playing.	Reinicia la Switch por completo antes de jugar.
+No registration changes were made.	No se cambió ningún registro.
+Import finished.	Importación terminada.
+Existing USB files were reused.	Se reutilizaron los archivos que ya estaban en el USB.
+No registration changes were needed.	No hizo falta cambiar ningún registro.
+opening the read-only USB library scan	abriendo la revisión del USB (solo lectura)
+reading a bounded physical-SD routing index or HOME icon cache	leyendo un índice de la SD o la caché de iconos del HOME
+The saved USB routing indexes are damaged or unsupported.	Los índices guardados del USB están dañados o no son compatibles.
+Restore the saved routing backup before repairing games.	Restaura el respaldo de índices antes de reparar juegos.
+opening the content manager and physical SD content database	abriendo el servicio de contenidos y la base de la SD
+opening the game-permission and HOME registration services	abriendo los servicios de permisos y registros del HOME
+opening the content-header key service	abriendo el servicio de claves de encabezados
+The system could not open its content-header key.	La consola no pudo abrir su clave de encabezados.
+No game files or registrations were changed.	No se cambió ningún juego ni registro.
+reading current-system game permissions	leyendo los permisos de juego de esta consola
+listing the existing SD content metadata	listando los datos de contenido de la SD
+reading bounded existing content metadata	leyendo los datos de contenido
+Metadata uses an unsupported or damaged filesystem layout.	Los datos usan una estructura no compatible o dañada.
+The content metadata itself requires an unavailable title-key reader.	Los datos de contenido necesitan un lector de claves que no está disponible.
+The system could not decrypt this metadata's content-key generation.	La consola no pudo descifrar la generación de clave de estos datos.
+Missing, wrong-size or unreadable content:	Contenido que falta, con tamaño incorrecto o que no se puede leer:
+Ticket missing: the saved ticket is invalid or belongs to another console.	Falta el ticket: el que está guardado no es válido o es de otra consola.
+Reinstall from your original backup.	Reinstálalo desde tu respaldo original.
+Ticket missing: reinstall from your original backup.	Falta el ticket: reinstálalo desde tu respaldo original.
+This system has no ticket and no usable ticket was saved on this USB drive.	Esta consola no tiene ticket y en el USB no hay uno guardado que sirva.
+A different version or unsupported storage location is already registered for this item.	Ya hay registrada otra versión de esto, o en un lugar que no es compatible.
+More than one native storage record claims this item.	Más de un registro de la consola dice ser de esto.
+Resolve the existing installation before repairing its USB family.	Arregla la instalación que ya hay antes de reparar su grupo del USB.
+This exact item is registered on native SD/internal storage with its required files and permissions.	Esto ya está registrado en la SD o la consola, con sus archivos y permisos.
+This item has a native SD/internal installation that is incomplete, conflicting, or missing current-system permissions.	Esto tiene una instalación en la SD o la consola que está incompleta, en conflicto o sin los permisos de esta consola.
+A newer version is already registered in this system.	Ya hay una versión más nueva registrada en esta consola.
+This older USB version will not be published or used to repair the family.	Esta versión más vieja del USB no se va a usar para reparar el grupo.
+The existing USB routing entries conflict with this game's content or exceed the safe index limit.	Las entradas del USB chocan con el contenido de este juego o pasan el límite seguro del índice.
+Restore the correct backup or resolve the existing installation before repairing this family.	Restaura el respaldo correcto o arregla la instalación que ya hay antes de reparar este grupo.
+The current system's metadata exceeds the recovery journal's safe size limit.	Los datos de esta consola pasan el tamaño seguro del registro de recuperación.
+Use the installer for this title.	Usa el instalador para este título.
+This title and version are already registered with different content.	Este título y esta versión ya están registrados con otro contenido.
+Reinstall from your original backup to resolve the conflict.	Reinstala desde tu respaldo original para resolver el conflicto.
+Content metadata, HOME records, USB routing and current-system permissions are present.	Están los datos de contenido, los registros del HOME, la ubicación en el USB y los permisos de esta consola.
+This item can be verified with any other member of its game family that needs repair.	Esto se puede comprobar junto con cualquier otro de su grupo que necesite reparación.
+Registration and permissions are present, but the HOME USB icon cache is missing or damaged.	El registro y los permisos están, pero falta o está dañada la caché del icono USB del HOME.
+The whole USB game family will be verified before refreshing it.	Se comprueba todo el grupo del USB antes de actualizarlo.
+Missing registration or USB routing can be restored from the existing USB files.	El registro o la ubicación que faltan se pueden restaurar con los archivos que ya están en el USB.
+The whole game family's hashes will be checked before repair.	Se revisan las huellas de todo el grupo antes de reparar.
+Current-system permissions are missing.	Faltan los permisos de esta consola.
+Valid saved tickets for this console can be restored after the whole USB game family is verified.	Los tickets guardados válidos para esta consola se restauran después de comprobar todo el grupo del USB.
+An existing record uses an unsupported title ID for this game family.	Un registro que ya hay usa un ID de título que no es compatible con este grupo.
+No registrations were changed.	No se cambió ningún registro.
+Resolve that record before repairing the family.	Resuelve ese registro antes de reparar el grupo.
+This system has a game-family registration that was not found as a complete record on this USB drive.	Esta consola tiene registrado un juego del grupo que no está completo en este USB.
+Restore its missing files from your original backup before repairing the family.	Restaura los archivos que faltan desde tu respaldo original antes de reparar el grupo.
+This family member is already complete on native SD/internal storage with current-system permissions.	Esta parte del grupo ya está completa en la SD o la consola, con sus permisos.
+Its content, records and routing will be preserved.	Su contenido, registros y ubicación se quedan.
+The native family member is missing current-system permissions.	A esta parte del grupo le faltan los permisos de esta consola.
+Restore it using the original installer/backup before repairing the USB family.	Restáurala con el instalador o respaldo original antes de reparar el grupo del USB.
+The existing family metadata exceeds the safe reconciliation limit.	Los datos del grupo pasan el límite seguro para ordenarlos.
+Existing content metadata could not be associated safely with its game family.	No se pudo asociar con seguridad los datos de contenido a su grupo.
+The base game is missing from the scanned USB family and has no verified native installation.	Falta el juego base en el grupo del USB y no hay una instalación comprobada en la consola.
+Restore the base game from your original backup first.	Primero restaura el juego base desde tu respaldo original.
+The complete game-family plan exceeds the safe recovery limit.	El plan del grupo completo pasa el límite seguro de recuperación.
+The base game is not registered in this system, and its latest copy on this drive is not ready to import.	El juego base no está registrado en esta consola y su copia más nueva en este disco no está lista para importar.
+Install or repair the base game first.	Primero instala o repara el juego base.
+Ready to import	Listo para importar
+Already registered	Ya registrado
+Incomplete on drive	Incompleto en el disco
+Ticket missing	Falta el ticket
+This game family cannot be repaired yet:	Este grupo de juego todavía no se puede reparar:
+Scan USB game library	Revisar la biblioteca de juegos del USB
+Reading this system's registrations	Leyendo los registros de esta consola
+listing registered USB content files	listando el contenido registrado del USB
+No registered content folder was found on this USB drive.	No se encontró la carpeta de contenido registrado en este USB.
+Reading USB content headers	Leyendo los encabezados del contenido del USB
+reading and identifying USB content headers	leyendo e identificando los encabezados del USB
+Checking games, updates and DLC	Revisando juegos, actualizaciones y DLC
+The metadata file changed or is unreadable.	El archivo de datos cambió o no se puede leer.
+Scan the drive again.	Vuelve a revisar el disco.
+reading and validating USB game metadata	leyendo y validando los datos de juegos del USB
+This metadata is unsupported, too large for recovery, or contains an inconsistent NCA reference.	Estos datos no son compatibles, son demasiado grandes para recuperarlos o apuntan mal a un NCA.
+checking content, permissions and registrations	revisando contenido, permisos y registros
+This drive's metadata exceeds the safe scan limit.	Los datos de este disco pasan el límite seguro de revisión.
+More than one metadata NCA claims this title and version.	Más de un NCA de datos dice ser de este título y versión.
+reconciling all registered game-family members	ordenando todas las partes registradas de cada grupo
+Reading game names	Leyendo los nombres de los juegos
+The scan read USB content directly.	La revisión leyó el contenido del USB directamente.
+No game files, tickets, HOME records or SD routing indexes were changed.	No se cambió ningún juego, ticket, registro del HOME ni índice de la SD.
+Import checks content hashes before registration.	La importación comprueba las huellas del contenido antes de registrarlo.
+Optional delta fragments are not installed game content.	Los fragmentos delta opcionales no son contenido de juego instalado.
+No game files, permissions or registrations were changed.	No se cambió ningún juego, permiso ni registro.
+USB library preview	Vista previa de la biblioteca del USB
+missing tickets.	tickets que faltan.
+content files could not be identified or read.	archivos de contenido no se pudieron identificar o leer.
+They were not treated as complete games.	No se tomaron como juegos completos.
+This drive contains NCA files, but no supported game metadata could be identified.	Este disco tiene archivos NCA, pero no se pudo identificar ningún dato de juego compatible.
+It has not been treated as an empty drive.	No se tomó como un disco vacío.
+No registered game content was found.	No se encontró contenido de juegos registrado.
+Saves stay in the current system and are not imported.	Las partidas se quedan en esta consola y no se importan.
+Content metadata is truncated or too large.	Los datos de contenido están cortados o son demasiado grandes.
+This is not supported game, update or DLC metadata.	No son datos de juego, actualización ni DLC compatibles.
+This metadata is not a complete Switch content installation.	Estos datos no son una instalación completa de Switch.
+Content metadata has invalid counts or an incomplete extended header.	Los datos de contenido tienen cantidades no válidas o un encabezado incompleto.
+Content metadata is missing its content list.	A los datos de contenido les falta la lista de contenido.
+Content metadata is missing its extended data.	A los datos de contenido les faltan los datos extendidos.
+Content metadata has an unexpected trailing layout.	Los datos de contenido tienen una estructura inesperada al final.
+Content metadata has no valid parent game.	Los datos de contenido no tienen un juego base válido.
+Content metadata has an invalid or duplicate NCA reference.	Los datos de contenido apuntan mal o dos veces a un NCA.
+USB provider is not ready.	El USB no está listo.
+Reconnect the drive and check the matching firmware.	Vuelve a conectar el disco y revisa que el firmware sea el que corresponde.
+USB is connected, but /registered could not be read as a folder.	El USB está conectado, pero /registered no se pudo leer como carpeta.
+Could not read the SD recovery state.	No se pudo leer el estado de recuperación de la SD.
+An earlier library repair needs attention.	Una reparación anterior de la biblioteca necesita atención.
+Do not install or move games yet.	Todavía no instales ni muevas juegos.
+Fully restart, then choose Repair USB library to restore its backup.	Reinicia por completo y elige «Reparar la biblioteca del USB» para restaurar su respaldo.
+This check changed nothing.	Esta revisión no cambió nada.
+Could not safely read	No se pudo leer con seguridad
+USB disconnected/changed or check cancelled.	El USB se desconectó o cambió, o se canceló la revisión.
+USB is connected, but its game library could not be read safely.	El USB está conectado, pero su biblioteca de juegos no se pudo leer con seguridad.
+Keep the library files and backups for diagnosis.	Guarda los archivos de la biblioteca y los respaldos para revisarlos.
+Automatic repair cannot safely fix this library.	La reparación automática no puede arreglar esta biblioteca sin riesgo.
+USB is connected.	El USB está conectado.
+The game library may have missing entries.	Puede que falten entradas en la biblioteca de juegos.
+Choose Repair library to check for safe repairs.	Elige «Reparar la biblioteca» para ver qué se puede reparar sin riesgo.
+USB is connected and its game library can be read.	El USB está conectado y su biblioteca de juegos se puede leer.
+Game files have not been fully checked.	Los archivos de los juegos no se revisaron completos.
+For a game that will not start, select it in My games and choose Check and repair.	Si un juego no abre, elígelo en Tus juegos y pulsa A > Revisar y reparar.
+File and save tools are unavailable in Album mode.	Las herramientas de archivos y partidas no funcionan desde el Álbum.
+Finding matching backups	Buscando respaldos que coincidan
+Could not list backups.	No se pudieron listar los respaldos.
+Finish PC transfer first.	Primero termina el traspaso con la PC.
+No save was changed.	No se cambió ninguna partida.
+No complete Nexus version 2 backup matches this game and user.	No hay un respaldo completo de Nexus (versión 2) para este juego y usuario.
+Upload the whole backup folder using PC transfer > Upload save backups, then disconnect.	Sube la carpeta completa del respaldo con Pasar a la PC > Subir respaldos de partidas y desconecta.
+Older Nexus backups and DBI formats are not accepted for restore.	Los respaldos viejos de Nexus y los de DBI no se pueden restaurar aquí.
+Replace this save with:	Reemplazar esta partida con:
+Close the game first.	Primero cierra el juego.
+All backup files will be checked.	Se revisan todos los archivos del respaldo.
+The current save will be backed up before any replacement.	Antes de reemplazar, se respalda la partida actual.
+Keep power and SD connected until it finishes.	No apagues la consola ni saques la SD hasta que termine.
+Restore save	Restaurar la partida
+Finding game saves	Buscando partidas de juegos
+Read-only inventory	Lista de solo lectura
+Could not list game saves.	No se pudieron listar las partidas.
+No saves were changed.	No se cambió ninguna partida.
+Reading folder	Leyendo la carpeta
+Could not read this storage.	No se pudo leer este almacenamiento.
+Reconnect it, then choose it again.	Vuelve a conectarlo y elígelo otra vez.
+No files were changed.	No se cambió ningún archivo.
+File checksum	Huella del archivo
+Read-only file preview	Vista previa (solo lectura)
+Your clipboard selection is kept	Lo que tenías copiado se mantiene
+Browse SMB/NFS shares and copy verified files to USB.	Explora carpetas compartidas SMB/NFS y copia archivos comprobados al USB.
+Clipboard cleared.	Se vació lo copiado.
+Ready to move:	Listo para mover:
+Ready to copy:	Listo para copiar:
+Storage and clipboard	Almacenamiento y portapapeles
+Temporary transfer item	Archivo temporal de traspaso
+Managed data / read only	Datos administrados / solo lectura
+Folder.	Carpeta.
+Size:	Tamaño:
+Incomplete transfer item.	Traspaso incompleto.
+Delete reviews its exact contents before removal.	Antes de borrar se revisa exactamente lo que contiene.
+It cannot be copied or cut.	No se puede copiar ni cortar.
+Files and subfolders are counted before copying, moving or deleting.	Los archivos y subcarpetas se cuentan antes de copiar, mover o borrar.
+Use My games to manage installed games.	Usa Tus juegos para administrar los juegos instalados.
+Preview first 256 bytes	Ver los primeros 256 bytes
+Calculate SHA-256	Calcular SHA-256
+Read the whole file to calculate its SHA-256 checksum?	¿Leer todo el archivo para calcular su SHA-256?
+Large files can take time.	Los archivos grandes pueden tardar.
+No file is changed.	No se cambia ningún archivo.
+This folder contains managed game or system data and is read only here.	Esta carpeta tiene datos de juegos o del sistema y aquí es de solo lectura.
+Choose another destination, or use My games for installed games.	Elige otro destino, o usa Tus juegos para los juegos instalados.
+Preparing move	Preparando para mover
+Preparing copy	Preparando para copiar
+Could not prepare this transfer.	No se pudo preparar este traspaso.
+Existing destination files are never overwritten.	Nunca se sobrescriben archivos en el destino.
+Keep storage connected.	No desconectes el almacenamiento.
+Move here	Mover aquí
+Copy here	Copiar aquí
+Transfer stopped.	Se detuvo el traspaso.
+Check the storage connection before trying again.	Revisa la conexión del almacenamiento antes de volver a intentar.
+Reviewing deletion	Revisando qué se va a borrar
+Could not prepare deletion.	No se pudo preparar el borrado.
+No files were removed.	No se borró ningún archivo.
+This permanently deletes the selected item and its contents.	Esto borra para siempre lo elegido y todo lo que contiene.
+It cannot be undone.	No se puede deshacer.
+Deletion stopped.	Se detuvo el borrado.
+Some items may remain.	Puede que quede algo.
+Refresh the folder before continuing.	Actualiza la carpeta antes de seguir.
+Back up save	Respaldar partida
+Back up this save to SD?	¿Respaldar esta partida en la SD?
+The original is kept.	La original se queda.
+Every copied file is verified.	Cada archivo copiado se comprueba.
+Back up	Respaldar
+/  Managed data: read only	/  Datos administrados: solo lectura
+Copy or cut an item, choose its destination, then Paste.	Copia o corta algo, elige el destino y pulsa Pegar.
+Folders include all their contents.	Las carpetas incluyen todo lo que tienen.
+No supported primary user/device saves found.	No se encontraron partidas compatibles del usuario o la consola.
+This folder is empty.	Esta carpeta está vacía.
+Paste adds your selected item here.	Pegar agrega aquí lo que elegiste.
+Use Storage to choose another drive.	Usa «Almacenamiento» para elegir otro disco.
+Backups stay on SD.	Los respaldos se quedan en la SD.
+Keep a separate copy on your PC.	Guarda otra copia en tu PC.
+Copying and verifying save backup	Copiando y comprobando el respaldo de la partida
+Application:	Aplicación:
+Save:	Partida:
+Type:	Tipo:
+User:	Usuario:
+Allocated size:	Tamaño reservado:
+Save backup did not finish.	No se terminó el respaldo de la partida.
+The original save was not changed.	La partida original no cambió.
+Backup incomplete.	Respaldo incompleto.
+Original save unchanged.	La partida original no cambió.
+Keep SD:	Guarda en la SD:
+Backup files verified, but final SD commit was not confirmed.	Los archivos del respaldo están comprobados, pero no se confirmó que se guardaran en la SD.
+Inspect SD:	Revisa en la SD:
+Save backup complete	Respaldo de la partida listo
+Original save kept.	La partida original se queda.
+Keep the whole folder on your PC.	Guarda la carpeta completa en tu PC.
+Restore stopped before changing the save.	La restauración se detuvo antes de cambiar la partida.
+Use a complete Nexus version 2 backup for this same game/user.	Usa un respaldo completo de Nexus (versión 2) del mismo juego y usuario.
+Disconnect PC transfer first.	Primero desconecta el traspaso con la PC.
+Restore did not finish.	No se terminó la restauración.
+A verified recovery backup is kept at SD:	Hay un respaldo de recuperación comprobado en la SD:
+Save restored and verified.	Partida restaurada y comprobada.
+Recovery backup kept at SD:	Respaldo de recuperación en la SD:
+The uploaded backup is also kept.	El respaldo que subiste también se queda.
+File inspection stopped.	Se detuvo la revisión del archivo.
+Calculating SHA-256	Calculando SHA-256
+Reading preview	Leyendo la vista previa
+Compare with a trusted checksum.	Compárala con una huella de confianza.
+A digest alone does not prove a game is intact.	La huella sola no prueba que un juego esté completo.
+Close other apps that could change this file while hashing.	Cierra otras apps que puedan cambiar este archivo mientras se calcula.
+reviewed items removed	elementos revisados borrados
+Progress for the current item.	Avance de lo actual.
+Delete stopped.	Se detuvo el borrado.
+Do not retry using the old clipboard selection.	No vuelvas a intentar con lo que tenías copiado antes.
+No source deletion was attempted.	No se intentó borrar el origen.
+The original items were kept.	Lo original se quedó.
+The verified destination was published at	El destino comprobado quedó en
+A complete destination was not confirmed.	No se confirmó un destino completo.
+before using it.	antes de usarlo.
+A temporary item may remain at	Puede quedar un archivo temporal en
+Nothing was silently overwritten.	No se sobrescribió nada a escondidas.
+Cut and paste	Cortar y pegar
+Copy and paste	Copiar y pegar
+An existing destination will never be replaced.	Nunca se reemplaza algo que ya esté en el destino.
+Source items are removed only after the copy is verified.	El origen se borra solo después de comprobar la copia.
+A cancellation or disconnect during removal may leave some source items behind.	Si se cancela o se desconecta mientras se borra, puede quedar algo en el origen.
+The source items will be kept.	El origen se queda.
+Delete permanently?	¿Borrar para siempre?
+Only these reviewed items will be removed.	Solo se borra lo que revisaste.
+There is no recycle bin.	No hay papelera.
+Cancellation or a disconnect can leave a partially deleted folder.	Si se cancela o se desconecta, puede quedar una carpeta borrada a medias.
+The item or destination is protected, has an ambiguous name, or the storage changed.	Lo elegido o el destino está protegido, tiene un nombre dudoso, o el almacenamiento cambió.
+Refresh File manager and choose ordinary files or folders.	Actualiza Archivos y elige archivos o carpetas normales.
+The destination already contains	El destino ya tiene
+Reading and checking the selected files.	Leyendo y revisando los archivos elegidos.
+Nothing has been changed.	No se cambió nada.
+Cannot paste into the same item, into its own folder tree, or into a protected/overlong path.	No se puede pegar en lo mismo, dentro de su propia carpeta, ni en una ruta protegida o demasiado larga.
+The prepared selection is no longer valid	Lo que se había preparado ya no sirve
+This item is protected, has an ambiguous name, or the storage changed.	Esto está protegido, tiene un nombre dudoso, o el almacenamiento cambió.
+Refresh File manager before trying again.	Actualiza Archivos antes de volver a intentar.
+Reading and checking the exact items to review for deletion.	Leyendo y revisando exactamente lo que se va a borrar.
+Nothing has been removed.	No se borró nada.
+The prepared deletion is no longer valid	El borrado que se había preparado ya no sirve
+Reading folders	Leyendo las carpetas
+Checking the reviewed source and destination	Revisando el origen y el destino
+The destination name already exists.	Ya hay algo con ese nombre en el destino.
+Nothing was replaced.	No se reemplazó nada.
+Copying into a new temporary item	Copiando a un archivo temporal nuevo
+Verifying the temporary copy	Comprobando la copia temporal
+Publishing the verified copy	Dejando la copia comprobada en su lugar
+Checking both folders before removing the source	Revisando las dos carpetas antes de borrar el origen
+Removing verified source items	Borrando el origen comprobado
+Move complete.	Movido.
+The destination was verified before the source was removed.	El destino se comprobó antes de borrar el origen.
+Copy complete.	Copiado.
+The source was kept.	El origen se quedó.
+Checking the exact items reviewed for deletion	Revisando exactamente lo que se va a borrar
+Deleting reviewed items	Borrando lo revisado
+Checking installed content	Revisando el contenido instalado
+Reading game headers	Leyendo los encabezados del juego
+Reading original licenses	Leyendo las licencias originales
+The original common license could not be read.	No se pudo leer la licencia común original.
+Personalized or missing licenses are not supported by this dump version.	Esta versión no puede respaldar juegos con licencia personalizada o sin licencia.
+No license was changed or created.	No se cambió ni se creó ninguna licencia.
+NSP backup saved and verified.	Respaldo NSP guardado y comprobado.
+Installed files and saves are unchanged.	Los archivos instalados y las partidas no cambiaron.
+Keep this backup private.	No compartas este respaldo.
+On FAT32, a large NSP may appear as a split-file folder on a PC.	En FAT32, un NSP grande puede verse en la PC como una carpeta dividida.
+Temporary cleanup could not be confirmed:	No se pudo confirmar la limpieza de temporales:
+Backup stopped while:	El respaldo se detuvo mientras:
+Check the connection and free space on	Revisa la conexión y el espacio libre en
+, then try again.	, e inténtalo otra vez.
+No completed NSP was published.	No quedó ningún NSP terminado.
+Temporary data may remain at	Puede haber datos temporales en
+Checking destination space	Revisando el espacio del destino
+There is not enough free space on	No hay espacio libre suficiente en
+A backup with this name already exists.	Ya hay un respaldo con ese nombre.
+Try again to create a new name.	Vuelve a intentar para crear otro nombre.
+Creating the backup	Creando el respaldo
+USB could not create the backup.	El USB no pudo crear el respaldo.
+Check free space and write access.	Revisa el espacio libre y que se pueda escribir.
+Writing the NSP backup	Escribiendo el respaldo NSP
+Flushing the backup	Guardando el respaldo
+Verifying the saved backup	Comprobando el respaldo guardado
+The saved backup did not match the bytes read from the game.	El respaldo guardado no coincide con lo que se leyó del juego.
+Check the destination drive before retrying.	Revisa el disco de destino antes de volver a intentar.
+Finishing the backup	Terminando el respaldo
+The backup was verified, but finalization failed.	El respaldo se comprobó, pero no se pudo terminar de cerrar.
+A file may exist at	Puede haber un archivo en
+Could not read the cartridge.	No se pudo leer el cartucho.
+Close any game, keep the cartridge inserted, then try again.	Cierra cualquier juego, deja el cartucho puesto e inténtalo otra vez.
+No cartridge data is changed.	No se cambia nada del cartucho.
+Cartridge detected	Cartucho detectado
+Used data:	Datos usados:
+Full image:	Imagen completa:
+Trimmed export keeps all used data.	La exportación recortada guarda todos los datos usados.
+Both exports remove the private card certificate, then verify the complete written file.	Las dos exportaciones quitan el certificado privado del cartucho y comprueban el archivo completo.
+Reinsert the cartridge afterwards if HOME does not refresh it.	Si el HOME no lo vuelve a mostrar, saca y vuelve a poner el cartucho.
+Not enough free SD space for this cartridge export.	No hay espacio suficiente en la SD para exportar este cartucho.
+No existing files were changed.	No se cambió ningún archivo.
+Export did not finish.	No se terminó la exportación.
+Check free space and keep the cartridge inserted.	Revisa el espacio libre y deja el cartucho puesto.
+Cartridge export verified	Exportación del cartucho comprobada
+To install: choose Install games, then SD card and this XCI.	Para instalarla: elige Instalar, después Tarjeta SD y este XCI.
+To copy it to your PC: open PC transfer.	Para pasarla a tu PC: abre Pasar a la PC.
+Private card certificate removed.	Se quitó el certificado privado del cartucho.
+Original cartridge kept.	El cartucho original no cambió.
+Free:	Libre:
+USB companion:	Complemento USB:
+not ready / disconnected	no está listo / desconectado
+Use My games > Check / repair for a game, or Files > Calculate SHA-256 for a file.	Usa Tus juegos > Revisar y reparar para un juego, o Archivos > Calcular SHA-256 para un archivo.
+No format or system-storage tools are run.	No se formatea nada ni se tocan herramientas del sistema.
+Cartridge export	Exportar cartucho
+Keep the cartridge inserted	Deja el cartucho puesto
+Export your own cartridge to SD?	¿Exportar tu cartucho a la SD?
+Close the game first and leave the cartridge inserted.	Cierra el juego primero y deja el cartucho puesto.
+The original is unchanged.	El original no cambia.
+The private card certificate is removed.	Se quita el certificado privado del cartucho.
+Copy and full readback verification can take time.	Copiar y comprobar todo puede tardar.
+If HOME no longer shows the cartridge afterwards, remove and reinsert it.	Si después el HOME no muestra el cartucho, sácalo y vuelve a ponerlo.
+Cancellation keeps an unfinished .partial file.	Si cancelas, queda un archivo .partial sin terminar.
+These tools are disabled in Album mode.	Estas herramientas no funcionan desde el Álbum.
+Your connection is already running.	La conexión ya está abierta.
+Finish transferring on your PC, then press B to disconnect and return.	Termina de pasar archivos en tu PC y pulsa B para desconectar y volver.
+Open PC transfer again to choose a different connection.	Abre Pasar a la PC otra vez para elegir otra conexión.
+Sphaira PC transfer	Pasar a la PC
+Games: open a game folder and copy its NSP files.	Juegos: abre la carpeta de un juego y copia sus archivos NSP.
+Base game, updates and DLC are separate exports.	El juego, las actualizaciones y el DLC se exportan por separado.
+SD / USB Install: upload NSP, NSZ, XCI or XCZ.	SD / USB Install: sube NSP, NSZ, XCI o XCZ.
+Allow space for upload and installation.	Deja espacio para subirlo y para instalarlo.
+Save uploads still need Switch confirmation to restore.	Las partidas que subas igual hay que confirmarlas en la Switch para restaurarlas.
+microSD card is the full SD browser: PC edits and deletes change real files.	microSD card es la SD completa: lo que cambies o borres desde la PC cambia los archivos de verdad.
+Back up important files.	Respalda tus archivos importantes.
+Use a data cable directly to the PC.	Usa un cable de datos directo a la PC.
+For docked USB storage, use FTP.	Si el USB está en el dock, usa FTP.
+Upload to usb-install:/ for docked USB, or sd-install:/ for SD.	Sube a usb-install:/ para el USB del dock, o a sd-install:/ para la SD.
+Anonymous and unencrypted: use a trusted private network only.	Sin usuario y sin cifrado: úsalo solo en una red privada de confianza.
+PC edits/deletes under sdmc:/ change real files.	Lo que cambies o borres en sdmc:/ desde la PC cambia los archivos de verdad.
+Preparing PC destinations	Preparando los destinos de la PC
+SD, USB, game exports and save backups	SD, USB, juegos y respaldos de partidas
+Sphaira SD and Games browser.	Explorador de la SD y de juegos.
+Choose install destinations on your PC.	Elige en tu PC dónde instalar.
+Unsafe SD mod-cache path.	Ruta de caché de mods en la SD no segura.
+SD parent is not a directory:	La carpeta de la SD no es una carpeta:
+Creating SD backup/cache folder failed.	No se pudo crear la carpeta de respaldo o caché en la SD.
+Cannot verify the physical SD view.	No se puede comprobar la SD.
+Open the USB Loader HOME app.	Abre Nexus Bacán desde el HOME.
+Registration is unavailable inside USB-mapped homebrew.	No se puede registrar desde un homebrew que usa el USB como SD.
+Could not open the physical SD card.	No se pudo abrir la SD.
+USB service unavailable.	El servicio USB no está disponible.
+Connect a USB drive using the working Nexus USB Mods M2 firmware.	Conecta un USB con el firmware de Nexus Bacán que corresponde.
+USB drive changed.	El USB cambió.
+Scan again.	Vuelve a revisar.
+Cancelled.	Cancelado.
+If activation started, use USB Mods > Recover.	Si ya había empezado a activarse, usa Mods del USB > Recuperar.
+USB disconnected or changed.	El USB se desconectó o cambió.
+Registration stopped.	Se detuvo el registro.
+USB stat failed:	No se pudo leer en el USB:
+SD stat failed:	No se pudo leer en la SD:
+Could not open SD file:	No se pudo abrir el archivo de la SD:
+SD size query failed.	No se pudo leer el tamaño en la SD.
+Could not read USB mod folder:	No se pudo leer la carpeta de mods del USB:
+Missing or oversized cache file:	Falta un archivo de caché o es demasiado grande:
+SD read open failed.	No se pudo abrir para leer en la SD.
+Read failed:	Falló la lectura:
+Short or failed read:	La lectura se cortó o falló:
+Refusing to replace an existing file:	No se reemplaza un archivo que ya existe:
+Only a 16-byte identity marker may be written to USB.	En el USB solo se puede escribir una marca de identificación de 16 bytes.
+USB staging collision.	Choque de archivos temporales en el USB.
+USB marker staging failed.	No se pudo preparar la marca en el USB.
+USB marker write failed.	No se pudo escribir la marca en el USB.
+USB flush failed.	No se pudo terminar de guardar en el USB.
+USB marker verification failed.	No se pudo comprobar la marca en el USB.
+USB marker flush failed.	No se pudo terminar de guardar la marca en el USB.
+SD stage creation failed.	No se pudo crear el archivo temporal en la SD.
+SD stage open failed.	No se pudo abrir el archivo temporal en la SD.
+SD stage write failed.	No se pudo escribir el archivo temporal en la SD.
+SD flush failed.	No se pudo terminar de guardar en la SD.
+Could not roll back an owned SD cache file.	No se pudo deshacer un archivo de caché de la SD.
+SD destination is a directory:	El destino en la SD es una carpeta:
+Write verification failed:	Falló la comprobación de lo escrito:
+Mod exceeds 24 directory levels / 2048 directories.	El mod pasa de 24 niveles de carpetas o 2048 carpetas.
+Invalid, duplicate or overlong USB mod path:	Ruta del mod en el USB no válida, repetida o demasiado larga:
+Mod exceeds the 1536-file/size limit.	El mod pasa el límite de 1536 archivos o de tamaño.
+Invalid title/root/marker.	Título, raíz o marca no válidos.
+RomFS has no files.	El RomFS no tiene archivos.
+Mod index exceeds 1 MiB.	El índice del mod pasa de 1 MiB.
+RomFS size overflow.	El tamaño del RomFS se desborda.
+Generated index failed the firmware validator.	El índice generado no pasó la validación del firmware.
+Choose an Atmosphere directory on USB.	Elige una carpeta de Atmosphère en el USB.
+Too many mod groups.	Demasiados grupos de mods.
+An interrupted SD update needs recovery first.	Primero hay que recuperar una actualización de la SD que se cortó.
+Use USB Mods > Recover.	Usa Mods del USB > Recuperar.
+Invalid mod selection.	Selección de mods no válida.
+Existing SD mod conflicts:	Chocan con mods que ya están en la SD:
+Selected patch folder is empty or unavailable.	La carpeta del parche está vacía o no está disponible.
+Patch folders must contain files only.	Las carpetas de parches solo pueden tener archivos.
+Unsupported ExeFS file:	Archivo de ExeFS no compatible:
+Executable cache exceeds 64 MiB / 510 files.	La caché de ejecutables pasa de 64 MiB o 510 archivos.
+Malformed executable patch:	Parche de ejecutable mal formado:
+No supported files selected.	No elegiste archivos compatibles.
+Unmanaged or locally changed SD file:	Archivo de la SD que no es de este mod o que se cambió a mano:
+Ownership journal exceeds 512 files.	El registro de archivos pasa de 512.
+Recover the previous mod update first.	Primero recupera la actualización de mods anterior.
+SD changed since review.	La SD cambió desde que la revisaste.
+USB identity changed since review.	La identificación del USB cambió desde que la revisaste.
+Use Recover.	Usa Recuperar.
+Recovery conflict:	Conflicto al recuperar:
+Registered / refresh safely	Registrado / actualizar sin riesgo
+Not registered	Sin registrar
+Review game data + ExeFS	Revisar datos del juego + ExeFS
+Review ExeFS cache	Revisar la caché de ExeFS
+Review this IPS group	Revisar este grupo IPS
+What gets registered?	¿Qué se registra?
+USB Mods	Mods del USB
+Selected ExeFS/IPS files are cached on SD.	Los archivos ExeFS/IPS elegidos se guardan en caché en la SD.
+IPS is matched by its original build-ID filename, not assigned to a game by folder name.	El IPS se reconoce por el nombre con el ID de compilación, no por el nombre de la carpeta.
+Boot files, system modules, cheats, KIPs and configuration files are excluded.	No se incluyen archivos de arranque, módulos del sistema, trucos, KIPs ni configuraciones.
+Requires Nexus USB Mods M2 firmware.	Necesita el firmware de mods USB que corresponde.
+Review USB mod	Revisar el mod del USB
+This registration is already up to date.	Este registro ya está al día.
+No files changed.	No cambió ningún archivo.
+Register / refresh USB mod?	¿Registrar o actualizar el mod del USB?
+SD cache/journal changes:	Cambios en la caché y el registro de la SD:
+IPS is global build-ID matching, not tied to a title.	El IPS se aplica por ID de compilación en toda la consola, no a un juego en particular.
+Only choose trusted GAME patches for your exact version, never system patches.	Elige solo parches de JUEGO de confianza para tu versión exacta, nunca parches del sistema.
+Filenames are preserved.	Se conservan los nombres de archivo.
+Close games and other installers first.	Primero cierra los juegos y otros instaladores.
+Missing files are not pruned.	Los archivos que falten no se borran.
+Register USB mod	Registrar el mod del USB
+Verify, back up and activate	Comprobar, respaldar y activar
+If an update was interrupted, choose L: Recover in USB Mods before trying again.	Si se cortó una actualización, elige L: Recuperar en Mods del USB antes de volver a intentar.
+USB game data was not removed.	No se borraron datos del juego en el USB.
+USB mod registered.	Mod del USB registrado.
+Reboot before starting the game, with USB connected.	Reinicia antes de abrir el juego, con el USB conectado.
+Backups: SD:/switch/usbloader/mod-backups	Respaldos: SD:/switch/usbloader/mod-backups
+Ownership: SD:/switch/usbloader/mod-cache	Registro: SD:/switch/usbloader/mod-cache
+Add/change files later, then scan and refresh this title again.	Si después agregas o cambias archivos, revisa y actualiza este título otra vez.
+Recover an interrupted USB Mods update?	¿Recuperar una actualización de mods del USB que se cortó?
+Only the pending, hash-verified SD changes made by this importer are rolled back.	Solo se deshacen los cambios pendientes en la SD que hizo este importador y que están comprobados.
+Modified/conflicting files are refused.	Los archivos cambiados o en conflicto no se tocan.
+USB game data and identity markers are kept.	Los datos del juego en el USB y las marcas se quedan.
+Close games/installers first.	Primero cierra juegos e instaladores.
+Completed registrations are not removed.	Los registros terminados no se quitan.
+Recover USB mod update	Recuperar la actualización de mods
+Restoring verified SD cache files	Restaurando archivos de caché comprobados en la SD
+No pending update remains.	No queda ninguna actualización pendiente.
+USB data is untouched.	No se tocó nada del USB.
+Reboot if a registration was restored.	Reinicia si se restauró un registro.
+Hides the selected homebrew.	Oculta el homebrew elegido.
+Are you sure you want to delete	¿Seguro que quieres borrar
+Perminately delete the selected homebrew.	Borra para siempre el homebrew elegido.
+Files and folders created by the homebrew will still remain.	Los archivos y carpetas que creó el homebrew se quedan.
+Use the FileBrowser to delete them.	Usa Archivos para borrarlos.
+The NAS file could not be read.	No se pudo leer el archivo del NAS.
+Check the network connection and reconnect the share.	Revisa la red y vuelve a conectar la carpeta compartida.
+The selected game file is missing, is not an ordinary file, or its size changed.	El juego elegido no está, no es un archivo normal o cambió de tamaño.
+Browse the NAS again before installing.	Vuelve a explorar el NAS antes de instalar.
+The game file on the NAS changed while it was being read.	El juego en el NAS cambió mientras se leía.
+Keep the source unchanged and select it again.	No cambies el archivo de origen y elígelo otra vez.
+The opened NAS file could no longer be checked.	Ya no se pudo comprobar el archivo abierto del NAS.
+Reconnect the share and select the game file again.	Vuelve a conectar la carpeta compartida y elige el juego otra vez.
+The opened game file differs from the file selected on the NAS.	El archivo abierto no es el mismo que elegiste en el NAS.
+Select the unchanged original game file again.	Vuelve a elegir el archivo original sin cambios.
+Reading the game file from the NAS stopped.	Se detuvo la lectura del juego desde el NAS.
+The NAS returned an unexpected number of game-file bytes.	El NAS devolvió una cantidad inesperada de bytes del juego.
+Check that the source file is complete and unchanged.	Revisa que el archivo de origen esté completo y sin cambios.
+Network install could not start.	No se pudo empezar a instalar por red.
+Open Nexus Manager in full-memory mode or use its HOME app before installing from a NAS.	Abre Nexus Bacán en memoria completa o desde el HOME antes de instalar desde un NAS.
+Finish other transfers, restore any pending recovery, and keep the physical SD card connected before installing.	Termina otros traspasos, restaura lo que esté pendiente y deja la SD conectada antes de instalar.
+The selected installation destination is unavailable.	El destino de instalación elegido no está disponible.
+Reconnect it and choose the destination again.	Vuelve a conectarlo y elige el destino otra vez.
+The selected NAS session or game file is no longer available.	La sesión del NAS o el archivo elegido ya no están disponibles.
+Reconnect the share and select the file again.	Vuelve a conectar la carpeta compartida y elige el archivo otra vez.
+Reading from NAS.	Leyendo desde el NAS.
+Keep the network and storage connected.	No desconectes la red ni el almacenamiento.
+The original game file is still on the NAS.	El juego original sigue en el NAS.
+No installation was started.	No se empezó a instalar nada.
+Network installs do not resume automatically.	Las instalaciones por red no se retoman solas.
+Reconnect this share and select the same game file again to retry.	Vuelve a conectar la carpeta compartida y elige el mismo juego para reintentar.
+Existing USB content is verified before reuse.	El contenido que ya está en el USB se comprueba antes de reutilizarlo.
+game/update/DLC entries directly from the NAS to the	del juego, actualización y DLC directo desde el NAS a la
+SD card.	tarjeta SD.
+USB drive.	USB.
+No content was installed.	No se instaló nada.
+entries were skipped by installation checks.	elementos se saltaron por las revisiones de instalación.
+Current installed versions were kept.	Se dejaron las versiones que ya estaban instaladas.
+No installable game/update/DLC entries were found.	No se encontró ningún juego, actualización ni DLC para instalar.
+Base game	Juego base
+DLC update	Actualización del DLC
+Unidentified content	Contenido sin identificar
+The saved ticket is invalid.	El ticket guardado no es válido.
+It was not overwritten.	No se sobrescribió.
+This ticket cannot be exported safely by this tool.	Esta herramienta no puede exportar este ticket sin riesgo.
+Reinstall from your original backup on the new SD/system.	Reinstálalo desde tu respaldo original en la SD o consola nueva.
+This system has no ticket.	Esta consola no tiene ticket.
+Try the original SD card and original emuMMC/sysMMC, or reinstall from your original backup.	Prueba con la SD y el emuMMC/sysMMC originales, o reinstala desde tu respaldo original.
+Game files, saves and system registration were not changed.	No cambiaron los juegos, las partidas ni los registros de la consola.
+Existing ticket archives were not overwritten.	No se sobrescribieron los tickets que ya estaban guardados.
+Ready to prepare	Listo para preparar
+Already prepared	Ya preparado
+Needs original backup	Necesita el respaldo original
+small ticket/certificate copies will be saved on USB.	copias chicas de tickets o certificados se guardarán en el USB.
+Game files and saves will not be copied.	No se copian juegos ni partidas.
+Use the drive with another SD card or emuMMC/sysMMC on this same Switch, then choose Use games from this USB.	Usa el disco con otra SD o emuMMC/sysMMC de esta misma Switch y elige «Usar los juegos de este USB».
+The game content could not be checked.	No se pudo revisar el contenido del juego.
+A newer version is on this drive.	En este disco hay una versión más nueva.
+Only the newest version is prepared.	Solo se prepara la versión más nueva.
+The original ticket/certificate can be saved from this system.	El ticket o certificado original se puede guardar desde esta consola.
+No ticket is required by this content.	Este contenido no necesita ticket.
+All required tickets are already saved on this USB for this Switch.	Todos los tickets que hacen falta ya están guardados en este USB para esta Switch.
+A previously saved ticket is missing or could not be checked.	Falta un ticket que se había guardado, o no se pudo revisar.
+The saved ticket changed or is invalid.	El ticket guardado cambió o no es válido.
+The original ticket changed or could not be read.	El ticket original cambió o no se pudo leer.
+Keep the original backup and scan again.	Guarda el respaldo original y vuelve a revisar.
+The drive could not be rechecked.	No se pudo volver a revisar el disco.
+Not finished.	Sin terminar.
+- Tickets are saved for this Switch.	- Los tickets se guardan para esta Switch.
+Import will check them in the other SD/system.	La importación los revisa en la otra SD o consola.
+Already prepared:	Ya preparados:
+Preparation finished.	Preparación terminada.
+Preparation stopped.	Se detuvo la preparación.
+Completed ticket copies were kept.	Se quedaron las copias de tickets que se terminaron.
+Needs original backup:	Necesitan el respaldo original:
+New ticket copies saved:	Copias de tickets nuevas guardadas:
+The SD report could not be saved.	No se pudo guardar el reporte en la SD.
+Details are still available here.	Los detalles siguen aquí.
+Another network connection is still open.	Todavía hay otra conexión de red abierta.
+Close the other network browser or transfer, then try again.	Cierra el otro explorador de red o traspaso e inténtalo otra vez.
+If it remains open, close and reopen Nexus Manager.	Si sigue abierta, cierra y abre Nexus Bacán otra vez.
+The Switch network sockets could not be opened.	No se pudo abrir la red de la Switch.
+Close and reopen Nexus Manager, check Wi-Fi, then try again.	Cierra y abre Nexus Bacán otra vez, revisa el Wi-Fi e inténtalo de nuevo.
+The Switch network service could not be opened.	No se pudo abrir el servicio de red de la Switch.
+The Switch does not have a usable network address.	La Switch no tiene una dirección de red que sirva.
+Connect it to the same local network as the NAS, then try again.	Conéctala a la misma red local que el NAS e inténtalo otra vez.
+Keep the network and USB drive connected.	No desconectes la red ni el USB.
+The network source is kept.	El origen en la red se queda.
+SD Card	Tarjeta SD
+USB Drive	USB
+Check install destination	Revisar el destino
+Could not prepare this install.	No se pudo preparar esta instalación.
+Check the NAS file and selected drive, finish other transfers and restore any pending USB library recovery before trying again.	Revisa el archivo del NAS y el disco elegido, termina otros traspasos y restaura lo pendiente del USB antes de volver a intentar.
+Nothing was installed.	No se instaló nada.
+Install this file to	Instalar este archivo en
+From:	Desde:
+The game file will be read directly from the NAS.	El juego se lee directo desde el NAS.
+No package copy is needed on SD or USB.	No hace falta copiar el paquete a la SD ni al USB.
+The original file stays on the NAS.	El archivo original se queda en el NAS.
+Keep the network and destination connected until finished.	No desconectes la red ni el destino hasta que termine.
+Install from	Instalar desde
+NAS install finished	Instalación desde el NAS terminada
+File:	Archivo:
+Choose install destination	Elige dónde instalar
+Install the game directly from your NAS to the SD card.	Instala el juego directo desde tu NAS a la SD.
+Install the game directly from your NAS to the connected USB drive.	Instala el juego directo desde tu NAS al USB conectado.
+Picked file	Archivo elegido
+Install picked file	Instalar el archivo elegido
+Next choose SD Card or USB Drive.	Después elige Tarjeta SD o USB.
+Select up to 64 files for one queue.	Elige hasta 64 archivos por lista.
+This selection is no longer valid.	Lo que elegiste ya no sirve.
+Browse the NAS and select the file again.	Explora el NAS y elige el archivo otra vez.
+The queue stopped before this file started.	La lista se detuvo antes de empezar con este archivo.
+Check the network connection and the selected destination before retrying.	Revisa la red y el destino elegido antes de volver a intentar.
+Cancelled before this file started.	Se canceló antes de empezar con este archivo.
+NAS install queue	Lista de instalación desde el NAS
+Installed:	Instalados:
+Failed:	Fallaron:
+Cancelled:	Cancelados:
+Not started:	Sin empezar:
+Not started	Sin empezar
+Completed entries before stopping:	Terminados antes de detenerse:
+Error: 0x{}	Error: 0x{}
+The original files stay on the NAS.	Los archivos originales se quedan en el NAS.
+Files that failed, were cancelled or were not started remain selected for review and retry.	Los que fallaron, se cancelaron o no empezaron siguen elegidos para revisarlos y reintentar.
+Check selected files	Revisar los archivos elegidos
+files >	archivos >
+Could not prepare the selected files.	No se pudieron preparar los archivos elegidos.
+Check the NAS and destination.	Revisa el NAS y el destino.
+If a selected file was replaced, refresh the folder, unmark it and select it again.	Si se reemplazó un archivo elegido, actualiza la carpeta, quítalo y elígelo otra vez.
+files to	archivos a
+Files install one after another directly from the NAS.	Los archivos se instalan uno tras otro, directo desde el NAS.
+Original files are kept.	Los archivos originales se quedan.
+The queue stops if an install fails or you cancel.	La lista se detiene si falla una instalación o si cancelas.
+Keep the network and destination connected.	No desconectes la red ni el destino.
+Install all	Instalar todo
+Install selected files	Instalar los elegidos
+The queue could not start or finish safely.	La lista no pudo empezar o terminar sin riesgo.
+Check the connection and review this selection before retrying.	Revisa la conexión y lo que elegiste antes de volver a intentar.
+files selected	archivos elegidos
+Install every selected file directly from the NAS to the SD card.	Instala cada archivo elegido directo desde el NAS a la SD.
+Install every selected file directly from the NAS to the connected USB drive.	Instala cada archivo elegido directo desde el NAS al USB conectado.
+Checking network files	Revisando los archivos de la red
+Could not prepare this copy.	No se pudo preparar esta copia.
+Check the network and USB drive.	Revisa la red y el USB.
+The destination must have free space and must not already contain this name.	El destino tiene que tener espacio libre y no puede tener ya ese nombre.
+Protected folders, links and unsupported names cannot be copied.	No se pueden copiar carpetas protegidas, enlaces ni nombres no compatibles.
+Copy to USB?	¿Copiar al USB?
+To: USB:	A: USB:
+The copy is verified before it is published.	La copia se comprueba antes de dejarla en su lugar.
+Existing files are never replaced.	Nunca se reemplazan archivos que ya estén.
+Copying to USB	Copiando al USB
+The copy was verified.	La copia se comprobó.
+The network source was kept.	El origen en la red se quedó.
+Copy stopped.	Se detuvo la copia.
+The verified copy reached USB:	La copia comprobada llegó al USB:
+A temporary item may remain at USB:	Puede quedar un archivo temporal en USB:
+Check the network connection, share permissions, USB drive and available space, then retry.	Revisa la red, los permisos de la carpeta compartida, el USB y el espacio libre, y vuelve a intentar.
+Choose a USB folder	Elige una carpeta del USB
+Could not read the USB drive.	No se pudo leer el USB.
+Your current folder is still open.	Tu carpeta actual sigue abierta.
+Reconnect it and try again.	Vuelve a conectarlo e inténtalo otra vez.
+Copy into this folder	Copiar en esta carpeta
+Review copy	Revisar la copia
+Choose USB destination	Elige el destino en el USB
+Open a folder, then choose Copy into this folder to review and confirm.	Abre una carpeta y elige «Copiar en esta carpeta» para revisarlo y confirmar.
+No subfolders	No hay subcarpetas
+Reading network folder	Leyendo la carpeta de red
+Could not read this network folder.	No se pudo leer esta carpeta de red.
+Copy this folder to USB	Copiar esta carpeta al USB
+Choose destination	Elegir destino
+Mark up to 64 NSP, NSZ, XCI or XCZ files across folders, then choose Install selected.	Marca hasta 64 archivos NSP, NSZ, XCI o XCZ en distintas carpetas y elige «Instalar los elegidos».
+A selects one file.	A elige un archivo.
+Select a file to copy to USB.	Elige un archivo para copiar al USB.
+Open a folder to browse or copy it.	Abre una carpeta para explorarla o copiarla.
+unsupported items hidden.	elementos no compatibles ocultos.
+Install Games / Browse	Instalar / Explorar
+File manager /	Archivos /
+No supported game files in this folder	En esta carpeta no hay juegos compatibles
+This folder is empty	Esta carpeta está vacía
+Open Nexus Manager in full-memory mode, or use its HOME app, to connect to a network location.	Abre Nexus Bacán en memoria completa, o desde el HOME, para conectarte a una ubicación de red.
+Enter a location name, server hostname or IPv4 address, and share.	Escribe un nombre, el nombre o la dirección IPv4 del servidor y la carpeta compartida.
+SMB needs a share name such as Games.	SMB necesita el nombre de la carpeta compartida, por ejemplo Games.
+NFS needs the full export path such as /srv/games.	NFS necesita la ruta completa exportada, por ejemplo /srv/games.
+Do not put a URL or login details in the server field.	No pongas una URL ni usuario y contraseña en el campo del servidor.
+Finish PC transfer and connect the Switch to the same network as the server, then try again.	Termina el traspaso con la PC y conecta la Switch a la misma red que el servidor; después inténtalo otra vez.
+This build does not include SMB network locations.	Esta versión no incluye ubicaciones de red SMB.
+This build does not include NFS network locations.	Esta versión no incluye ubicaciones de red NFS.
+Connection cancelled.	Conexión cancelada.
+Your settings and login were kept.	Tus ajustes y tu usuario se quedaron.
+Retry Browse or edit the connection.	Vuelve a explorar o edita la conexión.
+Could not open the password keyboard.	No se pudo abrir el teclado de la contraseña.
+Your saved location was kept.	Tu ubicación guardada se quedó.
+SMB password	Contraseña SMB
+Remembered on SD without encryption	Se guarda en la SD sin cifrar
+Used until Nexus Manager closes	Se usa hasta cerrar Nexus Bacán
+This saved location changed or was removed.	Esta ubicación guardada cambió o se borró.
+Reopen Install Games to refresh its shortcuts.	Abre Instalar otra vez para actualizar sus accesos.
+Could not remember the SMB password on this SD card.	No se pudo guardar la contraseña SMB en esta SD.
+The login is kept for this session.	El usuario se mantiene en esta sesión.
+Check that the saved location has not changed and the SD card is writable, then retry.	Revisa que la ubicación guardada no haya cambiado y que se pueda escribir en la SD; después vuelve a intentar.
+Blank password	Contraseña vacía
+Not entered	Sin escribir
+Could not remember this SMB password.	No se pudo guardar esta contraseña SMB.
+Your entries are still here.	Lo que escribiste sigue aquí.
+Check that the SD card is writable, then retry.	Revisa que se pueda escribir en la SD y vuelve a intentar.
+Network location	Ubicación de red
+SMB: Windows/NAS shares.	SMB: carpetas compartidas de Windows o NAS.
+NFS: exported folders on a NAS or Linux server.	NFS: carpetas exportadas de un NAS o servidor Linux.
+Location name	Nombre de la ubicación
+Example: Living room PC	Ejemplo: PC de la sala
+Optional friendly name.	Un nombre para reconocerla (opcional).
+Leave blank to use the server address.	Déjalo vacío para usar la dirección del servidor.
+Server address	Dirección del servidor
+Hostname or IPv4 address	Nombre o dirección IPv4
+Example: 192.168.1.20.	Ejemplo: 192.168.1.20.
+Do not enter a URL.	No escribas una URL.
+Share / export	Carpeta compartida
+Share or export	Carpeta compartida o exportada
+SMB: Games  |  NFS: /srv/games	SMB: Games  |  NFS: /srv/games
+SMB: the shared folder name.	SMB: el nombre de la carpeta compartida.
+NFS: the full exported folder path.	NFS: la ruta completa de la carpeta exportada.
+SMB username	Usuario SMB
+Leave empty for guest access	Déjalo vacío para entrar como invitado
+SMB only.	Solo SMB.
+NFS uses the server's export permissions.	NFS usa los permisos de exportación del servidor.
+SMB login password.	Contraseña del usuario SMB.
+Enable Remember password to connect again after restarting the app.	Activa «Recordar contraseña» para volver a conectarte después de reiniciar la app.
+SMB domain	Dominio SMB
+Leave empty unless your server requires a domain.	Déjalo vacío salvo que tu servidor pida un dominio.
+Remember password	Recordar contraseña
+Could not update the saved password preference.	No se pudo cambiar la preferencia de la contraseña.
+Check that the SD card is writable and try again.	Revisa que se pueda escribir en la SD e inténtalo otra vez.
+Stores your password on this SD card without encryption.	Guarda tu contraseña en esta SD sin cifrar.
+Connect and browse	Conectar y explorar
+Browse NSP, NSZ, XCI or XCZ files and choose one to install to SD Card or USB Drive.	Explora archivos NSP, NSZ, XCI o XCZ y elige uno para instalar en la SD o el USB.
+Browse this share and copy files or folders to USB.	Explora esta carpeta compartida y copia archivos o carpetas al USB.
+The network share is opened read-only.	La carpeta compartida se abre en solo lectura.
+Save location	Guardar la ubicación
+Could not save.	No se pudo guardar.
+Check the server and share fields, and that the SD card is writable.	Revisa el servidor y la carpeta compartida, y que se pueda escribir en la SD.
+SMB needs a server address and shared folder name, for example 192.168.1.20 and Games.	SMB necesita la dirección del servidor y el nombre de la carpeta compartida, por ejemplo 192.168.1.20 y Games.
+with its login.	con su usuario.
+Save this location for Install Games.	Guarda esta ubicación para Instalar.
+When enabled, Remember password stores the SMB login on SD without encryption.	Si activas «Recordar contraseña», el usuario SMB se guarda en la SD sin cifrar.
+Discover SMB servers	Buscar servidores SMB
+Searching this local network	Buscando en esta red local
+SMB discovery stopped.	Se detuvo la búsqueda SMB.
+Connect to your local network or enter the server address manually.	Conéctate a tu red local o escribe la dirección del servidor a mano.
+Discovered SMB servers	Servidores SMB encontrados
+Choose a server, then enter its share and login	Elige un servidor y escribe su carpeta compartida y su usuario
+Discovery details	Detalles de la búsqueda
+Server address will be filled in.	La dirección del servidor se completa sola.
+Enter the shared folder name and any required login.	Escribe el nombre de la carpeta compartida y el usuario si hace falta.
+No SMB servers found	No se encontraron servidores SMB
+Use Add SMB location to enter a server manually.	Usa «Agregar ubicación SMB» para escribir el servidor a mano.
+Add SMB location manually	Agregar ubicación SMB a mano
+Find SMB servers on this local network.	Busca servidores SMB en esta red local.
+You can then enter the shared folder and login.	Después puedes escribir la carpeta compartida y el usuario.
+Add network location	Agregar ubicación de red
+Save a server/share address and optionally remember its SMB login on this SD card.	Guarda la dirección de un servidor y su carpeta compartida y, si quieres, recuerda el usuario SMB en esta SD.
+Refresh saved locations	Actualizar ubicaciones guardadas
+Connect / edit	Conectar / editar
+Forget location	Olvidar ubicación
+and its saved login?	y su usuario guardado?
+Files on the server and USB drive are kept.	Los archivos del servidor y del USB se quedan.
+Location forgotten.	Ubicación olvidada.
+Could not remove the saved connection from the SD card.	No se pudo borrar la conexión guardada de la SD.
+Choose a NAS location, then pick a game file	Elige una ubicación del NAS y después un juego
+Browse a PC or NAS, then copy to USB	Explora una PC o NAS y copia al USB
+Choose SMB or NFS.	Elige SMB o NFS.
+Open this saved network location.	Abrir esta ubicación de red guardada.
+Choose a game file, then install to SD Card or USB Drive.	Elige un juego y después instálalo en la SD o el USB.
+SMB discovery did not finish.	No terminó la búsqueda SMB.
+No shares or files were opened.	No se abrió ninguna carpeta ni archivo.
+Automatic discovery needs a private IPv4 local network.	La búsqueda automática necesita una red local IPv4 privada.
+Enter the server address manually for this connection.	Escribe la dirección del servidor a mano para esta conexión.
+Finding SMB servers on this local network.	Buscando servidores SMB en esta red local.
+No login or file access.	Sin usuario ni acceso a archivos.
+The network connection changed during discovery.	La red cambió durante la búsqueda.
+Connect to the intended LAN and scan again.	Conéctate a la red correcta y vuelve a buscar.
+The network service could not complete discovery.	El servicio de red no pudo terminar la búsqueda.
+Close other network tools and try again.	Cierra otras herramientas de red e inténtalo otra vez.
+SMB server at	Servidor SMB en
+Discovering SMB servers	Buscando servidores SMB
+No network probe could be opened.	No se pudo abrir ninguna prueba de red.
+addresses on	direcciones en
+This network is larger than one /24.	Esta red es más grande que una /24.
+Some addresses were not fully checked within the search limit.	Algunas direcciones no se revisaron completas dentro del límite de búsqueda.
+You can retry or enter a server manually.	Puedes reintentar o escribir el servidor a mano.
+Select a server, then enter its shared folder and login details.	Elige un servidor y escribe su carpeta compartida y su usuario.
+Discovery identifies SMB servers, not the shares you are allowed to open.	La búsqueda encuentra servidores SMB, no las carpetas que puedes abrir.
+Sleeping, blocked or slow servers may need manual entry.	Puede que los servidores dormidos, bloqueados o lentos haya que escribirlos a mano.
+# --- Rutas y etapas sueltas
+SD to USB	SD → USB
+SD to Internal Storage	SD → consola
+USB to SD	USB → SD
+USB to Internal Storage	USB → consola
+Internal Storage to SD	Consola → SD
+Internal Storage to USB	Consola → USB
+From SD	Desde la SD
+From USB	Desde el USB
+From Internal Storage	Desde la consola
+Save to SD	Guardar en la SD
+Save to USB	Guardar en el USB
+Stopped during: {}	Se detuvo en: {}
+Checking for cancellation	revisando si se canceló
+Move to SD	Mover a la SD
+Move to USB	Mover al USB
+Move to Internal Storage	Mover a la consola
+Move port to SD	Mover el port a la SD
+Move port to USB	Mover el port al USB
+Copy game (keep original)	Copiar el juego (queda el original)
+Choose another destination	Elegir otro destino
+Dump game to NSP	Guardar como NSP
+Check and repair	Revisar y reparar
+Forwarder information	Información del acceso
+Refresh game list	Actualizar la lista
+Choose the source and destination	Elige el origen y el destino
+Move game	Mover juego
+Copy game	Copiar juego
