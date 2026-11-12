@@ -725,8 +725,15 @@ auto App::GetThemeMetaList() -> std::span<ThemeMeta> {
 }
 
 void App::SetTheme(s64 theme_index) {
+    if (theme_index < 0 || theme_index >= (s64)g_app->m_theme_meta_entries.size()) {
+        return;
+    }
     g_app->LoadTheme(g_app->m_theme_meta_entries[theme_index]);
     g_app->m_theme_index = theme_index;
+}
+
+void App::SaveTheme() {
+    g_app->m_theme_path.Set(g_app->m_theme.meta.ini_path.s);
 }
 
 auto App::GetThemeIndex() -> s64 {
@@ -1970,7 +1977,8 @@ App::App(const char* argv0) {
         ScanThemeEntries();
 
         // try and load previous theme, default to previous version otherwise.
-        fs::FsPath theme_path = DEFAULT_THEME_PATH;
+        // Nexus Bacán: el tema elegido en «Tema» se guarda en config.ini.
+        fs::FsPath theme_path = m_theme_path.Get();
         ThemeMeta theme_meta;
         if (R_SUCCEEDED(romfsInit())) {
             ON_SCOPE_EXIT(romfsExit());

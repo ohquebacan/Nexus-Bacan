@@ -112,6 +112,7 @@ add_executable(sphaira
     source/ui/notification.cpp
     source/ui/nvg_util.cpp
     source/ui/nexus_style.cpp
+    source/ui/nexus_temas.cpp
     source/nexus_traduccion.cpp
     source/ui/option_box.cpp
     source/ui/popup_list.cpp

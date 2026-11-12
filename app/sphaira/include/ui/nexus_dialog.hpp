@@ -7,8 +7,8 @@
 
 namespace sphaira::ui::nexusdialog {
 inline NVGcolor Accent(){return violet::Accent();}
-inline NVGcolor Text(){return nvgRGB(248,242,255);}
-inline NVGcolor Muted(){return nvgRGB(194,175,216);}
+inline NVGcolor Text(){return violet::Text();}
+inline NVGcolor Muted(){return violet::Lilac();}
 inline void Panel(NVGcontext* vg,const Vec4& r) {
     nvgSave(vg);
     violet::Card(vg,r,false);
@@ -16,18 +16,26 @@ inline void Panel(NVGcontext* vg,const Vec4& r) {
     nvgRestore(vg);
 }
 inline void Brand(NVGcontext* vg,float x,float y,const char* section) {
-    gfx::drawText(vg,x,y,14,Accent(),"NEXUS MANAGER");
+    violet::Title(vg,x,y-2,18,violet::Text(),"NEXUS");
+    violet::Title(vg,x+violet::TitleWidth(vg,18,"NEXUS "),y-2,18,Accent(),"BACÁN");
     gfx::drawText(vg,x+154,y,14,Muted(),section);
 }
 inline void Button(NVGcontext* vg,const Vec4& r,const char* label,bool focus) {
     if(r.w<=20 || r.h<=0)return;
     nvgSave(vg);
-    violet::Card(vg,r,focus,true);
+    // Nexus Bacán: el botón elegido va relleno con el acento y texto oscuro;
+    // los demás, con borde fino (como .boton y .boton.sec de la maqueta).
+    if(focus){
+        violet::Shape(vg,r,8.0f);nvgFillColor(vg,Accent());nvgFill(vg);
+    }else{
+        violet::Shape(vg,r,8.0f);nvgFillColor(vg,violet::Panel());nvgFill(vg);
+        nvgStrokeColor(vg,violet::Line());nvgStrokeWidth(vg,1.0f);nvgStroke(vg);
+    }
     nvgIntersectScissor(vg,r.x+10,r.y,r.w-20,r.h);
     float font=22,bounds[4]{};
     nvgTextAlign(vg,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
     do {nvgFontSize(vg,font);nvgTextBounds(vg,0,0,label,nullptr,bounds);if(bounds[2]-bounds[0]<=r.w-24 || font<=14)break;--font;}while(true);
-    gfx::drawText(vg,r.x+r.w/2,r.y+r.h/2,font,Text(),label,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
+    gfx::drawText(vg,r.x+r.w/2,r.y+r.h/2,font,focus?violet::Background():Text(),label,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
     nvgRestore(vg);
 }
 inline void Body(NVGcontext* vg,const Vec4& r,const char* text,float desired=22) {

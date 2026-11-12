@@ -63,6 +63,10 @@ void StorageCard(NVGcontext* vg,float x,const char* name,bool valid,u64 free,u64
     // Nexus Bacán: tarjeta plana; nombre en tenue, espacio libre grande y la barra del uso.
     violet::Card(vg,{x,18,198,70},false,true);
     gfx::drawText(vg,x+14,26,14,violet::Lilac(),name);
+    if(valid && total){
+        char cap[32];snprintf(cap,sizeof(cap),"%.0f GB",double(total)/(1024*1024*1024));
+        gfx::drawText(vg,x+184,26,14,violet::Lilac(),cap,NVG_ALIGN_RIGHT|NVG_ALIGN_TOP);
+    }
     char value[64]{};
     if(valid)snprintf(value,sizeof(value),"%.1f GB libres",double(free)/(1024*1024*1024));
     else snprintf(value,sizeof(value),"%s",unavailable);
@@ -104,9 +108,7 @@ void MenuBase::Draw(NVGcontext* vg,Theme* theme){
     gfx::drawRect(vg,30,98,1220,1,violet::Line());
     violet::Title(vg,50,24,40,violet::Text(),"NEXUS");
     violet::Title(vg,50+violet::TitleWidth(vg,40,"NEXUS ")+2,24,40,violet::Accent(),"BACÁN");
-    const std::string build_version=APP_DISPLAY_VERSION;
-    const std::string edition=std::string("v")+build_version.substr(0,build_version.find(' '))+
-        (App::IsApplet()?"  ·  Modo de memoria limitada":"  ·  Tus juegos donde quieras");
+    const std::string edition=App::IsApplet()?"Modo de memoria limitada: abre la app desde un juego":"Tus juegos donde quieras: SD o USB";
     gfx::drawText(vg,52,68,15,violet::Lilac(),edition.c_str());
     const auto p=GetPolledData();
     StorageCard(vg,600,"Tarjeta SD",p.sd_valid,p.sd_free,p.sd_total,"No disponible",violet::Gold());

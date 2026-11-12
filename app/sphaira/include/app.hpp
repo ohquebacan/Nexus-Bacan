@@ -135,6 +135,8 @@ public:
     static void PlaySoundEffect(SoundEffect effect);
 
     static void DisplayThemeOptions(bool left_side = true);
+    // Guarda el tema activo en config.ini (lo usa la pantalla de temas).
+    static void SaveTheme();
     // todo:
     static void DisplayNetworkOptions(bool left_side = true);
     static void DisplayMenuOptions(bool left_side = true);
