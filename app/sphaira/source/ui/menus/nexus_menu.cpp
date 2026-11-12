@@ -1,5 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/nexus_temas.hpp"
+#include "nexus/lifecycle.hpp"
+#include "nexus_insignia.hpp"
 #include "ui/nexus_iconos_bacan.hpp"
 #include "ui/nexus_confirmar.hpp"
 #include "ui/menus/nexus_menu.hpp"
@@ -105,6 +107,7 @@ static bool Protegido(const nexusapp::Game& game,std::string* motivo=nullptr){
 static std::string PrimaryLabel(const nexusapp::Game& game) {
     if(!game.homebrew_path.empty())return "App options";
     if(Protegido(game))return "Se queda en la SD";
+    if(game.faltan)return "Faltan archivos";
     if(!game.forwarder_path.empty())return game.usb_forwarder?"Move port to SD":"Move port to USB";
     const auto route=view::PrimaryRoute(game.bytes,game.location_checked);
     return route.available?std::string("Move to ")+nexus::TargetName(route.destination):"Move game";
@@ -135,6 +138,8 @@ static void BoundedLine(NVGcontext* vg,const Vec4& r,float size,const NVGcolor& 
     nvgRestore(vg);
 }
 Menu::Menu(u32 flags):MenuBase("Nexus Manager",flags) {
+    mutexInit(&det_mutex);
+    sphaira::insignia::Precargar();
     SetTitleSubHeading(std::string("Nexus Manager ")+nexus::updates::Version);
     SetAction(Button::A,Action{"Open",[this]{Activate();}});
     SetAction(Button::B,Action{"Back",[this]{Back();}});
@@ -146,6 +151,7 @@ Menu::Menu(u32 flags):MenuBase("Nexus Manager",flags) {
     SetAction(Button::DOWN,Action{[this]{if(page==Page::Installed)selected=view::Vertical(selected,Count(),true);else if(page==Page::Home)selected=view::HomeVertical(selected,true);else if(page==Page::More)selected=view::MoreVertical(selected,true);else if(selected+1<Count())++selected;}});
 }
 Menu::~Menu(){
+    DetenerDetalles();
     nexusapp::StopUsbLibraryStartupCheck();
     nexus::updates::StopStartupCheck();
     // Shutdown watchdog may close the whole process if this read never returns;
@@ -183,7 +189,7 @@ void Menu::PollIcon(){
         auto img=ImageLoadIcon(icon_job->bytes);
         if(!img.data.empty()){
             if(img.w!=256 || img.h!=256)img=ImageResize(img.data,img.w,img.h,256,256);
-            nexus_badge::Overlay(img.data.data(),img.data.size(),256);
+            sphaira::insignia::Aplicar(img.data.data(),img.data.size(),256);
             const auto handle=nvgCreateImageRGBA(App::GetVg(),img.w,img.h,0,img.data.data());
             if(handle>0)icons[key]=handle;
         }
@@ -196,6 +202,59 @@ size_t Menu::Count() const {
     if(page==Page::Queue)return packages.Entries().size();
     if(page==Page::Results)return batch_result?batch_result->items.size():0;
     return page==Page::Home?view::HomeCount:page==Page::More?view::MoreCount:page==Page::Installed?vista.size():(page==Page::Files || page==Page::Homebrew)?files.size():placeholders.size();
+}
+void Menu::DetWorker(void* arg){
+    auto* m=static_cast<Menu*>(arg);
+    for(const auto id:m->det_ids){
+        if(m->det_stop)break;
+        // Igual que el lector de espacio: nada mientras la consola duerme o hay un traspaso.
+        while(!m->det_stop && !nexus::lifecycle::CanPoll())svcSleepThread(200'000'000ULL);
+        if(m->det_stop)break;
+        nexusapp::Game g;
+        if(R_SUCCEEDED(nexusapp::InspectGameQuiet(id,g))){
+            mutexLock(&m->det_mutex);m->det_out.push_back(std::move(g));mutexUnlock(&m->det_mutex);
+        }
+        ++m->det_hechos;
+    }
+}
+void Menu::IniciarDetalles(){
+    DetenerDetalles();
+    det_ids.clear();
+    // Primero la página que se ve, después el resto.
+    const auto agregar=[&](const nexusapp::Game& g){
+        if(!g.homebrew_path.empty()||!g.id)return;
+        if(std::find(det_ids.begin(),det_ids.end(),g.id)==det_ids.end())det_ids.push_back(g.id);
+    };
+    const auto inicio=view::PageStart(selected);
+    for(size_t i=inicio;i<std::min(vista.size(),inicio+view::PageSize);++i)agregar(games[vista[i]]);
+    for(const auto& g:games)agregar(g);
+    if(det_ids.empty())return;
+    det_hechos=0;det_stop=false;
+    if(R_FAILED(utils::CreateThread(&det_thread,DetWorker,this)))return;
+    if(R_FAILED(threadStart(&det_thread))){threadClose(&det_thread);return;}
+    det_running=true;
+}
+void Menu::DetenerDetalles(){
+    if(!det_running)return;
+    det_stop=true;
+    threadWaitForExit(&det_thread);threadClose(&det_thread);
+    det_running=false;
+    RecogerDetalles();
+}
+void Menu::RecogerDetalles(){
+    std::vector<nexusapp::Game> listos;
+    mutexLock(&det_mutex);listos.swap(det_out);mutexUnlock(&det_mutex);
+    if(listos.empty())return;
+    const auto key=Elegido()?Elegido()->CacheKey():std::string{};
+    for(auto& g:listos){
+        for(auto& row:games)if(row.id==g.id && row.homebrew_path.empty()){
+            g.name=row.name;row=std::move(g);break;
+        }
+    }
+    ArmarVista();
+    const auto it=std::find_if(vista.begin(),vista.end(),[&](size_t i){return games[i].CacheKey()==key;});
+    if(it!=vista.end())selected=size_t(it-vista.begin());
+    actions_dirty=true;
 }
 bool Menu::PasaFiltro(const nexusapp::Game& g,int f) const{
     const bool atajo=!g.homebrew_path.empty()||!g.forwarder_path.empty();
@@ -237,6 +296,7 @@ void Menu::Back(){
     } else {page=Page::Home;selected=0;}
 }
 void Menu::Refresh(){
+    DetenerDetalles();
     actions_dirty=true;
     GetPolledData(true);
     const auto previous_index=selected;
@@ -262,6 +322,8 @@ void Menu::Refresh(){
             actions_dirty=true;
             for(const auto& [key,image]:icons)nvgDeleteImage(App::GetVg(),image);
             icons.clear();icon_checked.clear();
+            // Nexus Bacán: revisa solo dónde está cada juego, sin esperar a que pulses A.
+            IniciarDetalles();
             // The visible page queues names/icons in Update. Do not queue the
             // entire library ahead of the game the user is trying to select.
         },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
@@ -510,6 +572,7 @@ void Menu::BatchResultDetails(){
 }
 void Menu::GameActions(bool primary_move){
     if(App::IsApplet()){Report(nexus::Unavailable,"Open Nexus Manager in full-memory mode (hold R while starting a game), not through Album.");return;}
+    DetenerDetalles();
     if(!Elegido())return;
     const auto game=*Elegido();
     if(!game.homebrew_path.empty()){
@@ -526,6 +589,13 @@ void Menu::GameActions(bool primary_move){
         const auto row=std::find_if(games.begin(),games.end(),[&](const auto& g){return g.id==game.id;});
         if(row==games.end())return;
         checked->name=game.name;*row=*checked;
+        if(checked->faltan && primary_move){
+            char b[400];
+            std::snprintf(b,sizeof(b),"Faltan archivos\n\nLa consola tiene registrado %s, pero faltan %u archivos (%.1f GB). Si se intenta mover, falla a mitad.\n\nReinstálalo desde tu respaldo, o bórralo en Configuración > Gestión de datos y vuelve a instalarlo. No se cambió nada.",
+                game.name.c_str(),unsigned(checked->faltan),double(checked->bytes_faltan)/(1024.0*1024*1024));
+            ArmarVista();actions_dirty=true;
+            App::Push<OptionBox>(b,"Entendido",[](auto){});return;
+        }
         actions_dirty=true;
         {   // Que el juego siga elegido aunque cambie de filtro al revisarlo.
             const auto key=checked->CacheKey();ArmarVista();
@@ -577,6 +647,7 @@ void Menu::ShowGameActions(const nexusapp::Game& game){
     App::Push(std::move(sidebar));
 }
 void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,bool move){
+    if(game.faltan){Report(nexus::Invalid,"A este juego le faltan archivos: reinstálalo antes de moverlo. No se cambió nada.");return;}
     if(!game.location_checked || !nexus::ValidMove(source,target) || !game.bytes[static_cast<size_t>(source)]){
         Report(nexus::Invalid,"Choose the game again so its storage can be checked. Nothing was changed.");return;
     }
@@ -678,6 +749,7 @@ void Menu::RefreshBadges(){
     });
 }
 void Menu::Updates(){
+    DetenerDetalles();
     auto options=std::make_unique<Sidebar>("Help & options","Getting started, checks and updates",Sidebar::Side::RIGHT);
     options->Add<SidebarEntryCallback>("Tema y colores",[]{App::Push<TemasPicker>();},true);
     options->Add<SidebarEntryCallback>("Cómo mover un juego",[]{
@@ -736,6 +808,7 @@ void Menu::CheckForUpdates(){
     },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
 }
 void Menu::OpenUsbRepair(){
+    DetenerDetalles();
     if(!HasFocus()||ShouldPop()||!nexus::lifecycle::CanPoll())return;
     startup_usb_handled=true;
     nexusapp::DisplayUsbImport();
@@ -940,6 +1013,10 @@ void Menu::Activate(){
 void Menu::Update(Controller* c,TouchInfo* touch){
     if(PollStartupUpdate())return;
     if(PollUsbLibraryStartup())return;
+    if(det_running){
+        RecogerDetalles();
+        if(page!=Page::Installed || det_hechos>=det_ids.size())DetenerDetalles();
+    }
     if(actions_dirty)SetupActions();
     const auto previous_selection=selected;
     MenuBase::Update(c,touch);
@@ -998,7 +1075,7 @@ void Menu::Update(Controller* c,TouchInfo* touch){
                 if(!img.data.empty()){
                     if(game.badge_state>0){
                         if(img.w!=256 || img.h!=256)img=ImageResize(img.data,img.w,img.h,256,256);
-                        nexus_badge::Overlay(img.data.data(),img.data.size(),256);
+                        sphaira::insignia::Aplicar(img.data.data(),img.data.size(),256);
                     }
                     const auto handle=nvgCreateImageRGBA(App::GetVg(),img.w,img.h,0,img.data.data());
                     if(handle>0)icons[key]=handle;
@@ -1132,12 +1209,14 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             Text(vg,640,376,18,NVG_ALIGN_CENTER,muted,"For NSP, NSZ, XCI or XCZ files, go back to Install games.");return;
         }
         const auto start=view::PageStart(selected),end=std::min(vista.size(),start+view::PageSize);
-        const auto page_label="Página "+std::to_string(selected/view::PageSize+1)+" de "+std::to_string((vista.size()+view::PageSize-1)/view::PageSize);
+        auto page_label="Página "+std::to_string(selected/view::PageSize+1)+" de "+std::to_string((vista.size()+view::PageSize-1)/view::PageSize);
+        if(det_running)page_label="Revisando "+std::to_string(det_hechos.load())+" de "+std::to_string(det_ids.size())+"  ·  "+page_label;
         Text(vg,1226,121,18,NVG_ALIGN_RIGHT|NVG_ALIGN_TOP,muted,page_label.c_str());
         // Dónde está cada juego, como píldora: SD en dorado, USB en el acento.
         const auto pill_of=[](const nexusapp::Game& g,std::string& text,NVGcolor& colour)->bool{
             colour=violet::Lilac();
             if(!g.homebrew_path.empty()){text="APP";return true;}
+            if(g.faltan){text="INCOMPLETO";colour=violet::Red();return true;}
             // Accesos directos a ports: gris, no son juegos instalados.
             if(!g.forwarder_path.empty()){text=g.usb_forwarder?"USB":"SD";return true;}
             if(!g.location_checked){if(g.badge_state==1){text="USB";colour=violet::Accent();return true;}return false;}
@@ -1152,7 +1231,9 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             const u64 total=g.bytes[0]+g.bytes[1]+g.bytes[2];
             if(!g.homebrew_path.empty())return "Homebrew app on the USB";
             if(!g.forwarder_path.empty())return g.usb_forwarder?"USB port shortcut":"SD port shortcut";
-            if(!g.location_checked||!total)return "Press A to see where it is";
+            if(g.faltan){char b[96];std::snprintf(b,sizeof(b),"Faltan archivos · %.1f GB no están",double(g.bytes_faltan)/(1024.0*1024*1024));return b;}
+            if(!g.location_checked)return "Revisando dónde está…";
+            if(!total)return "Sin archivos instalados";
             char b[32];std::snprintf(b,sizeof(b),"%.1f GB",double(total)/(1024.0*1024*1024));return b;
         };
         for(size_t i=start;i<end;++i){
@@ -1217,14 +1298,18 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             box(dst,detail.x+206,-double(game.bytes[src]),false);
             hint_y+=92;
         }
+        char faltan_txt[320];
+        std::snprintf(faltan_txt,sizeof(faltan_txt),"Faltan %u archivos de este juego (%.1f GB): la consola lo tiene registrado, pero los archivos no están. No se puede mover así. Reinstálalo o bórralo desde Configuración > Gestión de datos.",
+            unsigned(game.faltan),double(game.bytes_faltan)/(1024.0*1024*1024));
         const char* hint=!game.homebrew_path.empty()?"Open this app or create a HOME shortcut.":
+            game.faltan?faltan_txt:
             Protegido(game)?"Es del sistema o una herramienta: se queda en la SD para que el Álbum y la app sigan funcionando.":
             !game.forwarder_path.empty()?"Es un acceso directo a un port: se mueve el port, no un juego instalado. Tus partidas no se tocan.":
             game.location_checked?"The game, its update and DLC move together. Your saves stay on the console.":"Press A or X to check where this game is. Nothing is moved yet.";
         nexusdialog::Body(vg,{detail.x+20,hint_y,detail.w-40,80},hint,18);
         const auto action=view::PrimaryAction();const auto label=std::string("X  ")+PrimaryLabel(game);
-        const bool bloqueado=Protegido(game);
-        nexusdialog::Button(vg,{action.x,action.y,action.w,action.h},bloqueado?"Se queda en la SD":label.c_str(),!bloqueado);
+        const bool bloqueado=Protegido(game)||game.faltan;
+        nexusdialog::Button(vg,{action.x,action.y,action.w,action.h},bloqueado?(game.faltan?"Faltan archivos":"Se queda en la SD"):label.c_str(),!bloqueado);
     }else if(page==Page::Queue || page==Page::Results){
         const bool results=page==Page::Results;
         const char* heading=results?(batch_result && batch_result->result?"Batch stopped":"Batch complete"):"Install queue";

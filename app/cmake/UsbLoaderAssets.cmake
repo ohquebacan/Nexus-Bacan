@@ -3,7 +3,7 @@ if(NOT DEFINED SOURCE_DIR OR NOT DEFINED DEST OR NOT DEST MATCHES "/usbloader-ro
     message(FATAL_ERROR "Expected an explicit generated usbloader-romfs directory")
 endif()
 file(MAKE_DIRECTORY "${DEST}/themes")
-file(COPY "${SOURCE_DIR}/assets/usb-loader-icon.jpg" "${SOURCE_DIR}/assets/romfs/logo-nexus.png" "${SOURCE_DIR}/assets/romfs/logo-oqb.png" DESTINATION "${DEST}")
+file(COPY "${SOURCE_DIR}/assets/usb-loader-icon.jpg" "${SOURCE_DIR}/assets/romfs/logo-nexus.png" "${SOURCE_DIR}/assets/romfs/logo-oqb.png" "${SOURCE_DIR}/assets/romfs/insignia-usb.png" DESTINATION "${DEST}")
 foreach(folder certs theme i18n fonts)
     file(COPY "${SOURCE_DIR}/assets/romfs/${folder}" DESTINATION "${DEST}")
 endforeach()

@@ -30,6 +30,18 @@ private:
     void ArmarVista();
     bool PasaFiltro(const nexusapp::Game&,int) const;
     nexusapp::Game* Elegido(){return selected<vista.size()?&games[vista[selected]]:nullptr;}
+    // Nexus Bacán: revisión automática de dónde está cada juego (en segundo plano).
+    Thread det_thread{};
+    bool det_running{};
+    std::atomic_bool det_stop{};
+    Mutex det_mutex{};
+    std::vector<nexusapp::Game> det_out;
+    std::vector<u64> det_ids;
+    std::atomic<size_t> det_hechos{};
+    static void DetWorker(void*);
+    void IniciarDetalles();
+    void DetenerDetalles();
+    void RecogerDetalles();
     std::vector<nexusapp::Placeholder> placeholders;
     std::vector<nexus::mods::Candidate> mods;
     std::string mod_folder="/atmosphere";

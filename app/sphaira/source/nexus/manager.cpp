@@ -547,7 +547,7 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
     std::array<NsApplicationRecord,128> records{};
     s32 offset=0,count=0;
     do {
-        R_TRY(p->ShouldExitResult());
+        if(p)R_TRY(p->ShouldExitResult());
         R_TRY(nsListApplicationRecord(records.data(),records.size(),offset,&count));
         R_UNLESS(count>=0 && count<=static_cast<s32>(records.size()) && offset<16384,Invalid);
         for(s32 r=0;r<count;++r) {
@@ -567,19 +567,22 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
                         bool has{};
                         const auto has_rc=ncmContentStorageHas(&stores[t]->cs,&has,&info.content_id);
                         if(R_FAILED(has_rc)){if(t==2)badge_known=false;continue;}
-                        if(!has)continue;
+                        // Nexus Bacán: el registro dice que está aquí pero el archivo no.
+                        if(!has){++g.faltan;g.bytes_faltan+=size;continue;}
                         if(t==2) {
                             nexus::Client c;char common[FS_MAX_PATH]{};std::string path;nexus::Info physical{};
                             if(R_FAILED(c.Check(usb.generation)) || R_FAILED(ncmContentStorageGetPath(&usb.cs,common,sizeof(common),&info.content_id)) ||
                                !nexus::ContentPath(common,false,path)){badge_known=false;continue;}
                             const auto stat_rc=c.Stat(usb.generation,path,physical);
-                            if(stat_rc==MAKERESULT(140,205))continue;
-                            if(R_FAILED(stat_rc) || physical.directory || physical.size!=size){badge_known=false;continue;}
+                            if(stat_rc==MAKERESULT(140,205)){++g.faltan;g.bytes_faltan+=size;continue;}
+                            if(R_SUCCEEDED(stat_rc) && (physical.directory || physical.size!=size)){++g.faltan;g.bytes_faltan+=size;badge_known=false;continue;}
+                            if(R_FAILED(stat_rc)){badge_known=false;continue;}
                             if(info.content_type==NcmContentType_Program &&
                                (record.key.type==NcmContentMetaType_Application || record.key.type==NcmContentMetaType_Patch))usb_program=true;
                         } else {
                             s64 physical_size{};
-                            if(R_FAILED(ncmContentStorageGetSizeFromContentId(&stores[t]->cs,&physical_size,&info.content_id)) || physical_size<0 || static_cast<u64>(physical_size)!=size)continue;
+                            if(R_FAILED(ncmContentStorageGetSizeFromContentId(&stores[t]->cs,&physical_size,&info.content_id)) || physical_size<0 || static_cast<u64>(physical_size)!=size){
+                                ++g.faltan;g.bytes_faltan+=size;continue;}
                         }
                         g.bytes[t]+=size;
                         // Carafe packages expose their launch contract outside
@@ -603,7 +606,7 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
             }
             // Cosmetic cache only. Failure must not fail the library scan or
             // change game content. Other installers are picked up by this scan.
-            R_TRY(p->ShouldExitResult());
+            if(p)R_TRY(p->ShouldExitResult());
             if(update_badges){
             const auto badge_rc=UpdateHomeBadge(g);
             g.icon_pending=R_FAILED(badge_rc);
@@ -616,7 +619,7 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
             }
             games.push_back(std::move(g));
             if(only_application)R_SUCCEED();
-            p->UpdateTransfer(games.size(),offset+count);
+            if(p)p->UpdateTransfer(games.size(),offset+count);
         }
         offset+=count;
     } while(count==static_cast<s32>(records.size()));
@@ -636,6 +639,17 @@ Result InspectGame(ui::ProgressBox* p,u64 application,Game& game){
     if(R_SUCCEEDED(rc))game=std::move(found[0]);
     nexus::startup::Event("L1-game-details","end",rc,armTicksToNs(armGetSystemTick()-started)/1000000);
     return rc;
+}
+
+// Nexus Bacán: revisión de un juego sin ventana de progreso, para hacerla en
+// segundo plano al abrir Tus juegos. Solo lee.
+Result InspectGameQuiet(u64 application,Game& game){
+    R_UNLESS(application,Invalid);
+    std::vector<Game> found;
+    R_TRY(ScanGameDetails(nullptr,found,application,false));
+    R_UNLESS(found.size()==1 && found[0].id==application,Invalid);
+    game=std::move(found[0]);
+    return 0;
 }
 
 Result RefreshHomeBadges(ui::ProgressBox* p){

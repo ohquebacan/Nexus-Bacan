@@ -6,6 +6,7 @@
 #include "nexus/manager.hpp"
 #include "nexus/bootstrap.h"
 #include "image.hpp"
+#include "nexus_insignia.hpp"
 #endif
 #include "nexus/badge_format.hpp"
 #include "nexus/badge_pixels.hpp"
@@ -154,7 +155,11 @@ Result UpdateHomeBadge(const Game& game){
             auto image=ImageLoadIcon({data->icon,original_size});
             R_UNLESS(!image.data.empty(),Invalid);
             if(image.w!=static_cast<int>(dimension) || image.h!=static_cast<int>(dimension))image=ImageResize(image.data,image.w,image.h,dimension,dimension);
+            #ifdef NEXUS_BADGE_HELPER
             R_UNLESS(nexus_badge::Overlay(image.data.data(),image.data.size(),dimension),Invalid);
+#else
+            R_UNLESS(sphaira::insignia::Aplicar(image.data.data(),image.data.size(),dimension),Invalid);
+#endif
             auto jpeg=ImageConvertToJpg(image.data,dimension,dimension);
             R_UNLESS(jpeg.data.size()<=nexus_badge::MaxJpeg && nexus_badge::Jpeg(jpeg.data.data(),jpeg.data.size(),dimension),Invalid);
             h.jpeg_size=jpeg.data.size();sha256CalculateHash(h.jpeg_hash,jpeg.data.data(),jpeg.data.size());

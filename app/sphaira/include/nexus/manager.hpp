@@ -18,6 +18,9 @@ struct Game {
     std::string name;
     std::array<u64,3> bytes{};
     bool location_checked{};
+    // Nexus Bacán: contenidos que el registro da por instalados pero cuyo archivo falta o no cuadra.
+    std::uint32_t faltan{};
+    std::uint64_t bytes_faltan{};
     int badge_state{-1}; // unknown=-1, no USB=0, USB program=1, USB forwarder=2
     bool usb_forwarder{};
     bool forwarder_migratable{};
@@ -38,6 +41,7 @@ Result Install(ui::ProgressBox* progress, bool usb_source, u64 source_generation
 Result InstallBatch(ui::ProgressBox* progress,bool usb_source,u64 source_generation,nexus::batch::Report& report);
 Result ScanGames(ui::ProgressBox* progress, std::vector<Game>& games);
 Result InspectGame(ui::ProgressBox* progress,u64 application,Game& game);
+Result InspectGameQuiet(u64 application,Game& game);
 Result RefreshHomeBadges(ui::ProgressBox* progress);
 Result CopyGame(ui::ProgressBox* progress, u64 app_id, Target source,Target destination,CopyReport* report=nullptr);
 Result RemoveVerifiedSource(ui::ProgressBox* progress, u64 app_id, Target source,Target destination,RemovalReport& report);

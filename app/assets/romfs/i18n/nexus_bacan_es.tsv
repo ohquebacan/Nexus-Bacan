@@ -2104,3 +2104,32 @@ Refresh game list	Actualizar la lista
 Choose the source and destination	Elige el origen y el destino
 Move game	Mover juego
 Copy game	Copiar juego
+# --- Importar USB (capturas 12-nov 18:2x)
+Games needing attention: {}	Juegos que necesitan atención: {}
+Games ready: {}	Juegos listos: {}
+Need checking: {}	Por revisar: {}
+Left / right: page	Izquierda / derecha: página
+Save {} supported permission files on USB?	¿Guardar {} archivos de permisos compatibles en el USB?
+Preparation outcome {}	Resultado de la preparación {}
+Prepared: {}	Preparado: {}
+Skipped: {}	Saltado: {}
+Game / Already on this system / version {}	Juego / ya está en esta consola / versión {}
+Update / Already on this system / version {}	Actualización / ya está en esta consola / versión {}
+DLC / Already on this system / version {}	DLC / ya está en esta consola / versión {}
+Game / Game family needs checking / version {}	Juego / hay que revisar el grupo / versión {}
+Update / Game family needs checking / version {}	Actualización / hay que revisar el grupo / versión {}
+DLC / Game family needs checking / version {}	DLC / hay que revisar el grupo / versión {}
+Game / Ready to import / version {}	Juego / listo para importar / versión {}
+Update / Ready to import / version {}	Actualización / listo para importar / versión {}
+DLC / Ready to import / version {}	DLC / listo para importar / versión {}
+Game / Ticket missing / version {}	Juego / falta el ticket / versión {}
+Update / Ticket missing / version {}	Actualización / falta el ticket / versión {}
+Game / Incomplete on drive / version {}	Juego / incompleto en el disco / versión {}
+Update / Incomplete on drive / version {}	Actualización / incompleto en el disco / versión {}
+Con problemas: {}  /  Games: {}  /  Updates: {}  /  DLC items: {}	Con problemas: {}  /  Juegos: {}  /  Actualizaciones: {}  /  DLC: {}
+Prepared: {}  /  Already prepared: {}  /  Need backup: {}	Preparados: {}  /  Ya preparados: {}  /  Necesitan respaldo: {}
+Tickets are saved for this Switch.	Los tickets quedan guardados para esta Switch.
+Base game	Juego base
+Update	Actualización
+Already on this system	Ya está en esta consola
+Game family needs checking	Hay que revisar el grupo
