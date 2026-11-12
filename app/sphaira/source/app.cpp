@@ -1331,6 +1331,27 @@ void App::Draw() {
 
     m_notif_manager.Draw(vg, &m_theme);
 
+    // Nexus Bacán: el logo de OQB al abrir la app, 1,2 s y se desvanece en 0,4 s.
+    if (m_logo_inicio > 0) {
+        if (!m_logo_tick) m_logo_tick = armGetSystemTick();
+        const double t = armTicksToNs(armGetSystemTick() - m_logo_tick) / 1e9;
+        if (t < 1.6) {
+            const float a = t < 1.2 ? 1.f : float((1.6 - t) / 0.4);
+            nvgBeginPath(vg);
+            nvgRect(vg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+            nvgFillColor(vg, nvgRGBAf(0, 0, 0, a));
+            nvgFill(vg);
+            auto paint = nvgImagePattern(vg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT, 0, m_logo_inicio, a);
+            nvgBeginPath(vg);
+            nvgRect(vg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
+            nvgFillPaint(vg, paint);
+            nvgFill(vg);
+        } else {
+            nvgDeleteImage(vg, m_logo_inicio);
+            m_logo_inicio = 0;
+        }
+    }
+
     nvgResetTransform(vg);
     nvgEndFrame(this->vg);
     this->queue.presentImage(this->swapchain, slot);
@@ -1969,6 +1990,10 @@ App::App(const char* argv0) {
     {
         SCOPED_TIMESTAMP("load default image");
         m_default_image = nvgCreateImageMem(vg, 0, DEFAULT_IMAGE_DATA, std::size(DEFAULT_IMAGE_DATA));
+        if (R_SUCCEEDED(romfsInit())) {
+            m_logo_inicio = nvgCreateImage(vg, "romfs:/logo-inicio.png", 0);
+            romfsExit();
+        }
     }
 
     {

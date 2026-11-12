@@ -288,6 +288,8 @@ public:
     fs::FsPath m_app_path;
     u64 m_start_timestamp{};
     int m_default_image{};
+    int m_logo_inicio{};
+    u64 m_logo_tick{};
 
     bool m_is_launched_via_sphaira_forwader{};
 
