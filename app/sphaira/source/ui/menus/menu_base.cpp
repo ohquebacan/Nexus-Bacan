@@ -106,10 +106,9 @@ void MenuBase::Draw(NVGcontext* vg,Theme* theme){
     // Nexus Bacán: fondo plano del tema, sin la imagen violeta.
     gfx::drawRect(vg,0,0,1280,720,violet::Background());
     gfx::drawRect(vg,30,98,1220,1,violet::Line());
-    violet::Title(vg,50,24,40,violet::Text(),"NEXUS");
-    violet::Title(vg,50+violet::TitleWidth(vg,40,"NEXUS ")+2,24,40,violet::Accent(),"BACÁN");
-    const std::string edition=App::IsApplet()?"Modo de memoria limitada: abre la app desde un juego":"Tus juegos donde quieras: SD o USB";
-    gfx::drawText(vg,52,68,15,violet::Lilac(),edition.c_str());
+    // Nexus Bacán: el logo (la U es un USB) en vez del nombre escrito.
+    const float logo_w=violet::Logo(vg,50,22,58);
+    if(App::IsApplet())gfx::drawText(vg,50+logo_w+20,44,15,violet::Gold(),"Memoria limitada: ábrela desde un juego");
     const auto p=GetPolledData();
     StorageCard(vg,600,"Tarjeta SD",p.sd_valid,p.sd_free,p.sd_total,"No disponible",violet::Gold());
     StorageCard(vg,810,"Consola",p.emmc_valid,p.emmc_free,p.emmc_total,"No disponible",violet::Lilac());

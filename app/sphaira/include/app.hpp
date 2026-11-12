@@ -283,13 +283,11 @@ public:
     static constexpr inline auto CONFIG_PATH = "/config/nexusmanager/config.ini";
     static constexpr inline auto PLAYLOG_PATH = "/config/nexusmanager/playlog.ini";
     static constexpr inline auto INI_SECTION = "config";
-    static constexpr inline auto DEFAULT_THEME_PATH = "romfs:/themes/bacan_verde.ini"; // Nexus Bacán: provisorio hasta que Emilio elija el color
+    static constexpr inline auto DEFAULT_THEME_PATH = "romfs:/themes/bacan_amatista.ini"; // Nexus Bacán: morado por defecto (elegido por Emilio, 12-nov-2026)
 
     fs::FsPath m_app_path;
     u64 m_start_timestamp{};
     int m_default_image{};
-    int m_logo_inicio{};
-    u64 m_logo_tick{};
 
     bool m_is_launched_via_sphaira_forwader{};
 

@@ -76,13 +76,24 @@ const char* Traducir(const char* string, const char* end, const char** out_end) 
     auto it = g_cache.find(s);
     if (it == g_cache.end()) {
         if (g_cache.size() >= CACHE_MAX) g_cache.clear();
-        std::string tr;
-        if (auto e = g_exactas.find(s); e != g_exactas.end()) {
-            tr = e->second;
-        } else {
+        const auto buscar = [](const std::string& k, std::string& tr) {
+            if (auto e = g_exactas.find(k); e != g_exactas.end()) { tr = e->second; return; }
             for (const auto& t : g_plantillas) {
-                if (Aplicar(t, s, tr)) break;
+                if (Aplicar(t, k, tr)) return;
                 tr.clear();
+            }
+        };
+        std::string tr;
+        buscar(s, tr);
+        // Botones con el glifo delante («Ⓐ  Cancel»): se traduce lo que sigue al glifo.
+        if (tr.empty() && (unsigned char)s[0] >= 0x80) {
+            size_t i = 0;
+            while (i < s.size() && (unsigned char)s[i] >= 0x80) ++i;
+            while (i < s.size() && s[i] == ' ') ++i;
+            if (i > 0 && i < s.size()) {
+                std::string resto;
+                buscar(s.substr(i), resto);
+                if (!resto.empty()) tr = s.substr(0, i) + resto;
             }
         }
         it = g_cache.emplace(s, std::move(tr)).first;

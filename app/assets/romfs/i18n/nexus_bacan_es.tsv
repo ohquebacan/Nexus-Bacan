@@ -358,3 +358,29 @@ X  Move port to USB	X  Mover el port al USB
 X  Move port to SD	X  Mover el port a la SD
 X  App options	X  Opciones de la app
 {}  Repair USB games	{}  Agregar juegos del USB
+# --- Diálogos (capturas del 12-nov)
+/  CONFIRMATION	/  CONFIRMAR
+/  TRANSFER	/  TRASPASO
+/  HELP	/  AYUDA
+/  ACTIONS	/  ACCIONES
+Move port	Mover el port
+Stop this task?	¿Detener esta tarea?
+The current storage request must finish first. Keep the SD card and USB drive connected until the result appears.	Primero tiene que terminar lo que se está leyendo o escribiendo. No saques la SD ni el USB hasta que aparezca el resultado.
+Close	Cerrar
+Cartridge information	Información del cartucho
+Export trimmed XCI	Exportar XCI recortado
+Export full XCI	Exportar XCI completo
+Browse cartridge exports	Ver cartuchos exportados
+Your cartridge is read-only. Exports are checked before they finish.	El cartucho solo se lee. Cada exportación se revisa antes de terminar.
+USB cable	Cable USB
+Connect directly to your PC and open its file browser (MTP).	Conecta la consola a la PC y abre sus archivos (MTP).
+Wi-Fi / FTP	Wi-Fi / FTP
+Connect on the same network. No login details needed.	En la misma red, sin usuario ni contraseña.
+Connection	Conexión
+Ready when you are	Listo para conectar
+Choose USB cable or Wi-Fi above to connect your PC.	Elige Cable USB o Wi-Fi arriba para conectar tu PC.
+No connection is running in the background.	No hay ninguna conexión abierta en segundo plano.
+Choose a game and user / back up or restore with confirmation	Elige un juego y un usuario; respaldar o restaurar siempre pide confirmación
+Copied {} / {}	Copiado {} / {}
+Game size {}	Tamaño {}
+Keep storage connected	No desconectes la SD ni el USB

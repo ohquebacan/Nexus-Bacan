@@ -16,9 +16,8 @@ inline void Panel(NVGcontext* vg,const Vec4& r) {
     nvgRestore(vg);
 }
 inline void Brand(NVGcontext* vg,float x,float y,const char* section) {
-    violet::Title(vg,x,y-2,18,violet::Text(),"NEXUS");
-    violet::Title(vg,x+violet::TitleWidth(vg,18,"NEXUS "),y-2,18,Accent(),"BACÁN");
-    gfx::drawText(vg,x+154,y,14,Muted(),section);
+    violet::Logo(vg,x,y-3,22);
+    gfx::drawText(vg,x+100,y,14,Muted(),section);
 }
 inline void Button(NVGcontext* vg,const Vec4& r,const char* label,bool focus) {
     if(r.w<=20 || r.h<=0)return;

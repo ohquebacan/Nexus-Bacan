@@ -36,6 +36,46 @@ int Fuente(NVGcontext* vg) {
 }
 }
 
+namespace {
+// Imágenes del logo, blancas con transparencia: se tiñen con el color del tema.
+struct Imagenes { int nexus{-2}, oqb{-2}, wn{}, hn{}, wo{}, ho{}; };
+Imagenes& LogoImgs(NVGcontext* vg) {
+    static Imagenes img;
+    if (img.nexus == -2) {
+        const bool montado = R_SUCCEEDED(romfsInit());
+        img.nexus = nvgCreateImage(vg, "romfs:/logo-nexus.png", 0);
+        img.oqb = nvgCreateImage(vg, "romfs:/logo-oqb.png", 0);
+        if (montado) romfsExit();
+        if (img.nexus > 0) nvgImageSize(vg, img.nexus, &img.wn, &img.hn);
+        if (img.oqb > 0) nvgImageSize(vg, img.oqb, &img.wo, &img.ho);
+    }
+    return img;
+}
+void Tenida(NVGcontext* vg, int imagen, float x, float y, float w, float h, NVGcolor c) {
+    auto paint = nvgImagePattern(vg, x, y, w, h, 0, imagen, 1.0f);
+    paint.innerColor = c; paint.outerColor = c;
+    nvgBeginPath(vg); nvgRect(vg, x, y, w, h); nvgFillPaint(vg, paint); nvgFill(vg);
+}
+}
+
+float Logo(NVGcontext* vg, float x, float y, float height) {
+    auto& img = LogoImgs(vg);
+    if (img.nexus <= 0 || img.oqb <= 0 || !img.hn || !img.ho) {
+        Title(vg, x, y, height * 0.66f, Text(), "NEXUS");
+        const float w = TitleWidth(vg, height * 0.66f, "NEXUS ");
+        Title(vg, x + w, y, height * 0.66f, Accent(), "BACÁN");
+        return w + TitleWidth(vg, height * 0.66f, "BACÁN");
+    }
+    // Proporciones del diseño: marca 77 px, hueco 19, texto 44 (total 140).
+    const float k = height / 140.0f;
+    const float wn = img.wn * k, hn = img.hn * k, wo = img.wo * k, ho = img.ho * k;
+    nvgSave(vg);
+    Tenida(vg, img.nexus, x, y, wn, hn, Text());
+    Tenida(vg, img.oqb, x, y + height - ho, wo, ho, Accent());
+    nvgRestore(vg);
+    return wn > wo ? wn : wo;
+}
+
 void Title(NVGcontext* vg, float x, float y, float size, const NVGcolor& c, const char* text, int align) {
     nvgSave(vg);
     if (Fuente(vg) >= 0) {

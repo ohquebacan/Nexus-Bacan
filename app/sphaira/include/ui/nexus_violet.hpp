@@ -57,6 +57,10 @@ void TitleText(NVGcontext* vg, float x, float y, float size, int align, const NV
 // Ancho de un título en Upheaval, para poner otro texto a continuación.
 float TitleWidth(NVGcontext* vg, float size, const char* text);
 
+// Logo de Nexus Bacán (la U es un USB): «NEXUS» en el color del texto y
+// «OH! QUÉ BACÁN» en el acento del tema. Devuelve el ancho dibujado.
+float Logo(NVGcontext* vg, float x, float y, float height);
+
 // Píldora de ubicación (SD en dorado, USB en verde, el resto en gris).
 void Pill(NVGcontext* vg, float right, float cy, const char* text, const NVGcolor& c);
 
