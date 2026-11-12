@@ -384,3 +384,21 @@ Choose a game and user / back up or restore with confirmation	Elige un juego y u
 Copied {} / {}	Copiado {} / {}
 Game size {}	Tamaño {}
 Keep storage connected	No desconectes la SD ni el USB
+# --- Etapas del traspaso
+Preparing files	Preparando los archivos
+Copying to {} - file {} of {}	Copiando a {}: archivo {} de {}
+Checking the copy on {}	Comprobando la copia en {}
+Checking existing files on {}	Comprobando los archivos en {}
+Removing original from {}	Borrando el original de {}
+Saving game information	Guardando la información del juego
+Finishing transfer	Terminando el traspaso
+Finishing move - checking game records	Terminando: revisando los registros del juego
+Move complete	Movimiento terminado
+Copy complete	Copia terminada
+Copying game files - {}	Copiando archivos del port: {}
+Copying cartridge	Copiando el cartucho
+Verifying export	Comprobando la exportación
+Finding USB game files	Buscando juegos en el USB
+Checking this game	Revisando este juego
+Reading port folder	Leyendo la carpeta del port
+Internal Storage	Consola

@@ -39,6 +39,10 @@ struct ProgressBox final : Widget {
     auto SetActionName(const std::string& action) -> ProgressBox&;
     auto SetTitle(const std::string& title) -> ProgressBox&;
     auto NewTransfer(const std::string& transfer) -> ProgressBox&;
+private:
+    void DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& action, const std::string& title,
+                      const std::string& stage, s64 offset, s64 size, s64 speed, s64 last_offset, bool finishing);
+public:
     // zeros the saved offset.
     auto ResetTranfser() -> ProgressBox&;
     auto UpdateTransfer(s64 offset, s64 size) -> ProgressBox&;

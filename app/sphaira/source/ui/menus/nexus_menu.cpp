@@ -590,11 +590,13 @@ void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,
         auto report=std::make_shared<nexusapp::TransferReport>();
         App::Push<ProgressBox>(0,std::string(move?"Moviendo ":"Copiando ")+hacia(target),game.name,[game,source,target,move,report](ProgressBox* p){
             return nexusapp::TransferGame(p,game.id,source,target,move,*report);
-        },[this,route,report](Result rc){
+        },[this,route,report,game,target,move](Result rc){
             refresh_pending=true;
             const auto text=route+"\n\n"+report->Message();
             if(R_FAILED(rc)){Report(rc,text);return;}
-            App::Push<OptionBox>(text,"Done",[](auto){});
+            const std::string donde=target==Target::Usb?"en el USB":target==Target::Internal?"en la consola":"en la SD";
+            App::Push<PantallaListo>(true,game.name+(move?" ya está ":" ya tiene una copia ")+donde,report->Message(),
+                "Ábrelo desde el menú HOME como siempre. Tus partidas siguen en la consola.");
         });
     });
 }
@@ -621,13 +623,26 @@ void Menu::PortTransferOptions(const nexusapp::Game& game,bool move){
             return nexusapp::PreparePortTransfer(p,game,move,*plan,*detail);
         },[this,plan,detail](Result rc){
             if(R_FAILED(rc)){Report(rc,*detail+"\n\nCould not prepare the transfer. Check that the port's source files and USB storage are available. Files were not changed.");return;}
-            App::Push<OptionBox>(*detail,"Cancel",plan->move?"Move port":"Copy port",0,[this,plan](auto choice){
-                if(!choice||*choice!=1)return;
+            const double gb=1024.0*1024*1024;const double peso=double(plan->bytes)/gb;
+            const auto p=GetPolledData();
+            ConfirmarMover::Lado o{plan->source_usb?"USB":"Tarjeta SD"},d{plan->source_usb?"Tarjeta SD":"USB"};
+            const auto libre=[&](bool usb,bool& ok){ok=usb?p.usb_state==1:p.sd_valid;return double(usb?p.usb_free:p.sd_free)/gb;};
+            o.antes=libre(plan->source_usb,o.conocido);o.despues=plan->move?o.antes+peso:o.antes;
+            d.antes=libre(!plan->source_usb,d.conocido);d.despues=d.antes-peso;
+            const bool cabe=!d.conocido||d.despues>=0;
+            char sub[256];std::snprintf(sub,sizeof(sub),"%s  ·  %.2f GB",plan->name.c_str(),peso);
+            const std::string aviso=!cabe?"No cabe en el destino. Libera espacio y vuelve a intentarlo. No se cambió nada.":
+                std::string(plan->move?"Se mueve la carpeta completa del port y se crea un acceso nuevo en el HOME. Lo de origen se borra solo cuando la copia está comprobada.":
+                "Se copia la carpeta completa del port y se crea un acceso nuevo en el HOME. Quedan las dos copias.")+" Tus partidas no se tocan.";
+            App::Push<ConfirmarMover>(std::string(plan->move?"MOVER EL PORT ":"COPIAR EL PORT ")+(plan->source_usb?"A LA SD":"AL USB"),sub,o,d,aviso,plan->move?"Mover":"Copiar",cabe,[this,plan]{
                 auto report=std::make_shared<nexus::port::Report>();
-                App::Push<ProgressBox>(0,plan->move?"Moving port":"Copying port",plan->name,[plan,report](ProgressBox* p){
+                App::Push<ProgressBox>(0,std::string(plan->move?"Moviendo el port ":"Copiando el port ")+(plan->source_usb?"a la SD":"al USB"),plan->name,[plan,report](ProgressBox* p){
                     return nexusapp::TransferPort(p,*plan,*report);
                 },[this,plan,report](Result result){refresh_pending=true;const auto message=report->Message(plan->move);
-                    if(R_FAILED(result))Report(result,message);else App::Push<OptionBox>(message,"A / Close",[](auto){});
+                    if(R_FAILED(result)){Report(result,message);return;}
+                    App::Push<PantallaListo>(true,plan->name+(plan->move?" ya está ":" ya tiene una copia ")+(plan->source_usb?"en la SD":"en el USB"),
+                        "Se creó un acceso nuevo en el menú HOME. El acceso anterior se dejó: bórralo en Configuración cuando pruebes el nuevo.",
+                        "Las partidas y ajustes que estaban dentro de la carpeta del port también se pasaron.");
                 });
             });
         });
@@ -643,11 +658,11 @@ void Menu::RefreshBadges(){
 void Menu::Updates(){
     auto options=std::make_unique<Sidebar>("Help & options","Getting started, checks and updates",Sidebar::Side::RIGHT);
     options->Add<SidebarEntryCallback>("Tema y colores",[]{App::Push<TemasPicker>();},true);
-    options->Add<SidebarEntryCallback>("How to move a game",[]{
-        App::Push<OptionBox>("1. Open Installed games and highlight a game.\n2. Press X to move it. Its storage is checked first.\n3. Review the destination and confirm.\n\nOne bar covers copying, checking and finishing. The original is removed only after the copy passes its checks. Save data and shared files are kept.\n\nFor a different destination or to keep both copies, press A for Manage.\n\nB requests cancellation. Keep storage connected and wait for the job to stop.","Close",[](auto){});
+    options->Add<SidebarEntryCallback>("Cómo mover un juego",[]{
+        App::Push<OptionBox>("Mover un juego al USB\n\n1. Entra a Tus juegos. Con L y R eliges el filtro; «SD» muestra lo que puedes pasar.\n2. Elige el juego y pulsa X. Primero se revisa dónde está.\n3. Mira el espacio antes y después y pulsa A para moverlo.\n\nSe copia, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven.\n\nPara otro destino o para quedarte con las dos copias, pulsa A en el juego.\n\nB detiene el traspaso: espera a que termine lo que se está escribiendo antes de sacar nada.","Cerrar",[](auto){});
     });
-    options->Add<SidebarEntryCallback>("How to use Nexus Manager",[]{
-        App::Push<OptionBox>("Installed games: select a game, then X to move or A to manage it. Left/right changes page.\n\nInstall games: find an install file on SD or USB, then choose its destination. The original package is kept.\n\nFile manager: copy, cut, paste or delete files and folders on SD or USB. X opens actions; Storage changes drive.\n\nMore: PC transfer, cartridges, homebrew, saves, mods, help and recovery.\n\nUse B to go back and + to exit. Keep storage connected during transfers.","Close",[](auto){});
+    options->Add<SidebarEntryCallback>("Cómo usar Nexus Bacán",[]{
+        App::Push<OptionBox>("Cómo se usa\n\nTus juegos: X mueve el juego elegido, A abre más opciones, L/R cambian el filtro e izquierda/derecha la página.\n\nInstalar: busca un NSP, NSZ, XCI o XCZ en la SD o el USB y elige dónde instalarlo. El archivo original se queda.\n\nArchivos: copia, corta, pega o borra en la SD y el USB. X abre las acciones.\n\nMás: pasar a la PC, cartuchos, homebrew, respaldos, mods y ayuda.\n\nB vuelve y + sale. No desconectes nada durante un traspaso.","Cerrar",[](auto){});
     });
     options->Add<SidebarEntryCallback>("Clean up unfinished installs",[this]{CleanupTargets();});
     options->Add<SidebarEntryCallback>("Resume interrupted USB installs",[this]{ResumeInstalls();});
@@ -677,9 +692,8 @@ void Menu::Updates(){
     options->Add<SidebarEntryCallback>("Refresh HOME USB icons",[this]{RefreshBadges();});
     options->Add<SidebarEntryCallback>("Repair USB library",[this]{RecoverUsbIndexes();});
     options->Add<SidebarEntryCallback>("Network locations (SMB / NFS)",[]{devoptab::DisplayNetworkLocations();});
-    options->Add<SidebarEntryCallback>("Check for Manager updates",[this]{CheckForUpdates();});
-    options->Add<SidebarEntryCallback>("About Nexus Manager",[]{
-        App::Push<OptionBox>(std::string("Nexus Manager ")+nexus::updates::Version+"\n\nIndependent GPL app based on Nexus USB Loader and Sphaira. No DBI binary, code or artwork is included.\n\nManager checks for updates at startup. Downloads only start when you choose to update. You can also check in Help & options. Firmware and settings stay unchanged.","Close",[](auto){});
+    options->Add<SidebarEntryCallback>("Acerca de Nexus Bacán",[]{
+        App::Push<OptionBox>(std::string("Nexus Bacán, de OH! QUÉ BACÁN\n\nBasado en Nexus Manager ")+nexus::updates::Version+" de TR4UNEXUS y en Sphaira (GPL). El código está publicado.\n\nSe actualiza con OQB Updater: la app no busca actualizaciones por su cuenta y no cambia tu firmware ni tus ajustes.","Cerrar",[](auto){});
     });
     App::Push(std::move(options));
 }
@@ -739,10 +753,10 @@ bool Menu::PollUsbLibraryStartup(){
 }
 bool Menu::PollStartupUpdate(){
     if(!HasFocus() || !nexus::lifecycle::CanPoll())return false;
-    if(!startup_update_started){
-        startup_update_started=true;
-        nexus::updates::StartStartupCheck(envIsNso()?nexus::updates::Artifact::Nsp:nexus::updates::Artifact::Nro);
-    }
+    // Nexus Bacán: nunca buscar actualizaciones en el repo de Nexus Manager:
+    // instalarían su app encima de la nuestra. Se actualiza con OQB Updater.
+    if(!startup_update_started){startup_update_started=true;startup_update_handled=true;}
+    if(startup_update_handled)return false;
     // Never interrupt a browser, transfer, repair or another dialog. If the
     // check finishes while navigating, keep its result until Home is visible.
     if(startup_update_handled || page!=Page::Home)return false;
@@ -1031,20 +1045,21 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         BoundedLine(vg,{74,540,1132,56},19,sd_llena?violet::Gold():violet::Accent(),
             sd_llena?"Your SD is almost full. Move games to the USB to free space: your saves stay on the console.":"Start with Installed games to free space on your SD card.");
     }else if(page==Page::More){
-        violet::TitleText(vg,54,114,28,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"More");
-        Text(vg,54,148,17,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,muted,"Tools, apps and help. Choose what you want to do.");
+        violet::TitleText(vg,54,116,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"More");
+        gfx::drawText(vg,54+violet::TitleWidth(vg,30,"MÁS")+18,123,18,muted,"Herramientas, apps y ayuda");
         const char* names[]={"PC transfer","Cartridges","Homebrew apps","Save backups","Game mods","Help & recovery"};
-        const char* desc[]={"Send files between your\nPC and Switch.","View your cartridge or\nsave a copy.","Browse apps and create\nHOME shortcuts.","Back up game saves or\nrestore a saved backup.","Review and manage\noptional game changes.","Guides, recovery tools\nand Manager updates."};
+        const char* desc[]={"Pasa archivos entre tu PC y la consola, por cable o Wi-Fi.","Mira tu cartucho o guarda una copia.","Abre apps del USB y crea accesos en el HOME.","Respalda tus partidas o restaura un respaldo.","Revisa y administra mods de juegos.","Guías, reparaciones y temas."};
         const view::MenuIcon symbols[]={view::MenuIcon::MorePc,view::MenuIcon::MoreCartridge,view::MenuIcon::Homebrew,view::MenuIcon::MoreSave,view::MenuIcon::Mods,view::MenuIcon::MoreHelp};
         static_assert(std::size(names)==view::MoreCount && std::size(desc)==view::MoreCount && std::size(symbols)==view::MoreCount);
         for(size_t i=0;i<view::MoreCount;++i){
             const auto r=view::MoreCard(i);const bool focus=i==selected;
             violet::Card(vg,{r.x,r.y,r.w,r.h},focus);
-            auto icon_bg=violet::Accent();icon_bg.a=focus?0.16f:0.08f;
-            gfx::drawRect(vg,r.x+18,r.y+12,64,64,icon_bg,12);
-            MenuIcon(vg,symbols[i],r.x+24,r.y+18,52,focus?violet::Accent():violet::Lilac());
-            Text(vg,r.x+22,r.y+84,24,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,names[i]);
-            nexusdialog::Body(vg,{r.x+22,r.y+120,r.w-44,54},desc[i],18);
+            violet::Card(vg,{r.x+20,r.y+18,68,68},false,true);
+            MenuIcon(vg,symbols[i],r.x+28,r.y+26,52,focus?violet::Accent():violet::Lilac());
+            violet::TitleText(vg,r.x+104,r.y+30,22,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,names[i]);
+            nvgSave(vg);nvgTextLineHeight(vg,1.35f);
+            gfx::drawTextBox(vg,r.x+22,r.y+104,18,r.w-44,muted,desc[i]);
+            nvgRestore(vg);
         }
         BoundedLine(vg,{54,602,1172,31},17,muted,"Open a tool with A. Press B to return home.");
     }else if(page==Page::Mods || page==Page::ModFolders){

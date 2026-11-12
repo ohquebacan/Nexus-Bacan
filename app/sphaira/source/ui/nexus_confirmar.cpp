@@ -83,4 +83,58 @@ void ConfirmarMover::Draw(NVGcontext* vg, Theme* theme) {
     Widget::Draw(vg, theme);
 }
 
+PantallaListo::PantallaListo(bool ok, std::string frase, std::string detalle, std::string aviso)
+: m_ok{ok}, m_frase{std::move(frase)}, m_detalle{std::move(detalle)}, m_aviso{std::move(aviso)} {
+    SetPos(0, 0, 1280, 720);
+    SetAction(Button::A, Action{"Aceptar", [this]{ SetPop(); }});
+    SetAction(Button::B, Action{[this]{ SetPop(); }});
+}
+
+void PantallaListo::Draw(NVGcontext* vg, Theme* theme) {
+    gfx::drawRect(vg, 0, 0, 1280, 720, violet::Background());
+    violet::Logo(vg, 50, 22, 58);
+    const auto tono = m_ok ? violet::Accent() : violet::Gold();
+    const char* titulo = m_ok ? "LISTO" : "NO SE TERMINÓ";
+    const float tw = violet::TitleWidth(vg, 64, titulo);
+    float y = 150;
+    violet::Title(vg, 640 - tw / 2, y, 64, m_ok ? violet::Text() : violet::Gold(), titulo);
+    if (m_ok) {
+        // Palomita dibujada (Upheaval no trae ✓).
+        const float cx = 640 + tw / 2 + 38, cy = y + 32;
+        nvgBeginPath(vg);
+        nvgMoveTo(vg, cx - 18, cy);
+        nvgLineTo(vg, cx - 5, cy + 14);
+        nvgLineTo(vg, cx + 20, cy - 16);
+        nvgStrokeColor(vg, tono); nvgStrokeWidth(vg, 8); nvgLineCap(vg, NVG_SQUARE); nvgStroke(vg);
+    }
+    y += 104;
+    nvgSave(vg);
+    nvgTextLineHeight(vg, 1.3f);
+    gfx::drawTextBox(vg, 240, y, 28, 800, violet::Text(), m_frase.c_str(), NVG_ALIGN_CENTER | NVG_ALIGN_TOP);
+    nvgRestore(vg);
+    y += 90;
+    if (!m_detalle.empty()) {
+        nvgSave(vg);
+        nvgTextLineHeight(vg, 1.35f);
+        nvgIntersectScissor(vg, 240, y, 800, 120);
+        gfx::drawTextBox(vg, 240, y, 18, 800, violet::Lilac(), m_detalle.c_str(), NVG_ALIGN_CENTER | NVG_ALIGN_TOP);
+        nvgRestore(vg);
+        y += 130;
+    }
+    if (!m_aviso.empty()) {
+        auto fondo = tono; fondo.a = 0.10f;
+        violet::Shape(vg, {290, y, 700, 70}, 8);
+        nvgFillColor(vg, fondo); nvgFill(vg);
+        nvgStrokeColor(vg, tono); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+        nvgSave(vg);
+        nvgTextLineHeight(vg, 1.3f);
+        gfx::drawTextBox(vg, 310, y + 14, 19, 660, tono, m_aviso.c_str(), NVG_ALIGN_CENTER | NVG_ALIGN_TOP);
+        nvgRestore(vg);
+        y += 94;
+    }
+    const auto a = std::string(gfx::getButton(Button::A)) + "  Aceptar";
+    nexusdialog::Button(vg, {490, std::max(y, 560.f), 300, 56}, a.c_str(), true);
+    Widget::Draw(vg, theme);
+}
+
 } // namespace sphaira::ui

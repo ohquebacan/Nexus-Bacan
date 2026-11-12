@@ -28,4 +28,15 @@ private:
     std::function<void()> m_confirmar;
 };
 
+// Pantalla final (maqueta 6): una sola acción siguiente.
+class PantallaListo final : public Widget {
+public:
+    // ok=false muestra «NO SE TERMINÓ» en dorado con el detalle.
+    PantallaListo(bool ok, std::string frase, std::string detalle, std::string aviso);
+    auto Draw(NVGcontext* vg, Theme* theme) -> void override;
+private:
+    bool m_ok;
+    std::string m_frase, m_detalle, m_aviso;
+};
+
 } // namespace sphaira::ui

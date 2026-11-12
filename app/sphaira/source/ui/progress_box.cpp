@@ -15,6 +15,9 @@
 #include "utils/thread.hpp"
 
 #include <cstring>
+#include <algorithm>
+#include <cctype>
+#include "ui/nexus_violet.hpp"
 #include <cmath>
 
 namespace sphaira::ui {
@@ -232,9 +235,16 @@ auto ProgressBox::Draw(NVGcontext* vg, Theme* theme) -> void {
         m_own_image = true;
     }
 
+    // Nexus Bacán (maqueta 4): los traspasos con barra general usan la pantalla
+    // completa: pasos, porcentaje grande y qué no hacer.
+    if(overall && size>0 && !network.active){
+        DrawTraspaso(vg,theme,action,title,transfer,offset,size,speed,last_offset,finishing);
+        return;
+    }
+
     gfx::dimBackground(vg);
     nexusdialog::Panel(vg,m_pos);
-    nexusdialog::Brand(vg,GetX()+32,GetY()+22,"/  TRANSFER");
+    nexusdialog::Brand(vg,GetX()+32,GetY()+22,"/  TRASPASO");
 
     const auto layout=nexus::progressui::Make({GetX(),GetY(),GetW(),GetH()},image!=0,network.active);
     const auto colour=theme->GetColour(ThemeEntryID_TEXT);
@@ -560,4 +570,88 @@ void ProgressBox::FreeImage() {
     m_own_image = false;
 }
 
+} // namespace sphaira::ui
+
+namespace sphaira::ui {
+void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& action, const std::string& title,
+                               const std::string& stage, s64 offset, s64 size, s64 speed, s64 last_offset, bool finishing) {
+    gfx::drawRect(vg, 0, 0, 1280, 720, violet::Background());
+    violet::Logo(vg, 50, 22, 58);
+    gfx::drawRect(vg, 30, 98, 1220, 1, violet::Line());
+
+    violet::TitleText(vg, 104, 140, 44, NVG_ALIGN_LEFT | NVG_ALIGN_TOP, violet::Text(), action);
+    nvgSave(vg);
+    nvgIntersectScissor(vg, 104, 196, 1072, 34);
+    gfx::drawText(vg, 104, 198, 24, violet::Lilac(), title.c_str());
+    nvgRestore(vg);
+
+    // Pasos según lo que esté haciendo (las etiquetas vienen del motor de Nexus).
+    std::string low = stage;
+    for (auto& c : low) c = (char)std::tolower((unsigned char)c);
+    const bool mover = action.find("ov") != std::string::npos; // Moviendo / Moving / MOVER
+    const bool copia_verif = action.find("opi") != std::string::npos || action.find("opy") != std::string::npos;
+    int paso = 0;
+    if (low.find("check") != std::string::npos || low.find("verif") != std::string::npos || low.find("compar") != std::string::npos) paso = 1;
+    if (low.find("remov") != std::string::npos || low.find("finish") != std::string::npos || low.find("saving") != std::string::npos ||
+        low.find("complete") != std::string::npos || low.find("borr") != std::string::npos || finishing) paso = mover ? 2 : 1;
+    if (mover || copia_verif) {
+        const char* nombres[] = {"1 · Copiar", "2 · Verificar", mover ? "3 · Borrar del origen" : "3 · Terminar"};
+        const int total = 3;
+        const float sx = 104, sw = (1072 - 2 * 16) / 3.0f, sy = 262;
+        for (int i = 0; i < total; ++i) {
+            const float x = sx + i * (sw + 16);
+            const bool hecho = i < paso, ahora = i == paso;
+            gfx::drawRect(vg, x, sy, sw, 5, hecho ? violet::Green() : ahora ? violet::Accent() : violet::Line(), 2);
+            std::string t = nombres[i];
+            gfx::drawText(vg, x, sy + 18, 20, hecho ? violet::Green() : ahora ? violet::Text() : violet::Lilac(), t.c_str());
+        }
+    }
+
+    const auto fraction = std::clamp(double(offset) / double(size), 0.0, 1.0);
+    char pct[16]; std::snprintf(pct, sizeof(pct), "%u%%", unsigned(fraction * 100.0));
+    violet::Title(vg, 104, 330, 88, violet::Accent(), pct);
+
+    // A la derecha: cuánto va, velocidad y cuánto falta.
+    const double gb = 1024.0 * 1024 * 1024;
+    char det[160];
+    if (finishing || speed <= 0) {
+        std::snprintf(det, sizeof(det), "%.1f de %.1f GB  ·  %s", double(offset) / gb, double(size) / gb,
+                      finishing ? "terminando" : "calculando el tiempo…");
+    } else {
+        const s64 resto = std::max<s64>(0, size - last_offset) / speed;
+        char falta[48];
+        if (resto >= 3600) std::snprintf(falta, sizeof(falta), "faltan %lld h %lld min", (long long)(resto / 3600), (long long)(resto % 3600 / 60));
+        else if (resto >= 60) std::snprintf(falta, sizeof(falta), "faltan %lld min", (long long)((resto + 59) / 60));
+        else std::snprintf(falta, sizeof(falta), "faltan %lld s", (long long)resto);
+        std::snprintf(det, sizeof(det), "%.1f de %.1f GB  ·  %.0f MB/s  ·  %s", double(offset) / gb, double(size) / gb,
+                      double(speed) / (1024.0 * 1024.0), falta);
+    }
+    gfx::drawText(vg, 1176, 386, 22, violet::Lilac(), det, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+
+    gfx::drawRect(vg, 104, 440, 1072, 18, violet::Track(), 9);
+    gfx::drawRect(vg, 104, 440, float(1072 * fraction), 18, violet::Accent(), 9);
+    nvgSave(vg);
+    nvgIntersectScissor(vg, 104, 470, 1072, 28);
+    gfx::drawText(vg, 104, 472, 17, violet::Lilac(), stage.c_str());
+    nvgRestore(vg);
+
+    // Qué no hacer. Si va lento o se está deteniendo, se dice aquí.
+    const bool stopping = ShouldExit();
+    const bool slow = m_safety.Slow(armGetSystemTick(), armNsToTicks(15ULL * 1000 * 1000 * 1000));
+    const char* aviso = stopping ? "Deteniendo con cuidado: espera a que termine lo que se está escribiendo. No saques la SD ni el USB."
+        : slow ? "El disco está tardando más de lo normal. Déjalo conectado: probablemente solo es lento."
+        : "No saques el USB ni pongas la consola en reposo. Si algo se corta, el juego se queda donde estaba.";
+    auto fondo = violet::Gold(); fondo.a = 0.10f;
+    violet::Shape(vg, {104, 520, 1072, 64}, 8);
+    nvgFillColor(vg, fondo); nvgFill(vg);
+    nvgStrokeColor(vg, violet::Gold()); nvgStrokeWidth(vg, 1); nvgStroke(vg);
+    nvgSave(vg);
+    nvgIntersectScissor(vg, 124, 524, 1032, 56);
+    gfx::drawText(vg, 124, 552, 19, violet::Gold(), aviso, NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+    nvgRestore(vg);
+
+    gfx::drawRect(vg, 30, 652, 1220, 1, violet::Line());
+    const auto b = std::string(gfx::getButton(Button::B)) + "  Detener";
+    gfx::drawText(vg, 1220, 684, 22, violet::Text(), b.c_str(), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
+}
 } // namespace sphaira::ui
