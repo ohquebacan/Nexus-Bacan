@@ -87,8 +87,14 @@ static std::string StorageLabel(const nexusapp::Game& game) {
     if(!game.forwarder_path.empty())return game.usb_forwarder?"USB port shortcut":"SD port shortcut";
     return label.empty()?"Unavailable":label;
 }
+static bool Protegido(const nexusapp::Game& game,std::string* motivo=nullptr){
+    if(game.forwarder_path.empty()||game.usb_forwarder)return false;
+    std::string m;const bool p=nexusapp::PortProtegido(game.forwarder_path,m);
+    if(motivo)*motivo=m;return p;
+}
 static std::string PrimaryLabel(const nexusapp::Game& game) {
     if(!game.homebrew_path.empty())return "App options";
+    if(Protegido(game))return "Se queda en la SD";
     if(!game.forwarder_path.empty())return game.usb_forwarder?"Move port to SD":"Move port to USB";
     const auto route=view::PrimaryRoute(game.bytes,game.location_checked);
     return route.available?std::string("Move to ")+nexus::TargetName(route.destination):"Move game";
@@ -617,12 +623,18 @@ void Menu::MoveGameOptions(const nexusapp::Game& game,bool move,bool primary){
     App::Push(std::move(routes));
 }
 void Menu::PortTransferOptions(const nexusapp::Game& game,bool move){
+    // Nexus Bacán: seguro contra pasar al USB el HBmenu, apps del sistema o herramientas.
+    if(std::string motivo;Protegido(game,&motivo)){
+        App::Push<OptionBox>("Esto se queda en la SD\n\n"+motivo+"\n\nNo se cambió nada.","Entendido",[](auto){});return;
+    }
     if(!game.forwarder_migratable){Report(nexus::Invalid,"This forwarder's launch settings could not be read safely. Its files were kept. Create a recognised NRO shortcut before transferring this port.");return;}
     auto plan=std::make_shared<nexus::port::Plan>();auto detail=std::make_shared<std::string>();
     App::Push<ProgressBox>(0,"Reading port folder",game.name,[game,move,plan,detail](ProgressBox* p){
             return nexusapp::PreparePortTransfer(p,game,move,*plan,*detail);
         },[this,plan,detail](Result rc){
-            if(R_FAILED(rc)){Report(rc,*detail+"\n\nCould not prepare the transfer. Check that the port's source files and USB storage are available. Files were not changed.");return;}
+            if(R_FAILED(rc)){
+                if(detail->ends_with("No se cambió nada.")){App::Push<OptionBox>("Esto se queda en la SD\n\n"+*detail,"Entendido",[](auto){});return;}
+                Report(rc,*detail+"\n\nCould not prepare the transfer. Check that the port's source files and USB storage are available. Files were not changed.");return;}
             const double gb=1024.0*1024*1024;const double peso=double(plan->bytes)/gb;
             const auto p=GetPolledData();
             ConfirmarMover::Lado o{plan->source_usb?"USB":"Tarjeta SD"},d{plan->source_usb?"Tarjeta SD":"USB"};
@@ -1196,11 +1208,13 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             hint_y+=92;
         }
         const char* hint=!game.homebrew_path.empty()?"Open this app or create a HOME shortcut.":
+            Protegido(game)?"Es del sistema o una herramienta: se queda en la SD para que el Álbum y la app sigan funcionando.":
             !game.forwarder_path.empty()?"Es un acceso directo a un port: se mueve el port, no un juego instalado. Tus partidas no se tocan.":
             game.location_checked?"The game, its update and DLC move together. Your saves stay on the console.":"Press A or X to check where this game is. Nothing is moved yet.";
         nexusdialog::Body(vg,{detail.x+20,hint_y,detail.w-40,80},hint,18);
         const auto action=view::PrimaryAction();const auto label=std::string("X  ")+PrimaryLabel(game);
-        nexusdialog::Button(vg,{action.x,action.y,action.w,action.h},label.c_str(),true);
+        const bool bloqueado=Protegido(game);
+        nexusdialog::Button(vg,{action.x,action.y,action.w,action.h},bloqueado?"Se queda en la SD":label.c_str(),!bloqueado);
     }else if(page==Page::Queue || page==Page::Results){
         const bool results=page==Page::Results;
         const char* heading=results?(batch_result && batch_result->result?"Batch stopped":"Batch complete"):"Install queue";
