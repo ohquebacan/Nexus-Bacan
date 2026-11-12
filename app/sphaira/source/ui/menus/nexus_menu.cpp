@@ -948,7 +948,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     if(page!=Page::Home)violet::Card(vg,{42,106,1196,533},false);
     if(page==Page::Home){
         violet::Card(vg,{42,106,1196,92},false,true);
-        Text(vg,64,121,32,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Your games, where you want them");
+        violet::TitleText(vg,64,121,32,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Your games, where you want them");
         Text(vg,64,165,19,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,muted,"Move a game to USB, install something new, or browse your files.");
         const char* names[]={"Installed games","Install games","File manager","More"};
         const char* desc[]={"Move games to USB.\nFree up space on SD.","Install from SD, USB\nor your NAS.","Copy, cut, paste and delete.\nSD card and USB.","Apps, saves and mods.\nPC transfer, help and tools."};
@@ -961,13 +961,13 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             auto icon_bg=violet::Accent();icon_bg.a=focus?0.16f:0.08f;
             gfx::drawRect(vg,x+22,y+24,92,92,icon_bg,16);
             MenuIcon(vg,symbols[i],x+32,y+34,72,focus?violet::Accent():violet::Lilac());
-            Text(vg,x+22,y+130,27,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,names[i]);
+            violet::TitleText(vg,x+22,y+130,27,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,names[i]);
             nexusdialog::Body(vg,{x+22,y+180,r.w-44,94},desc[i],20);
         }
         BoundedLine(vg,{54,578,1172,28},20,muted,"Start with Installed games to free space on your SD card.");
         BoundedLine(vg,{54,608,1172,23},16,muted,"More keeps your existing tools together, including recovery and updates.");
     }else if(page==Page::More){
-        Text(vg,54,114,28,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"More");
+        violet::TitleText(vg,54,114,28,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"More");
         Text(vg,54,148,17,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,muted,"Tools, apps and help. Choose what you want to do.");
         const char* names[]={"PC transfer","Cartridges","Homebrew apps","Save backups","Game mods","Help & recovery"};
         const char* desc[]={"Send files between your\nPC and Switch.","View your cartridge or\nsave a copy.","Browse apps and create\nHOME shortcuts.","Back up game saves or\nrestore a saved backup.","Review and manage\noptional game changes.","Guides, recovery tools\nand Manager updates."};
@@ -985,7 +985,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         BoundedLine(vg,{54,602,1172,31},17,muted,"Open a tool with A. Press B to return home.");
     }else if(page==Page::Mods || page==Page::ModFolders){
         const bool choosing=page==Page::ModFolders;
-        Text(vg,54,111,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,choosing?"Choose an Atmosphere folder":"Game mods on USB");
+        violet::TitleText(vg,54,111,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,choosing?"Choose an Atmosphere folder":"Game mods on USB");
         path_line(choosing?path:mod_folder);
         const size_t start=selected/7*7;
         for(size_t i=start;i<std::min(Count(),start+7);++i){const float y=174+(i-start)*60;const Vec4 row{54,y,1172,56};
@@ -1000,11 +1000,11 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         if(!Count())Text(vg,640,320,23,NVG_ALIGN_CENTER,fg,choosing?"No subfolders. X selects this folder.":"No supported mods here. Y: choose another Atmosphere folder.");
         BoundedLine(vg,{54,602,1172,31},16,muted,choosing?"Enter the folder containing contents or exefs_patches, then press X.":"Review before applying. Game data stays on USB; boot files and system modules are excluded.");
     }else if(page==Page::Installed){
-        Text(vg,54,116,28,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Installed games");
+        violet::TitleText(vg,54,116,28,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Installed games");
         const auto use_usb=std::string(gfx::getButton(Button::R))+"  Repair USB games";
         nexusdialog::Button(vg,{850,110,376,46},use_usb.c_str(),false);
         if(games.empty()){
-            Text(vg,640,296,28,NVG_ALIGN_CENTER,fg,"Your game library is empty");
+            violet::TitleText(vg,640,296,28,NVG_ALIGN_CENTER,fg,"Your game library is empty");
             Text(vg,640,340,20,NVG_ALIGN_CENTER,muted,"Already have games installed on USB? Choose Repair USB games.");
             Text(vg,640,376,18,NVG_ALIGN_CENTER,muted,"For NSP, NSZ, XCI or XCZ files, go back to Install games.");return;
         }
@@ -1037,7 +1037,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     }else if(page==Page::Queue || page==Page::Results){
         const bool results=page==Page::Results;
         const char* heading=results?(batch_result && batch_result->result?"Batch stopped":"Batch complete"):"Install queue";
-        Text(vg,54,111,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading);
+        violet::TitleText(vg,54,111,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading);
         std::string subtitle;
         if(results && batch_result){
             subtitle=std::to_string(batch_result->Count(nexus::batch::State::Installed))+" installed / "+
@@ -1057,7 +1057,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
                 batch_result->items[i].detail.find("icon refresh pending")!=std::string::npos?
                 std::string("Installed - icon refresh pending"):std::string(nexus::batch::StateName(batch_result->items[i].state))):utils::formatSizeStorage(e.size);
             auto color=muted;
-            if(results){const auto state=batch_result->items[i].state;color=state==nexus::batch::State::Installed?accent:state==nexus::batch::State::Failed?nvgRGB(255,147,147):muted;}
+            if(results){const auto state=batch_result->items[i].state;color=state==nexus::batch::State::Installed?accent:state==nexus::batch::State::Failed?violet::Red():muted;}
             BoundedLine(vg,{888,y,320,56},17,color,status,true);
         }
         if(!Count())Text(vg,640,320,25,NVG_ALIGN_CENTER,fg,"No packages selected");
@@ -1067,7 +1067,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     }else{
         const bool browsing=page==Page::Files || page==Page::Homebrew;
         const auto heading=page==Page::Cleanup?std::string("Unfinished installations"):page==Page::Homebrew?std::string(usb_source?"Homebrew apps on USB":"SD apps for startup timing"):std::string(usb_source?"Install from USB":"Install from SD");
-        Text(vg,54,111,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading.c_str());
+        violet::TitleText(vg,54,111,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading.c_str());
         path_line(page==Page::Cleanup?"Review one file at a time; registered games are excluded.":path);
         if(!Count()){Text(vg,640,320,25,NVG_ALIGN_CENTER,fg,page==Page::Cleanup?"Nothing to clean up":"This folder is empty. Press B to go back.");return;}
         const size_t start=selected/7*7;
@@ -1080,7 +1080,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             const bool selectable=page==Page::Files && !files[i].directory && nexus::batch::ValidEntry({files[i].name,files[i].path,files[i].size});
             if(selectable){
                 const bool marked=packages.Contains(files[i].path);
-                gfx::drawRect(vg,72,y+14,30,28,marked?nvgRGB(93,37,101):nvgRGB(51,35,69),6);
+                gfx::drawRect(vg,72,y+14,30,28,marked?violet::AccentStrong():violet::Line(),6);
                 if(marked)Text(vg,87,y+20,13,NVG_ALIGN_CENTER|NVG_ALIGN_TOP,accent,std::to_string(packages.Index(files[i].path)+1).c_str());
             }
             if(folder)MenuIcon(vg,view::MenuIcon::Folder,70,y+8,40,accent);

@@ -60,28 +60,28 @@ public:
 std::unique_ptr<StoragePoller> poller;
 unsigned users{};
 void StorageCard(NVGcontext* vg,float x,const char* name,bool valid,u64 free,u64 total,const char* unavailable,NVGcolor accent){
-    const auto muted=nvgRGB(194,175,216),fg=nvgRGB(248,242,255);
-    violet::Card(vg,{x,16,198,73},false,true);
-    gfx::drawText(vg,x+14,25,15,accent,name);
+    // Nexus Bacán: tarjeta plana; nombre en tenue, espacio libre grande y la barra del uso.
+    violet::Card(vg,{x,18,198,70},false,true);
+    gfx::drawText(vg,x+14,26,14,violet::Lilac(),name);
     char value[64]{};
-    if(valid)snprintf(value,sizeof(value),"%.1f GB free",double(free)/(1024*1024*1024));
+    if(valid)snprintf(value,sizeof(value),"%.1f GB libres",double(free)/(1024*1024*1024));
     else snprintf(value,sizeof(value),"%s",unavailable);
-    // Keep long connection states inside the same text column as capacity.
     nvgSave(vg);
     nvgTextAlign(vg,NVG_ALIGN_LEFT|NVG_ALIGN_TOP);
-    float font=17,bounds[4]{};
+    float font=18,bounds[4]{};
     do {
         nvgFontSize(vg,font);nvgTextBounds(vg,0,0,value,nullptr,bounds);
         if(bounds[2]-bounds[0]<=170 || font<=14)break;
         --font;
     }while(true);
-    nvgIntersectScissor(vg,x+14,47,170,23);
-    gfx::drawText(vg,x+14,47,font,valid?fg:muted,value);
+    nvgIntersectScissor(vg,x+14,45,170,23);
+    gfx::drawText(vg,x+14,45,font,valid?violet::Text():violet::Lilac(),value);
     nvgRestore(vg);
-    gfx::drawRect(vg,x+14,74,170,4,nvgRGB(67,42,84),2);
+    gfx::drawRect(vg,x+14,73,170,4,violet::Track(),2);
     if(valid && total){
         const auto used=std::clamp(1.0-double(free)/double(total),0.0,1.0);
-        if(used>0)gfx::drawRect(vg,x+14,74,static_cast<float>(170*used),4,accent,2);
+        // Casi lleno: dorado de aviso, como en OQB Updater.
+        if(used>0)gfx::drawRect(vg,x+14,73,static_cast<float>(170*used),4,used>=0.9?violet::Gold():accent,2);
     }
 }
 }
@@ -99,26 +99,21 @@ void MenuBase::OnFocusGained(){Widget::OnFocusGained();if(poller)poller->Pause(f
 void MenuBase::OnFocusLost(){Widget::OnFocusLost();if(poller)poller->Pause(true);}
 void MenuBase::Update(Controller* controller,TouchInfo* touch){Widget::Update(controller,touch);}
 void MenuBase::Draw(NVGcontext* vg,Theme* theme){
-    gfx::drawRect(vg,0,0,1280,720,nvgRGB(12,7,20));
-    DrawElement(0,0,1280,720,ThemeEntryID_BACKGROUND); // original cached Nexus artwork
-    // Keep the Manager heading readable over the older Loader wordmark.
-    gfx::drawRect(vg,42,100,1196,92,nvgRGB(14,8,23));
-    gfx::drawRect(vg,0,0,1280,100,nvgRGBA(12,7,20,244));
-    gfx::drawRect(vg,30,98,1220,1,nvgRGB(99,52,132));
-    gfx::drawRect(vg,54,98,154,2,violet::Accent());
-    gfx::drawText(vg,54,21,32,violet::Accent(),"NEXUS");
-    gfx::drawText(vg,202,29,21,nvgRGB(248,242,255),"MANAGER");
-    // Show the packaged preview number so a test run can be identified.
+    // Nexus Bacán: fondo plano del tema, sin la imagen violeta.
+    gfx::drawRect(vg,0,0,1280,720,violet::Background());
+    gfx::drawRect(vg,30,98,1220,1,violet::Line());
+    violet::Title(vg,50,24,40,violet::Text(),"NEXUS");
+    violet::Title(vg,50+violet::TitleWidth(vg,40,"NEXUS ")+2,24,40,violet::Accent(),"BACÁN");
     const std::string build_version=APP_DISPLAY_VERSION;
     const std::string edition=std::string("v")+build_version.substr(0,build_version.find(' '))+
-        (App::IsApplet()?"  |  Limited memory mode":"  |  Your games, organised");
-    gfx::drawText(vg,55,66,15,violet::Lilac(),edition.c_str());
+        (App::IsApplet()?"  ·  Modo de memoria limitada":"  ·  Tus juegos donde quieras");
+    gfx::drawText(vg,52,68,15,violet::Lilac(),edition.c_str());
     const auto p=GetPolledData();
-    StorageCard(vg,600,"SD card",p.sd_valid,p.sd_free,p.sd_total,"Unavailable",nvgRGB(201,161,255));
-    StorageCard(vg,810,"Console",p.emmc_valid,p.emmc_free,p.emmc_total,"Unavailable",nvgRGB(184,166,255));
-    constexpr const char* usb_states[]={"Checking...","Connected","Not connected","Firmware unavailable","Storage error"};
+    StorageCard(vg,600,"Tarjeta SD",p.sd_valid,p.sd_free,p.sd_total,"No disponible",violet::Gold());
+    StorageCard(vg,810,"Consola",p.emmc_valid,p.emmc_free,p.emmc_total,"No disponible",violet::Lilac());
+    constexpr const char* usb_states[]={"Revisando…","Conectado","Sin conectar","Falta el firmware","Error del disco"};
     StorageCard(vg,1020,"USB",p.usb_state==1,p.usb_free,p.usb_total,usb_states[std::min(p.usb_state,4u)],violet::Accent());
-    violet::Card(vg,{30,653,1220,52},false,true);
+    gfx::drawRect(vg,30,652,1220,1,violet::Line());
     Widget::Draw(vg,theme);
     m_scroll_sub_heading.Draw(vg,true,50,673,205,15,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,violet::Lilac(),m_sub_heading);
 }

@@ -593,6 +593,8 @@ void nvgFontFaceId(NVGcontext* ctx, int font);
 void nvgFontFace(NVGcontext* ctx, const char* font);
 
 // Draws text string at specified location. If end is specified only the sub-string up to the end is drawn.
+// Nexus Bacán: si no es NULL, devuelve la traducción de [string, end) o NULL para dejarla igual.
+extern const char* (*nvgTranslateHook)(const char* string, const char* end, const char** outEnd);
 float nvgText(NVGcontext* ctx, float x, float y, const char* string, const char* end);
 
 // Draws multi-line text string at specified location wrapped at the specified width. If end is specified only the sub-string up to the end is drawn.

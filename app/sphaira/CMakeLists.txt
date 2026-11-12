@@ -111,6 +111,8 @@ add_executable(sphaira
     source/ui/error_box.cpp
     source/ui/notification.cpp
     source/ui/nvg_util.cpp
+    source/ui/nexus_style.cpp
+    source/nexus_traduccion.cpp
     source/ui/option_box.cpp
     source/ui/popup_list.cpp
     source/ui/progress_box.cpp
@@ -743,8 +745,8 @@ dkp_install_assets(sphaira_romfs
 # create nacp
 nx_generate_nacp(
     OUTPUT sphaira.nacp
-    NAME "Nexus Manager"
-    AUTHOR "TechRepairs4U"
+    NAME "Nexus Bacán"
+    AUTHOR "OH! QUÉ BACÁN · TR4UNEXUS"
     VERSION "${sphaira_NACP_VERSION}"
 )
 

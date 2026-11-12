@@ -1,3 +1,4 @@
+#include "ui/nexus_violet.hpp"
 #include "ui/popup_list.hpp"
 #include "ui/nvg_util.hpp"
 #include "ui/nexus_dialog.hpp"
@@ -120,7 +121,7 @@ auto PopupList::Draw(NVGcontext* vg, Theme* theme) -> void {
         auto colour = ThemeEntryID_TEXT;
         const auto selected = m_index == i;
         if (selected) {
-            gfx::drawRect(vg,{x,y+4,w,h-8},nvgRGB(57,28,76),12);
+            gfx::drawRect(vg,{x,y+4,w,h-8},violet::PanelSelected(),10);
             gfx::drawRect(vg,x,y+18,3,h-36,nexusdialog::Accent(),1);
         } else {
             if (i != m_items.size() - 1) {

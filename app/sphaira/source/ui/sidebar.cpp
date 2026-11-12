@@ -1,3 +1,4 @@
+#include "ui/nexus_violet.hpp"
 #include "ui/sidebar.hpp"
 #include "ui/menus/file_picker.hpp"
 #include "app.hpp"
@@ -28,7 +29,7 @@ SidebarEntryBase::SidebarEntryBase(const std::string& title, const std::string& 
 void SidebarEntryBase::Draw(NVGcontext* vg, Theme* theme, const Vec4& root_pos, bool left) {
     // draw spacers or highlight box if in focus (selected)
     if (HasFocus()) {
-        gfx::drawRect(vg,{m_pos.x,m_pos.y+4,m_pos.w,m_pos.h-8},nvgRGB(57,28,76),12);
+        gfx::drawRect(vg,{m_pos.x,m_pos.y+4,m_pos.w,m_pos.h-8},violet::PanelSelected(),10);
         gfx::drawRect(vg,m_pos.x+1,m_pos.y+20,3,m_pos.h-40,nexusdialog::Accent(),1);
 
         const auto& info = IsEnabled() ? m_info : m_depends_info;

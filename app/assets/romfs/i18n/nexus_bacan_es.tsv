@@ -1,0 +1,335 @@
+# Nexus Bacán: textos de Nexus en español. inglés<TAB>español. {} = parte variable. \n = salto de línea.
+# --- Inicio
+Your games, where you want them	Tus juegos donde quieras
+Move a game to USB, install something new, or browse your files.	Mueve juegos al USB, instala algo nuevo o revisa tus archivos.
+Installed games	Tus juegos
+Install games	Instalar
+File manager	Archivos
+More	Más
+Move games to USB.\nFree up space on SD.	Muévelos entre la SD\ny el USB.
+Install from SD, USB\nor your NAS.	Desde la SD, el USB\no tu red.
+Copy, cut, paste and delete.\nSD card and USB.	Copia, mueve y borra\nen la SD y el USB.
+Apps, saves and mods.\nPC transfer, help and tools.	Apps, partidas y mods.\nPC, ayuda y herramientas.
+Start with Installed games to free space on your SD card.	Empieza por Tus juegos para liberar espacio en la SD.
+More keeps your existing tools together, including recovery and updates.	En Más están las herramientas, la recuperación y las actualizaciones.
+Home	Inicio
+Open	Abrir
+Back	Volver
+Exit	Salir
+Refresh	Actualizar
+Help & options	Ayuda y opciones
+Help	Ayuda
+Details	Detalles
+Manage	Opciones
+Cancel	Cancelar
+Done	Listo
+Select	Elegir
+Select all	Elegir todo
+Review	Revisar
+Remove	Quitar
+Install	Instalar
+Browse	Explorar
+Summary	Resumen
+Earlier	Antes
+Later	Después
+Remaining	Restante
+Recover	Recuperar
+Exit app	Salir de la app
+Next detail	Siguiente detalle
+Unavailable	No disponible
+Internal	Consola
+SD card	Tarjeta SD
+USB drive	Disco USB
+USB (shared drive)	USB (disco compartido)
+Choose folder	Elegir carpeta
+Use folder	Usar esta carpeta
+Open folder	Abrir carpeta
+Open app	Abrir app
+# --- Más
+More / Tools, apps and help	Más / Herramientas, apps y ayuda
+Tools, apps and help. Choose what you want to do.	Herramientas, apps y ayuda. Elige qué quieres hacer.
+PC transfer	Pasar a la PC
+Cartridges	Cartuchos
+Homebrew apps	Apps homebrew
+Save backups	Respaldo de partidas
+Game mods	Mods
+Help & recovery	Ayuda y recuperación
+Send files between your\nPC and Switch.	Pasa archivos entre\ntu PC y la Switch.
+View your cartridge or\nsave a copy.	Mira tu cartucho o\nguarda una copia.
+Browse apps and create\nHOME shortcuts.	Abre apps y crea\naccesos en el HOME.
+Back up game saves or\nrestore a saved backup.	Respalda tus partidas\no restaura un respaldo.
+Review and manage\noptional game changes.	Revisa y administra\ncambios a tus juegos.
+Guides, recovery tools\nand Manager updates.	Guías, recuperación\ny actualizaciones.
+Open a tool with A. Press B to return home.	A para abrir una herramienta. B para volver al inicio.
+# --- Tus juegos
+Check storage with A	A para ver dónde está
+Move game	Mover juego
+Move to SD	Mover a la SD
+Move to USB	Mover al USB
+Move to {}	Mover a {}
+Copy game	Copiar juego
+Repair USB games	Agregar juegos del USB
+  Repair USB games	  Agregar juegos del USB
+Choose Move to check this game's storage and review its destination.	Elige Mover para ver dónde está y a dónde va.
+Review the destination before moving. Your saves stay unchanged.	Revisa el destino antes de mover. Tus partidas no se mueven.
+A: more actions     Left / right: change page     B: home	A: más opciones     Izquierda / derecha: cambiar página     B: inicio
+Installed games  /  R Repair USB games  /  Left and right change page	Tus juegos  /  R: agregar juegos del USB  /  Izquierda y derecha: cambiar página
+Page {} / {}	Página {} / {}
+Loading your games	Cargando tus juegos
+Reading the game list; no full drive scan	Leyendo la lista de juegos, sin revisar todo el disco
+Installed scan failed; no content was changed.	No se pudo leer la lista de juegos. No se cambió nada.
+Your game library is empty	Todavía no hay juegos
+Already have games installed on USB? Choose Repair USB games.	¿Ya tienes juegos en el USB? Elige «Agregar juegos del USB».
+For NSP, NSZ, XCI or XCZ files, go back to Install games.	Para archivos NSP, NSZ, XCI o XCZ, vuelve a Instalar.
+Checking this game	Revisando este juego
+Could not check this game's storage. Reconnect the drive and try again. Nothing was changed.	No se pudo revisar dónde está este juego. Vuelve a conectar el disco e inténtalo de nuevo. No se cambió nada.
+Choose the game again so its storage can be checked. Nothing was changed.	Elige el juego otra vez para revisar dónde está. No se cambió nada.
+Choose the source and destination	Elige el origen y el destino
+Choose where the installed game is stored	Elige dónde está guardado el juego
+Check and repair	Revisar y reparar
+Refresh game list	Actualizar la lista
+Dump game to NSP	Guardar el juego como NSP
+Dump to NSP	Guardar como NSP
+Save NSP backup	Guardar respaldo NSP
+Choose where to save the backup	Elige dónde guardar el respaldo
+Forwarder information	Datos del acceso directo
+The original is removed only after the destination copy is checked.	El original se borra solo después de verificar la copia.
+Both copies will be kept.	Se quedan las dos copias.
+App options	Opciones de la app
+Open this app or create a HOME shortcut.	Abre esta app o crea un acceso en el HOME.
+icon refresh pending	falta actualizar el icono
+Installed - icon refresh pending	Instalado · falta actualizar el icono
+Refreshing HOME icons	Actualizando los iconos del HOME
+Checking game locations; this can take longer	Revisando dónde está cada juego; puede tardar
+HOME icon refresh finished. Some icons may remain pending if their storage is unavailable. Game files were not changed.	Iconos del HOME actualizados. Si falta un disco, algunos pueden quedar pendientes. No se cambió ningún juego.
+HOME icon refresh stopped. Game files were not changed.	Se detuvo la actualización de iconos. No se cambió ningún juego.
+# --- Instalar
+Where are your install files?	¿Dónde están los archivos?
+Where to install?	¿Dónde instalar?
+Select an NSP, XCI, NSZ or XCZ package.	Elige un archivo NSP, XCI, NSZ o XCZ.
+The original file is kept	El archivo original se conserva
+Choose the source	Elige el origen
+Install from USB	Instalar desde el USB
+Install from SD	Instalar desde la SD
+Install queue	Cola de instalación
+No packages selected	No elegiste archivos
+The package queue is empty.	La cola está vacía.
+No installable packages in this folder.	No hay archivos para instalar en esta carpeta.
+Select a non-empty NSP, XCI, NSZ or XCZ. A queue holds up to 256 packages.	Elige un NSP, XCI, NSZ o XCZ que no esté vacío. La cola admite hasta 256 archivos.
+The whole folder was not added: queue limit is 256 packages. Select fewer files.	No se agregó la carpeta completa: el máximo es 256 archivos. Elige menos.
+Select packages with Y, or use X for all packages in the current folder.	Elige archivos con Y, o X para todos los de esta carpeta.
+Selection order is install order. Use L/R to arrange base, update, then DLC.	Se instalan en el orden en que los elegiste. Con L/R pon primero el juego, después la actualización y al final el DLC.
+Prepare batch	Preparar
+Batch stopped	Instalación detenida
+Batch complete	Instalación terminada
+This folder is empty. Press B to go back.	La carpeta está vacía. B para volver.
+A: open folder or choose file. For several files: Y to select, then + to review and choose where to install.	A: abrir carpeta o elegir archivo. Para varios: Y para elegir, luego + para revisar y elegir dónde instalar.
+Browse SMB and stream NSP, NSZ, XCI or XCZ installs to SD Card or USB Drive.	Explora una carpeta SMB e instala NSP, NSZ, XCI o XCZ en la SD o el USB.
+Browse NFS and stream NSP, NSZ, XCI or XCZ installs to SD Card or USB Drive.	Explora una carpeta NFS e instala NSP, NSZ, XCI o XCZ en la SD o el USB.
+Use full-memory homebrew mode before installing, not Album applet mode.	Abre la app con memoria completa antes de instalar, no desde el Álbum.
+Open Nexus Manager in full-memory mode (hold R while starting a game), not through Album.	Abre Nexus Bacán con memoria completa (mantén R al abrir un juego), no desde el Álbum.
+Open Nexus Manager in full-memory mode (hold R while starting a game), not through Album, then try again.	Abre Nexus Bacán con memoria completa (mantén R al abrir un juego), no desde el Álbum, y vuelve a intentarlo.
+# --- Ayuda y opciones
+Getting started, checks and updates	Primeros pasos, revisiones y actualizaciones
+How to move a game	Cómo mover un juego
+How to use Nexus Manager	Cómo usar Nexus Bacán
+Clean up unfinished installs	Limpiar instalaciones a medias
+Resume interrupted USB installs	Reanudar instalaciones al USB cortadas
+Check USB connection	Revisar la conexión del USB
+Checking USB connection	Revisando la conexión del USB
+No game files will be changed	No se cambia ningún juego
+Show USB labels on HOME icons	Mostrar la marca USB en los iconos del HOME
+Hide USB labels on HOME icons	Quitar la marca USB de los iconos del HOME
+Enable HOME USB badges	Activar la marca USB en el HOME
+Disable HOME USB badges	Desactivar la marca USB en el HOME
+Prepared on SD; game files stay unchanged	Se prepara en la SD; no se cambia ningún juego
+Could not enable HOME badges.	No se pudo activar la marca USB.
+Could not disable badges.	No se pudo desactivar la marca USB.
+Badges disabled. Restart the console if HOME retains old icons.	Marca USB desactivada. Si el HOME sigue mostrando los iconos viejos, reinicia la consola.
+Keep the cache; use original icons	Usar los iconos originales
+Refresh HOME USB icons	Actualizar los iconos USB del HOME
+Repair USB library	Reparar la biblioteca del USB
+Network locations (SMB / NFS)	Carpetas en red (SMB / NFS)
+Check for Manager updates	Buscar actualizaciones
+About Nexus Manager	Acerca de Nexus Bacán
+Checking Manager updates	Buscando actualizaciones
+Nexus Manager update	Actualización de Nexus Bacán
+Downloading, checking and installing	Descargando, verificando e instalando
+Run USB diagnostics	Diagnóstico del USB
+USB diagnostics	Diagnóstico del USB
+Unfinished installs	Instalaciones a medias
+Unfinished installations	Instalaciones a medias
+Interrupted USB installs	Instalaciones al USB cortadas
+Read-only scan first	Primero solo se revisa
+Scan unfinished placeholders	Buscar archivos a medias
+Nothing to clean up	No hay nada que limpiar
+Cleanup scan failed. Nothing was deleted.	No se pudo revisar. No se borró nada.
+Remove reviewed placeholder	Borrar este archivo a medias
+Unfinished file removed (not recoverable); package can be reinstalled	Archivo a medias borrado (no se puede recuperar); puedes volver a instalar el juego
+Cleanup stopped. Candidate changed or storage unavailable.	Limpieza detenida: el archivo cambió o el disco no está disponible.
+Review one file at a time; registered games are excluded.	Se revisa un archivo a la vez; los juegos instalados no se tocan.
+Checking install checkpoints	Revisando instalaciones pendientes
+Inspecting receipts; no game changes	Leyendo registros; no se cambia ningún juego
+No unfinished USB install checkpoints.	No hay instalaciones al USB pendientes.
+Recheck + resume	Verificar y reanudar
+Check resume source	Revisar el origen
+USB source is not ready. Nothing resumed.	El USB de origen no está listo. No se reanudó nada.
+Game files and saves are kept	Se conservan los juegos y las partidas
+Check finished	Revisión terminada
+Restoring library backup	Restaurando el respaldo de la biblioteca
+Keep storage connected	No desconectes el disco
+# --- Revisión del USB
+The USB check could not finish\n\n	No se pudo terminar la revisión del USB\n\n
+Review a fresh scan to see what needs attention. Keep any existing repair backup folders.	Revisa de nuevo para ver qué falta. No borres las carpetas de respaldo que haya.
+# --- Homebrew / USB
+USB app	App en el USB
+USB apps and shortcuts	Apps y accesos del USB
+Homebrew apps on USB	Apps homebrew en el USB
+USB port shortcut	Acceso a un port en el USB
+SD port shortcut	Acceso a un port en la SD
+Move port to SD	Mover el port a la SD
+Move port to USB	Mover el port al USB
+Moving port	Moviendo el port
+Copying port	Copiando el port
+Reading port folder	Leyendo la carpeta del port
+Create HOME shortcut	Crear acceso en el HOME
+Create USB forwarder	Crear acceso al USB en el HOME
+Checking USB homebrew	Revisando el homebrew del USB
+Preparing USB homebrew	Preparando el homebrew del USB
+Cancelling USB homebrew	Cancelando el homebrew del USB
+Choose an app to create a HOME shortcut. Its files stay on USB; keep the drive connected.	Elige una app para crear su acceso en el HOME. Sus archivos quedan en el USB: deja el disco conectado.
+Choose an app to open it or create a HOME shortcut. Keep its data files together on USB.	Elige una app para abrirla o crear su acceso en el HOME. Sus archivos tienen que quedar juntos en el USB.
+Built-in	Incluida
+NRO / Shortcut	NRO / Acceso
+NRO / Launch	NRO / Abrir
+Find USB mods	Buscar mods en el USB
+Game mods on USB	Mods en el USB
+Choose an Atmosphere folder	Elige una carpeta de Atmosphère
+Registered	Registrado
+New	Nuevo
+No subfolders. X selects this folder.	No hay subcarpetas. X elige esta.
+Enter the folder containing contents or exefs_patches, then press X.	Entra a la carpeta que tiene contents o exefs_patches y presiona X.
+Review before applying. Game data stays on USB; boot files and system modules are excluded.	Revisa antes de aplicar. Los datos del juego quedan en el USB; los archivos de arranque y del sistema no se tocan.
+USB icon read is busy. You can still use Back; keep the drive connected.	Los iconos del USB se están leyendo. Puedes volver igual; deja el disco conectado.
+Could not read this drive. Selections were cleared. Reconnect, then reopen the source from Nexus Manager.	No se pudo leer este disco y se borró lo elegido. Vuelve a conectarlo y abre el origen otra vez.
+# --- Mover / progreso
+Moving: SD -> USB	Moviendo: SD → USB
+Moving: USB -> SD	Moviendo: USB → SD
+Copying: SD -> USB	Copiando: SD → USB
+Copying: USB -> SD	Copiando: USB → SD
+Moving: {} -> {}	Moviendo: {} → {}
+Copying: {} -> {}	Copiando: {} → {}
+Copying to USB - file {} of {}	Copiando al USB · archivo {} de {}
+Copying to SD - file {} of {}	Copiando a la SD · archivo {} de {}
+Copying to Internal Storage - file {} of {}	Copiando a la consola · archivo {} de {}
+Copy, check, finish. Keep both storage devices connected.	Copiar, verificar y terminar. No desconectes la SD ni el USB.
+Almost done - keep storage connected	Ya casi termina: no desconectes nada
+Calculating time remaining...	Calculando el tiempo…
+{} hours {} minutes remaining ({})	Faltan {} h {} min ({})
+{} minutes {} seconds remaining ({})	Faltan {} min {} s ({})
+{} seconds remaining ({})	Faltan {} s ({})
+{} hours {} minutes remaining	Faltan {} h {} min
+{} minutes {} seconds remaining	Faltan {} min {} s
+{} seconds remaining	Faltan {} s
+Stop task	Detener
+Stopping...	Deteniendo…
+Keep going	Seguir
+Screen off	Apagar pantalla
+Stopping safely. Waiting for the current storage request to finish.	Deteniendo con cuidado: esperando a que termine la operación en curso.
+The drive is taking longer than usual. Please keep it connected.	El disco está tardando más de lo normal. No lo desconectes.
+This is a read-only check. X: Close app, or keep waiting.	Esto solo revisa, no cambia nada. X: cerrar la app, o sigue esperando.
+Please wait for the result before unplugging or closing the app.	Espera el resultado antes de desconectar o cerrar la app.
+Stop this task?\n\nThe current storage request must finish first. Keep the SD card and USB drive connected until the result appears.	¿Detener?\n\nPrimero tiene que terminar la operación en curso. No desconectes la SD ni el USB hasta ver el resultado.
+Choose another destination	Elegir otro destino
+Copy game (keep original)	Copiar juego (conservar el original)
+Moving {}	Moviendo {}
+Copying {}	Copiando {}
+# --- Juegos del USB (importar)
+USB games	Juegos del USB
+USB games need attention\n\nGames needing attention: {}\nGames ready: {}\nNeed checking: {}\n\nEach game is checked together with its updates and DLC. Review a fresh scan, then choose whether to repair the ready families. No game registrations have been changed.\n\nYou can also open Installed games and choose Repair USB games later.	Hay juegos en el USB que esta consola no muestra\n\nPor revisar: {}\nListos para agregar: {}\nCon problemas: {}\n\nCada juego se revisa junto con su actualización y su DLC. Todavía no se cambió nada.\n\nTambién puedes hacerlo después desde Tus juegos › Agregar juegos del USB.
+USB games need attention\n\nGames needing attention: {}\nGames ready: {}\nNeed checking: {}\n\nEach game is checked together with its updates and DLC. Review a fresh scan, then choose whether to repair the ready families. No game registrations have been changed.	Hay juegos en el USB que esta consola no muestra\n\nPor revisar: {}\nListos para agregar: {}\nCon problemas: {}\n\nCada juego se revisa junto con su actualización y su DLC. Todavía no se cambió nada.
+Not now	Ahora no
+Review repairs	Revisar
+Review recovery	Revisar la recuperación
+Review USB check	Revisar el USB
+Use games from this USB	Este USB trae juegos
+Games ready: {}  /  {} items to verify	Listos: {}  /  {} elementos por verificar
+Need checking: {}  /  {}	Con problemas: {}  /  {}
+Scan summary	Resumen
+No games ready to add	No hay juegos para agregar
+Open for the scan findings and next steps	Abre para ver qué se encontró y qué hacer
+Repair ready games	Agregar al HOME
+Prepare USB	Preparar el USB
+Add games to HOME	Agregando al HOME
+Verifying and registering existing files	Verificando y registrando los archivos
+Checking existing USB content	Revisando lo que hay en el USB
+Ready to repair	Listo para agregar
+Not selected	No elegido
+Included in family repair	Va junto con su juego
+Already on this system	Ya está en esta consola
+Needs checking	Con problemas
+Needs game permissions	Le faltan permisos
+{} / Ready to repair / version {}	{} · listo para agregar · versión {}
+Game / Ready to repair / version {}	Juego · listo para agregar · versión {}
+Update / Included in family repair / version {}	Actualización · va junto con su juego · versión {}
+DLC / Included in family repair / version {}	DLC · va junto con su juego · versión {}
+{}  Full details and long reports  /  {} {}  Choose an item	{}  Ver detalles  /  {} {}  Elegir
+Scan USB games	Revisando los juegos del USB
+Checking previous setup, then reading installed games	Revisando instalaciones anteriores y leyendo los juegos
+USB import complete	Juegos agregados
+Adding games stopped	Se detuvo
+Recovery needed	Hace falta recuperar
+Previous registration restored	Se restauró lo anterior
+Added: {} items  /  Not added: {} items	Agregados: {}  /  No agregados: {}
+Fully restart the Switch before playing or making more changes.	Reinicia la consola antes de jugar o de hacer otro cambio.
+Keep the backups. Restore them before installing or moving anything.	Conserva los respaldos y restáuralos antes de instalar o mover algo.
+Choose a result below to see exactly what happened.	Elige un resultado para ver qué pasó.
+Summary and saved report	Resumen e informe guardado
+Outcome {} / {}	Resultado {} / {}
+Imported: {}	Agregado: {}
+Exit Manager	Salir de la app
+Restore backup	Restaurar respaldo
+Finish recovery first	Primero termina la recuperación
+An earlier USB import was interrupted	Una importación anterior quedó a medias
+Restore its backup before adding, installing or moving games.	Restaura su respaldo antes de agregar, instalar o mover juegos.
+Your USB game files and saves remain in place	Tus juegos del USB y tus partidas siguen ahí
+Prepare USB for another SD card	Preparar el USB para otra SD
+Game files and saves stay where they are.	Los juegos y las partidas no se mueven.
+No installed USB games were found.	No se encontraron juegos instalados en el USB.
+# --- Archivos y respaldos
+Actions	Acciones
+Storage	Disco
+Paste	Pegar
+Paste here	Pegar aquí
+Copy	Copiar
+Cut	Cortar
+Delete	Borrar
+Choose storage	Elegir disco
+Network locations	Carpetas en red
+Clear clipboard	Vaciar portapapeles
+Clipboard cleared. No files were changed.	Portapapeles vacío. No se cambió ningún archivo.
+Folder actions	Opciones de la carpeta
+File actions	Opciones del archivo
+Refresh folder	Actualizar carpeta
+Refresh storage	Actualizar disco
+Moving files	Moviendo archivos
+Copying files	Copiando archivos
+Deleting files	Borrando archivos
+Transfer complete.	Listo.
+Deletion complete.	Borrado.
+Transfer stopped. Check the storage connection before trying again.	Se detuvo. Revisa que el disco esté conectado antes de volver a intentar.
+File manager / USB	Archivos / USB
+File manager / SD card	Archivos / Tarjeta SD
+Copy or cut an item, choose its destination, then Paste. Folders include all their contents.	Copia o corta algo, elige el destino y pega. Las carpetas van con todo su contenido.
+X: item actions   /   Storage: change drive   /   Left or right: page	X: opciones   /   Disco: cambiar de disco   /   Izquierda o derecha: página
+This folder is empty. Paste adds your selected item here.	La carpeta está vacía. Pegar pone aquí lo que copiaste.
+This folder is empty. Use Storage to choose another drive.	La carpeta está vacía. Con Disco puedes elegir otro.
+Managed game or system data is read only here.	Aquí los datos de juegos y del sistema son de solo lectura.
+Save backup and restore	Respaldar y restaurar partidas
+Save backup	Respaldar partida
+Restore a backup	Restaurar un respaldo
+Backups stay on SD. Keep a separate copy on your PC.	Los respaldos quedan en la SD. Guarda otra copia en tu PC.
+User save	Partida del usuario
+Device save	Partida de la consola
+Folder	Carpeta
+Use full-memory mode to access these tools.	Abre la app con memoria completa para usar estas herramientas.

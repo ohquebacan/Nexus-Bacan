@@ -160,7 +160,7 @@ void drawRectOutlineInternal(NVGcontext* vg, const Theme* theme, float size, con
     nvgFill(vg);
 }
 
-void drawTextIntenal(NVGcontext* vg, const Vec2& v, float size, const char* str, const char* end, int align, const NVGcolor& /*c*/) {
+void drawTextIntenal(NVGcontext* vg, const Vec2& v, float size, const char* str, const char* end, int align, const NVGcolor& c) {
     if (ClipText(v.x, v.y, align)) {
         return;
     }
@@ -168,8 +168,8 @@ void drawTextIntenal(NVGcontext* vg, const Vec2& v, float size, const char* str,
     nvgBeginPath(vg);
     nvgFontSize(vg, size);
     nvgTextAlign(vg, align);
-    // Keep all Nexus labels white; theme accents belong to panels and icons.
-    nvgFillColor(vg, nvgRGB(255, 255, 255));
+    // Nexus Bacán: cada texto con su color (Nexus los forzaba todos a blanco).
+    nvgFillColor(vg, c);
     nvgText(vg, v.x, v.y, str, end);
 }
 
@@ -220,7 +220,7 @@ void drawImage(NVGcontext* vg, float x, float y, float w, float h, int texture, 
     drawImage(vg, Vec4(x, y, w, h), texture, rounded, alpha);
 }
 
-void drawTextBox(NVGcontext* vg, float x, float y, float size, float bound, const NVGcolor& /*c*/, const char* str, int align, const char* end) {
+void drawTextBox(NVGcontext* vg, float x, float y, float size, float bound, const NVGcolor& c, const char* str, int align, const char* end) {
     if (ClipText(x, y, align)) {
         return;
     }
@@ -228,7 +228,7 @@ void drawTextBox(NVGcontext* vg, float x, float y, float size, float bound, cons
     nvgBeginPath(vg);
     nvgFontSize(vg, size);
     nvgTextAlign(vg, align);
-    nvgFillColor(vg, nvgRGB(255, 255, 255));
+    nvgFillColor(vg, c);
     nvgTextBox(vg, x, y, bound, str, end);
 }
 

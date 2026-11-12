@@ -2455,8 +2455,15 @@ static void nvg__renderText(NVGcontext* ctx, NVGvertex* verts, int nverts)
 	ctx->textTriCount += nverts/3;
 }
 
+
+/* Nexus Bacán: traducción en el mismo punto donde se mide y se dibuja el texto,
+   para que el ancho calculado y el dibujado sean del mismo idioma. */
+const char* (*nvgTranslateHook)(const char* string, const char* end, const char** outEnd) = NULL;
+#define NVG_TR(string, end) do { if (nvgTranslateHook) { const char* nvg_tr_end = NULL; const char* nvg_tr = nvgTranslateHook(string, end, &nvg_tr_end); if (nvg_tr) { string = nvg_tr; end = nvg_tr_end; } } } while (0)
+
 float nvgText(NVGcontext* ctx, float x, float y, const char* string, const char* end)
 {
+	NVG_TR(string, end);
 	NVGstate* state = nvg__getState(ctx);
 	FONStextIter iter, prevIter;
 	FONSquad q;
@@ -2524,6 +2531,7 @@ float nvgText(NVGcontext* ctx, float x, float y, const char* string, const char*
 
 void nvgTextBox(NVGcontext* ctx, float x, float y, float breakRowWidth, const char* string, const char* end)
 {
+	NVG_TR(string, end);
 	NVGstate* state = nvg__getState(ctx);
 	NVGtextRow rows[2];
 	int nrows = 0, i;
@@ -2813,6 +2821,7 @@ int nvgTextBreakLines(NVGcontext* ctx, const char* string, const char* end, floa
 
 float nvgTextBounds(NVGcontext* ctx, float x, float y, const char* string, const char* end, float* bounds)
 {
+	NVG_TR(string, end);
 	NVGstate* state = nvg__getState(ctx);
 	float scale = nvg__getFontScale(state) * ctx->devicePxRatio;
 	float invscale = 1.0f / scale;
@@ -2840,6 +2849,7 @@ float nvgTextBounds(NVGcontext* ctx, float x, float y, const char* string, const
 
 void nvgTextBoxBounds(NVGcontext* ctx, float x, float y, float breakRowWidth, const char* string, const char* end, float* bounds)
 {
+	NVG_TR(string, end);
 	NVGstate* state = nvg__getState(ctx);
 	NVGtextRow rows[2];
 	float scale = nvg__getFontScale(state) * ctx->devicePxRatio;

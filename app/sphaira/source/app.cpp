@@ -1,3 +1,4 @@
+#include "nexus_traduccion.hpp"
 #include "ui/option_box.hpp"
 #include "ui/sidebar.hpp"
 #include "ui/popup_list.hpp"
@@ -520,6 +521,7 @@ void nxlink_callback(const NxlinkCallbackData *data) {
 void on_i18n_change() {
     i18n::exit();
     i18n::init(App::GetLanguage());
+    traduccion::Iniciar();
 }
 
 } // namespace
@@ -729,6 +731,14 @@ void App::SetTheme(s64 theme_index) {
 
 auto App::GetThemeIndex() -> s64 {
     return g_app->m_theme_index;
+}
+
+auto App::GetThemeColour(ThemeEntryID id) -> NVGcolor {
+    return g_app->m_theme.GetColour(id);
+}
+
+auto App::GetTitleFont() -> int {
+    return g_app->m_title_font;
 }
 
 auto App::GetDefaultImage() -> int {
@@ -1856,6 +1866,7 @@ App::App(const char* argv0) {
         nexus::startup::Event("app-i18n", "begin");
         SCOPED_TIMESTAMP("i18n init");
         i18n::init(GetLanguage());
+        traduccion::Iniciar();
         nexus::startup::Event("app-i18n", "end");
     }
 
@@ -1920,6 +1931,14 @@ App::App(const char* argv0) {
         auto standard_font = nvgCreateFontMem(this->vg, "Standard", (unsigned char*)font_standard.address, font_standard.size, 0);
         auto extended_font = nvgCreateFontMem(this->vg, "Extended", (unsigned char*)font_extended.address, font_extended.size, 0);
         nvgAddFallbackFontId(this->vg, standard_font, extended_font);
+
+        // Nexus Bacán: Upheaval para los títulos, con la del sistema de respaldo
+        // para los caracteres que no tenga.
+        m_title_font = nvgCreateFont(this->vg, "Upheaval", "romfs:/fonts/upheavtt.ttf");
+        if (m_title_font >= 0) {
+            nvgAddFallbackFontId(this->vg, m_title_font, standard_font);
+            nvgAddFallbackFontId(this->vg, m_title_font, extended_font);
+        }
 
         constexpr PlSharedFontType lang_font[] = {
             PlSharedFontType_ChineseSimplified,

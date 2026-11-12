@@ -1,0 +1,126 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Nexus Bacán: los textos de Nexus están escritos en inglés directo en el
+// código. En vez de tocar cada uno, se traducen donde nanovg mide y dibuja:
+// así el ancho que calcula cada pantalla es el del texto que se ve.
+//
+// Tabla: romfs:/i18n/nexus_bacan_<idioma>.tsv, una línea por frase:
+//   inglés<TAB>traducción
+// "{}" en el inglés marca una parte variable (números, nombres); la misma
+// cantidad de "{}" en la traducción la recibe en el mismo orden.
+#include "nexus_traduccion.hpp"
+#include "i18n.hpp"
+#include <nanovg.h>
+#include <cstdio>
+#include <string>
+#include <string_view>
+#include <unordered_map>
+#include <vector>
+
+namespace sphaira::traduccion {
+namespace {
+
+struct Plantilla {
+    std::vector<std::string> partes;   // el inglés cortado en cada "{}"
+    std::vector<std::string> destino;  // la traducción cortada igual
+};
+
+std::unordered_map<std::string, std::string> g_exactas;
+std::vector<Plantilla> g_plantillas;
+std::unordered_map<std::string, std::string> g_cache;  // incluye los "sin traducción" como cadena vacía
+constexpr size_t CACHE_MAX = 4096;
+
+std::vector<std::string> Cortar(const std::string& s) {
+    std::vector<std::string> out;
+    size_t ini = 0, p;
+    while ((p = s.find("{}", ini)) != std::string::npos) {
+        out.push_back(s.substr(ini, p - ini));
+        ini = p + 2;
+    }
+    out.push_back(s.substr(ini));
+    return out;
+}
+
+bool Aplicar(const Plantilla& t, const std::string& s, std::string& out) {
+    const auto& p = t.partes;
+    if (s.compare(0, p[0].size(), p[0]) != 0) return false;
+    size_t pos = p[0].size();
+    std::vector<std::string> huecos;
+    for (size_t i = 1; i < p.size(); ++i) {
+        size_t fin;
+        if (i + 1 == p.size()) {
+            // la última parte tiene que cerrar la frase
+            if (s.size() < pos + p[i].size() || s.compare(s.size() - p[i].size(), p[i].size(), p[i]) != 0) return false;
+            fin = s.size() - p[i].size();
+        } else {
+            if (p[i].empty()) return false;  // dos "{}" seguidos: ambiguo
+            fin = s.find(p[i], pos);
+            if (fin == std::string::npos) return false;
+        }
+        if (fin == pos) return false;  // un hueco vacío no es esta frase
+        huecos.push_back(s.substr(pos, fin - pos));
+        pos = fin + p[i].size();
+    }
+    out = t.destino[0];
+    for (size_t i = 1; i < t.destino.size(); ++i) {
+        out += i - 1 < huecos.size() ? huecos[i - 1] : "";
+        out += t.destino[i];
+    }
+    return true;
+}
+
+const char* Traducir(const char* string, const char* end, const char** out_end) {
+    if (!string) return nullptr;
+    const std::string s = end ? std::string(string, end) : std::string(string);
+    if (s.size() < 2) return nullptr;
+    auto it = g_cache.find(s);
+    if (it == g_cache.end()) {
+        if (g_cache.size() >= CACHE_MAX) g_cache.clear();
+        std::string tr;
+        if (auto e = g_exactas.find(s); e != g_exactas.end()) {
+            tr = e->second;
+        } else {
+            for (const auto& t : g_plantillas) {
+                if (Aplicar(t, s, tr)) break;
+                tr.clear();
+            }
+        }
+        it = g_cache.emplace(s, std::move(tr)).first;
+    }
+    if (it->second.empty()) return nullptr;
+    *out_end = it->second.data() + it->second.size();
+    return it->second.data();
+}
+
+} // namespace
+
+void Iniciar() {
+    g_exactas.clear();
+    g_plantillas.clear();
+    g_cache.clear();
+    nvgTranslateHook = nullptr;
+
+    const std::string idioma = i18n::GetLanguageCode();
+    const std::string ruta = "romfs:/i18n/nexus_bacan_" + idioma + ".tsv";
+    FILE* f = std::fopen(ruta.c_str(), "r");
+    if (!f) return;
+    char buf[2048];
+    while (std::fgets(buf, sizeof(buf), f)) {
+        std::string linea(buf);
+        while (!linea.empty() && (linea.back() == '\n' || linea.back() == '\r')) linea.pop_back();
+        if (linea.empty() || linea[0] == '#') continue;
+        const auto tab = linea.find('\t');
+        if (tab == std::string::npos) continue;
+        std::string en = linea.substr(0, tab), es = linea.substr(tab + 1);
+        // "\n" escrito en la tabla es un salto de línea de verdad
+        for (auto* t : {&en, &es}) {
+            size_t p = 0;
+            while ((p = t->find("\\n", p)) != std::string::npos) t->replace(p, 2, "\n");
+        }
+        if (en.find("{}") != std::string::npos) g_plantillas.push_back({Cortar(en), Cortar(es)});
+        else g_exactas.emplace(std::move(en), std::move(es));
+    }
+    std::fclose(f);
+    if (!g_exactas.empty() || !g_plantillas.empty()) nvgTranslateHook = Traducir;
+}
+
+} // namespace sphaira::traduccion

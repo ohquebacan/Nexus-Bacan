@@ -1,38 +1,63 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// Static GPU-drawn chrome: no timers, threads, texture uploads or I/O per frame.
+// Nexus Bacán: estilo plano de OQB. Reemplaza el violeta neón de Nexus.
+// Los colores salen del tema activo (romfs:/themes/bacan_*.ini), así que
+// cambiar de tema cambia toda la app sin tocar las pantallas. El nombre del
+// espacio (violet) se conserva para no cambiar cada llamada de Nexus.
 #pragma once
 #include "ui/nvg_util.hpp"
+#include "ui/types.hpp"
+#include <string>
+
 namespace sphaira::ui::violet {
-inline NVGcolor Accent(){return nvgRGB(245,64,231);}
-inline NVGcolor Lilac(){return nvgRGB(190,164,245);}
-inline void Shape(NVGcontext* vg,const Vec4& r,float cut=14){
-    nvgBeginPath(vg);nvgMoveTo(vg,r.x+cut,r.y);nvgLineTo(vg,r.x+r.w-cut,r.y);
-    nvgLineTo(vg,r.x+r.w,r.y+cut);nvgLineTo(vg,r.x+r.w,r.y+r.h-cut);
-    nvgLineTo(vg,r.x+r.w-cut,r.y+r.h);nvgLineTo(vg,r.x+cut,r.y+r.h);
-    nvgLineTo(vg,r.x,r.y+r.h-cut);nvgLineTo(vg,r.x,r.y+cut);nvgClosePath(vg);
+
+// Color del tema activo (lo da App; ver App::GetThemeColour).
+NVGcolor Tema(ThemeEntryID id);
+
+// Acento claro (texto destacado, selección) y fuerte (barras, botones).
+inline NVGcolor Accent() { return Tema(ThemeEntryID_HIGHLIGHT_1); }
+inline NVGcolor AccentStrong() { return Tema(ThemeEntryID_PROGRESSBAR); }
+// Texto secundario. Antes era lila; ahora el gris tenue del tema.
+inline NVGcolor Lilac() { return Tema(ThemeEntryID_TEXT_INFO); }
+inline NVGcolor Text() { return Tema(ThemeEntryID_TEXT); }
+inline NVGcolor Background() { return Tema(ThemeEntryID_BACKGROUND); }
+inline NVGcolor Panel() { return Tema(ThemeEntryID_GRID); }
+inline NVGcolor PanelSelected() { return Tema(ThemeEntryID_SELECTED_BACKGROUND); }
+inline NVGcolor Line() { return Tema(ThemeEntryID_LINE_SEPARATOR); }
+// Estados: no cambian con el tema, significan lo mismo en todos (como en OQB Updater).
+inline NVGcolor Gold() { return nvgRGB(230, 185, 92); }      // SD y avisos
+inline NVGcolor Green() { return nvgRGB(157, 234, 154); }    // listo / al día
+inline NVGcolor Red() { return nvgRGB(240, 149, 149); }      // falla
+inline NVGcolor Track() { return Tema(ThemeEntryID_PROGRESSBAR_BACKGROUND); }
+
+inline constexpr float Radius = 10.0f;
+
+inline void Shape(NVGcontext* vg, const Vec4& r, float radius = Radius) {
+    nvgBeginPath(vg);
+    nvgRoundedRect(vg, r.x, r.y, r.w, r.h, radius);
 }
-inline void Card(NVGcontext* vg,const Vec4& r,bool selected,bool compact=false){
+
+// Tarjeta plana: panel con borde fino; la elegida lleva el acento.
+inline void Card(NVGcontext* vg, const Vec4& r, bool selected, bool compact = false) {
     nvgSave(vg);
-    const float cut=compact?8:18;
-    Shape(vg,r,cut);
-    nvgFillPaint(vg,nvgLinearGradient(vg,r.x,r.y,r.x+r.w,r.y+r.h,
-        selected?nvgRGBA(57,24,77,248):nvgRGBA(28,18,44,246),nvgRGBA(13,9,24,249)));
+    Shape(vg, r, compact ? 8.0f : Radius);
+    nvgFillColor(vg, selected ? PanelSelected() : Panel());
     nvgFill(vg);
-    if(selected){
-        // Two inexpensive strokes give a neon edge without a blur pass.
-        nvgStrokeColor(vg,nvgRGBA(245,64,231,30));nvgStrokeWidth(vg,9);nvgStroke(vg);
-        nvgStrokeColor(vg,nvgRGBA(245,64,231,72));nvgStrokeWidth(vg,5);nvgStroke(vg);
-    }
-    nvgStrokePaint(vg,nvgLinearGradient(vg,r.x,r.y,r.x+r.w,r.y+r.h,
-        selected?nvgRGB(255,199,250):nvgRGB(128,92,170),selected?Accent():nvgRGB(65,40,91)));
-    nvgStrokeWidth(vg,selected?2:1);nvgStroke(vg);
-    if(!compact){
-        const Vec4 inner{r.x+6,r.y+6,r.w-12,r.h-12};Shape(vg,inner,14);
-        nvgStrokeColor(vg,nvgRGBA(170,115,222,selected?85:35));nvgStrokeWidth(vg,1);nvgStroke(vg);
-        gfx::drawRect(vg,r.x+24,r.y+1,selected?90:44,2,selected?Accent():Lilac());
-        // Small corner vents echo the Hekate command deck.
-        for(int i=0;i<4;++i)gfx::drawRect(vg,r.x+r.w-42+i*6,r.y+r.h-13,2,3,nvgRGBA(191,144,255,90));
-    }
+    nvgStrokeColor(vg, selected ? Accent() : Line());
+    nvgStrokeWidth(vg, selected ? 2.0f : 1.0f);
+    nvgStroke(vg);
     nvgRestore(vg);
 }
-}
+
+// Títulos en Upheaval (la fuente de OQB). Si no cargó, sale con la del sistema.
+void Title(NVGcontext* vg, float x, float y, float size, const NVGcolor& c, const char* text, int align = NVG_ALIGN_LEFT | NVG_ALIGN_TOP);
+
+// Igual que Title pero con la firma de Text() de Nexus, traducido y en mayúsculas.
+void TitleText(NVGcontext* vg, float x, float y, float size, int align, const NVGcolor& c, const std::string& text);
+
+// Ancho de un título en Upheaval, para poner otro texto a continuación.
+float TitleWidth(NVGcontext* vg, float size, const char* text);
+
+// Píldora de ubicación (SD en dorado, USB en verde, el resto en gris).
+void Pill(NVGcontext* vg, float right, float cy, const char* text, const NVGcolor& c);
+
+} // namespace sphaira::ui::violet

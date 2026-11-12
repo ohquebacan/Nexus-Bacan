@@ -75,6 +75,9 @@ public:
     static auto GetThemeMetaList() -> std::span<ThemeMeta>;
     static void SetTheme(s64 theme_index);
     static auto GetThemeIndex() -> s64;
+    // Nexus Bacán: color del tema activo y fuente de títulos (Upheaval, -1 si no cargó).
+    static auto GetThemeColour(ThemeEntryID id) -> NVGcolor;
+    static auto GetTitleFont() -> int;
 
     static auto GetDefaultImage() -> int;
     static auto GetDefaultImageData() -> std::span<const u8>;
@@ -278,7 +281,7 @@ public:
     static constexpr inline auto CONFIG_PATH = "/config/nexusmanager/config.ini";
     static constexpr inline auto PLAYLOG_PATH = "/config/nexusmanager/playlog.ini";
     static constexpr inline auto INI_SECTION = "config";
-    static constexpr inline auto DEFAULT_THEME_PATH = "romfs:/themes/usb_loader_theme.ini";
+    static constexpr inline auto DEFAULT_THEME_PATH = "romfs:/themes/bacan_verde.ini"; // Nexus Bacán: provisorio hasta que Emilio elija el color
 
     fs::FsPath m_app_path;
     u64 m_start_timestamp{};
@@ -302,6 +305,7 @@ public:
     AppletHookCookie m_appletHookCookie{};
 
     Theme m_theme{};
+    int m_title_font{-1};
     fs::FsPath theme_path{};
     s64 m_theme_index{};
 

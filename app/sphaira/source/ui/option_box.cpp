@@ -1,3 +1,4 @@
+#include "ui/nexus_violet.hpp"
 #include "ui/option_box.hpp"
 #include "ui/nvg_util.hpp"
 #include "ui/nexus_dialog.hpp"
@@ -122,7 +123,7 @@ auto OptionBox::Draw(NVGcontext* vg, Theme* theme) -> void {
         }
     }
 
-    gfx::drawRect(vg,m_pos.x+30,m_spacer_line.y,m_pos.w-60,1,nvgRGB(72,48,94));
+    gfx::drawRect(vg,m_pos.x+30,m_spacer_line.y,m_pos.w-60,1,violet::Line());
 
     for (auto&p: m_entries) {
         p.Draw(vg, theme);
