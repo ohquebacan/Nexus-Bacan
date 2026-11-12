@@ -333,3 +333,28 @@ User save	Partida del usuario
 Device save	Partida de la consola
 Folder	Carpeta
 Use full-memory mode to access these tools.	Abre la app con memoria completa para usar estas herramientas.
+# --- Rediseño Nexus Bacán (inicio y Tus juegos)
+See where each game is and move it between the SD and the USB.	Mira dónde está cada juego y muévelo entre la SD y el USB.
+Install NSP, NSZ, XCI or XCZ from the SD, the USB or your network.	Instala NSP, NSZ, XCI o XCZ desde la SD, el USB o tu red.
+Copy, move and delete files on the SD and the USB.	Copia, mueve y borra archivos en la SD y el USB.
+Cartridges, save backups, mods, PC transfer and help.	Cartuchos, respaldos, mods, PC y ayuda.
+Your SD is almost full. Move games to the USB to free space: your saves stay on the console.	Tu SD está casi llena. Mueve juegos al USB para liberar espacio: tus partidas no se mueven.
+Homebrew app on the USB	App homebrew en el USB
+Press A to see where it is	A para ver dónde está
+SD free	SD libre
+Console free	Consola libre
+USB free	USB libre
+CONSOLE	CONSOLA
+SD + CONSOLE	SD + CONSOLA
+CONSOLE + USB	CONSOLA + USB
+SD + CONSOLE + USB	SD + CONSOLA + USB
+The game, its update and DLC move together. Your saves stay on the console.	Se mueven juntos el juego, su actualización y su DLC. Tus partidas no se mueven.
+Press A or X to check where this game is. Nothing is moved yet.	A o X para ver dónde está este juego. Todavía no se mueve nada.
+Move to Internal Storage	Mover a la consola
+X  Move to USB	X  Mover al USB
+X  Move to SD	X  Mover a la SD
+X  Move game	X  Mover juego
+X  Move port to USB	X  Mover el port al USB
+X  Move port to SD	X  Mover el port a la SD
+X  App options	X  Opciones de la app
+{}  Repair USB games	{}  Agregar juegos del USB

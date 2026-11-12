@@ -7,7 +7,7 @@ namespace sphaira::ui::nexusview {
 inline constexpr std::size_t Columns=1, Rows=6, PageSize=Columns*Rows;
 struct Rect { float x,y,w,h; };
 inline constexpr Rect HomeCard(std::size_t index) {
-    return {54.f+(index%4)*300.f,228.f,276.f,312.f};
+    return {54.f+(index%4)*300.f,116.f,276.f,404.f}; // Nexus Bacán: sin la franja de arriba, tarjetas más altas
 }
 inline constexpr std::size_t HomeCount=4;
 inline constexpr std::size_t HomeVertical(std::size_t index,bool down) {

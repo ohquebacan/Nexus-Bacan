@@ -947,25 +947,36 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     // Keep file names and status reports readable over the shared artwork.
     if(page!=Page::Home)violet::Card(vg,{42,106,1196,533},false);
     if(page==Page::Home){
-        violet::Card(vg,{42,106,1196,92},false,true);
-        violet::TitleText(vg,64,121,32,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Your games, where you want them");
-        Text(vg,64,165,19,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,muted,"Move a game to USB, install something new, or browse your files.");
+        // Nexus Bacán: tres caminos y Más, el espacio arriba y un aviso abajo.
         const char* names[]={"Installed games","Install games","File manager","More"};
-        const char* desc[]={"Move games to USB.\nFree up space on SD.","Install from SD, USB\nor your NAS.","Copy, cut, paste and delete.\nSD card and USB.","Apps, saves and mods.\nPC transfer, help and tools."};
+        const char* desc[]={"See where each game is and move it between the SD and the USB.","Install NSP, NSZ, XCI or XCZ from the SD, the USB or your network.","Copy, move and delete files on the SD and the USB.","Cartridges, save backups, mods, PC transfer and help."};
         const view::MenuIcon symbols[]={view::MenuIcon::HomeLibrary,view::MenuIcon::HomeInstall,view::MenuIcon::FileManager,view::MenuIcon::More};
         static_assert(std::size(names)==view::HomeCount && std::size(desc)==view::HomeCount && std::size(symbols)==view::HomeCount);
         for(size_t i=0;i<view::HomeCount;++i){
-            const auto r=view::HomeCard(i);const float x=r.x,y=r.y;const Vec4 card{x,y,r.w,r.h};
+            const auto r=view::HomeCard(i);const float x=r.x,y=r.y;
             const bool focus=i==selected;
-            violet::Card(vg,card,focus);
-            auto icon_bg=violet::Accent();icon_bg.a=focus?0.16f:0.08f;
-            gfx::drawRect(vg,x+22,y+24,92,92,icon_bg,16);
-            MenuIcon(vg,symbols[i],x+32,y+34,72,focus?violet::Accent():violet::Lilac());
-            violet::TitleText(vg,x+22,y+130,27,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,names[i]);
-            nexusdialog::Body(vg,{x+22,y+180,r.w-44,94},desc[i],20);
+            violet::Card(vg,{x,y,r.w,r.h},focus);
+            violet::Card(vg,{x+24,y+26,76,76},false,true);
+            MenuIcon(vg,symbols[i],x+32,y+34,60,focus?violet::Accent():violet::Lilac());
+            violet::TitleText(vg,x+24,y+128,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,names[i]);
+            nvgSave(vg);
+            gfx::drawTextBox(vg,x+24,y+172,19,r.w-48,muted,desc[i]);
+            nvgRestore(vg);
+            if(i==0 && !games.empty()){
+                const auto count=std::to_string(games.size());
+                violet::Title(vg,x+24,y+r.h-70,46,violet::Accent(),count.c_str());
+            }
         }
-        BoundedLine(vg,{54,578,1172,28},20,muted,"Start with Installed games to free space on your SD card.");
-        BoundedLine(vg,{54,608,1172,23},16,muted,"More keeps your existing tools together, including recovery and updates.");
+        // Aviso: dorado si la SD está casi llena; si no, la sugerencia de siempre.
+        const auto p=GetPolledData();
+        const bool sd_llena=p.sd_valid && p.sd_total>0 && double(p.sd_free)/double(p.sd_total)<0.10;
+        const Vec4 aviso{54,540,1172,56};
+        violet::Shape(vg,aviso,8);
+        auto fondo=sd_llena?violet::Gold():violet::Accent();fondo.a=0.10f;
+        nvgFillColor(vg,fondo);nvgFill(vg);
+        nvgStrokeColor(vg,sd_llena?violet::Gold():violet::Line());nvgStrokeWidth(vg,1);nvgStroke(vg);
+        BoundedLine(vg,{74,540,1132,56},19,sd_llena?violet::Gold():violet::Accent(),
+            sd_llena?"Your SD is almost full. Move games to the USB to free space: your saves stay on the console.":"Start with Installed games to free space on your SD card.");
     }else if(page==Page::More){
         violet::TitleText(vg,54,114,28,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"More");
         Text(vg,54,148,17,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,muted,"Tools, apps and help. Choose what you want to do.");
@@ -1000,7 +1011,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         if(!Count())Text(vg,640,320,23,NVG_ALIGN_CENTER,fg,choosing?"No subfolders. X selects this folder.":"No supported mods here. Y: choose another Atmosphere folder.");
         BoundedLine(vg,{54,602,1172,31},16,muted,choosing?"Enter the folder containing contents or exefs_patches, then press X.":"Review before applying. Game data stays on USB; boot files and system modules are excluded.");
     }else if(page==Page::Installed){
-        violet::TitleText(vg,54,116,28,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Installed games");
+        violet::TitleText(vg,54,112,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Installed games");
         const auto use_usb=std::string(gfx::getButton(Button::R))+"  Repair USB games";
         nexusdialog::Button(vg,{850,110,376,46},use_usb.c_str(),false);
         if(games.empty()){
@@ -1011,26 +1022,80 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         const auto start=view::PageStart(selected),end=std::min(games.size(),start+view::PageSize);
         const auto page_label="Page "+std::to_string(selected/view::PageSize+1)+" / "+std::to_string((games.size()+view::PageSize-1)/view::PageSize);
         Text(vg,802,123,18,NVG_ALIGN_RIGHT|NVG_ALIGN_TOP,muted,page_label.c_str());
+        // Dónde está cada juego, como píldora: SD en dorado, USB en el acento.
+        const auto pill_of=[](const nexusapp::Game& g,std::string& text,NVGcolor& colour)->bool{
+            colour=violet::Lilac();
+            if(!g.homebrew_path.empty()){text="APP";return true;}
+            if(!g.forwarder_path.empty()){text=g.usb_forwarder?"USB":"SD";colour=g.usb_forwarder?violet::Accent():violet::Gold();return true;}
+            if(!g.location_checked){if(g.badge_state==1){text="USB";colour=violet::Accent();return true;}return false;}
+            const bool sd=g.bytes[0],in=g.bytes[1],usb=g.bytes[2];
+            if(sd+in+usb>1){text=std::string(sd?"SD":"")+(sd&&(in||usb)?" + ":"")+(in?"CONSOLE":"")+(in&&usb?" + ":"")+(usb?"USB":"");colour=violet::Gold();return true;}
+            if(usb){text="USB";colour=violet::Accent();return true;}
+            if(sd){text="SD";colour=violet::Gold();return true;}
+            if(in){text="CONSOLE";return true;}
+            return false;
+        };
+        const auto size_of=[](const nexusapp::Game& g)->std::string{
+            const u64 total=g.bytes[0]+g.bytes[1]+g.bytes[2];
+            if(!g.homebrew_path.empty())return "Homebrew app on the USB";
+            if(!g.forwarder_path.empty())return g.usb_forwarder?"USB port shortcut":"SD port shortcut";
+            if(!g.location_checked||!total)return "Press A to see where it is";
+            char b[32];std::snprintf(b,sizeof(b),"%.1f GB",double(total)/(1024.0*1024*1024));return b;
+        };
         for(size_t i=start;i<end;++i){
             const auto& game=games[i];const auto r=view::Card(i);
-            const Vec4 card{r.x,r.y,r.w,r.h};
-            violet::Card(vg,card,i==selected);
+            violet::Card(vg,{r.x,r.y,r.w,r.h},i==selected);
             const auto it=icons.find(game.CacheKey());
             gfx::drawImage(vg,r.x+8,r.y+7,52,52,it==icons.end()?App::GetDefaultImage():it->second,8);
-            name_line({r.x+76,r.y+7,r.w-98,28},22,game.name,i==selected);
-            const auto location=StorageLabel(game);
-            BoundedLine(vg,{r.x+76,r.y+36,r.w-98,24},16,i==selected?accent:muted,location);
+            std::string pill;NVGcolor pill_colour;
+            const bool has_pill=pill_of(game,pill,pill_colour);
+            const float right=has_pill?150:22;
+            name_line({r.x+76,r.y+7,r.w-76-right,28},22,game.name,i==selected);
+            BoundedLine(vg,{r.x+76,r.y+36,r.w-76-right,24},16,muted,size_of(game));
+            if(has_pill)violet::Pill(vg,r.x+r.w-18,r.y+r.h/2,pill.c_str(),pill_colour);
         }
         const auto& game=games[selected];const auto detail=view::DetailPanel();
         violet::Card(vg,{detail.x,detail.y,detail.w,detail.h},false,true);
         const auto icon=icons.find(game.CacheKey());
-        gfx::drawImage(vg,detail.x+(detail.w-128)/2,detail.y+18,128,128,icon==icons.end()?App::GetDefaultImage():icon->second,12);
-        nexusdialog::Body(vg,{detail.x+20,detail.y+162,detail.w-40,64},game.name.c_str(),24);
-        const auto location=StorageLabel(game);
-        BoundedLine(vg,{detail.x+20,detail.y+234,detail.w-40,30},18,accent,location);
+        gfx::drawImage(vg,detail.x+20,detail.y+20,96,96,icon==icons.end()?App::GetDefaultImage():icon->second,10);
+        nexusdialog::Body(vg,{detail.x+132,detail.y+22,detail.w-152,60},game.name.c_str(),22);
+        {
+            std::string pill;NVGcolor pill_colour;
+            if(pill_of(game,pill,pill_colour)){
+                nvgSave(vg);nvgFontSize(vg,15);float b[4]{};nvgTextBounds(vg,0,0,pill.c_str(),nullptr,b);nvgRestore(vg);
+                violet::Pill(vg,detail.x+132+(b[2]-b[0])+20,detail.y+100,pill.c_str(),pill_colour);
+            }
+        }
+        // Antes y después del espacio libre, cuando se sabe a dónde iría.
+        const auto route=view::PrimaryRoute(game.bytes,game.location_checked);
+        float hint_y=detail.y+140;
+        if(route.available && game.homebrew_path.empty() && game.forwarder_path.empty()){
+            const auto p=GetPolledData();
+            const u64 total=game.bytes[0]+game.bytes[1]+game.bytes[2];
+            const auto src=static_cast<size_t>(route.source),dst=static_cast<size_t>(route.destination);
+            const auto free_of=[&](size_t t,bool& ok)->double{
+                ok=true;
+                if(t==0){ok=p.sd_valid;return double(p.sd_free);}
+                if(t==1){ok=p.emmc_valid;return double(p.emmc_free);}
+                ok=p.usb_state==1;return double(p.usb_free);
+            };
+            const char* names[]={"SD free","Console free","USB free"};
+            const auto box=[&](size_t t,float x,double delta,bool good){
+                bool ok;const double now=free_of(t,ok);
+                violet::Card(vg,{x,hint_y,178,74},false,true);
+                gfx::drawText(vg,x+12,hint_y+10,14,muted,names[t]);
+                char b[64];
+                if(ok)std::snprintf(b,sizeof(b),"%.1f → %.1f GB",now/(1024.0*1024*1024),(now+delta)/(1024.0*1024*1024));
+                else std::snprintf(b,sizeof(b),"—");
+                gfx::drawText(vg,x+12,hint_y+38,18,good?violet::Accent():fg,b);
+            };
+            box(src,detail.x+20,double(game.bytes[src]),true);
+            box(dst,detail.x+206,-double(total-game.bytes[dst]),false);
+            hint_y+=92;
+        }
         const char* hint=!game.homebrew_path.empty()?"Open this app or create a HOME shortcut.":
-            game.location_checked?"Review the destination before moving. Your saves stay unchanged.":"Choose Move to check this game's storage and review its destination.";
-        nexusdialog::Body(vg,{detail.x+20,detail.y+275,detail.w-40,63},hint,18);
+            game.location_checked?"The game, its update and DLC move together. Your saves stay on the console.":"Press A or X to check where this game is. Nothing is moved yet.";
+        nexusdialog::Body(vg,{detail.x+20,hint_y,detail.w-40,80},hint,18);
         const auto action=view::PrimaryAction();const auto label=std::string("X  ")+PrimaryLabel(game);
         nexusdialog::Button(vg,{action.x,action.y,action.w,action.h},label.c_str(),true);
         BoundedLine(vg,{54,602,1172,31},17,muted,"A: more actions     Left / right: change page     B: home");

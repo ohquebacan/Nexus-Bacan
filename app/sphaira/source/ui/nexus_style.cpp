@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Nexus Bacán: piezas del estilo OQB que necesitan a App (ver nexus_violet.hpp).
 #include "app.hpp"
+#include <switch.h>
 #include "ui/nexus_violet.hpp"
 
 namespace sphaira::ui::violet {
@@ -9,10 +10,36 @@ NVGcolor Tema(ThemeEntryID id) {
     return App::GetThemeColour(id);
 }
 
+namespace {
+// Upheaval se carga la primera vez que hace falta: al iniciar la app el romfs
+// todavía no está montado y nvgCreateFont fallaba en silencio.
+int Fuente(NVGcontext* vg) {
+    static int fuente = -2;
+    if (fuente == -2) {
+        fuente = nvgFindFont(vg, "Upheaval");
+        if (fuente < 0) {
+            // El romfs se monta solo mientras se lee (igual que los temas):
+            // nanovg copia la fuente a memoria al crearla.
+            const bool montado = R_SUCCEEDED(romfsInit());
+            fuente = nvgCreateFont(vg, "Upheaval", "romfs:/fonts/upheavtt.ttf");
+            if (montado) romfsExit();
+        }
+        if (fuente >= 0) {
+            // Upheaval no trae tildes ni ñ: esas salen de la fuente del sistema.
+            const int estandar = nvgFindFont(vg, "Standard");
+            if (estandar >= 0) nvgAddFallbackFontId(vg, fuente, estandar);
+            const int extendida = nvgFindFont(vg, "Extended");
+            if (extendida >= 0) nvgAddFallbackFontId(vg, fuente, extendida);
+        }
+    }
+    return fuente;
+}
+}
+
 void Title(NVGcontext* vg, float x, float y, float size, const NVGcolor& c, const char* text, int align) {
     nvgSave(vg);
-    if (App::GetTitleFont() >= 0) {
-        nvgFontFaceId(vg, App::GetTitleFont());
+    if (Fuente(vg) >= 0) {
+        nvgFontFaceId(vg, Fuente(vg));
     }
     gfx::drawText(vg, x, y, size, c, text, align);
     nvgRestore(vg);
@@ -47,8 +74,8 @@ void TitleText(NVGcontext* vg, float x, float y, float size, int align, const NV
 
 float TitleWidth(NVGcontext* vg, float size, const char* text) {
     nvgSave(vg);
-    if (App::GetTitleFont() >= 0) {
-        nvgFontFaceId(vg, App::GetTitleFont());
+    if (Fuente(vg) >= 0) {
+        nvgFontFaceId(vg, Fuente(vg));
     }
     nvgFontSize(vg, size);
     float b[4]{};

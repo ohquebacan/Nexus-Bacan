@@ -10,6 +10,7 @@
 #include "nexus_traduccion.hpp"
 #include "i18n.hpp"
 #include <nanovg.h>
+#include <switch.h>
 #include <cstdio>
 #include <string>
 #include <string_view>
@@ -101,8 +102,13 @@ void Iniciar() {
 
     const std::string idioma = i18n::GetLanguageCode();
     const std::string ruta = "romfs:/i18n/nexus_bacan_" + idioma + ".tsv";
+    // El romfs de la app se monta solo mientras se lee (igual que los temas).
+    const bool montado = R_SUCCEEDED(romfsInit());
     FILE* f = std::fopen(ruta.c_str(), "r");
-    if (!f) return;
+    if (!f) {
+        if (montado) romfsExit();
+        return;
+    }
     char buf[2048];
     while (std::fgets(buf, sizeof(buf), f)) {
         std::string linea(buf);
@@ -120,6 +126,7 @@ void Iniciar() {
         else g_exactas.emplace(std::move(en), std::move(es));
     }
     std::fclose(f);
+    if (montado) romfsExit();
     if (!g_exactas.empty() || !g_plantillas.empty()) nvgTranslateHook = Traducir;
 }
 

@@ -1932,13 +1932,6 @@ App::App(const char* argv0) {
         auto extended_font = nvgCreateFontMem(this->vg, "Extended", (unsigned char*)font_extended.address, font_extended.size, 0);
         nvgAddFallbackFontId(this->vg, standard_font, extended_font);
 
-        // Nexus Bacán: Upheaval para los títulos, con la del sistema de respaldo
-        // para los caracteres que no tenga.
-        m_title_font = nvgCreateFont(this->vg, "Upheaval", "romfs:/fonts/upheavtt.ttf");
-        if (m_title_font >= 0) {
-            nvgAddFallbackFontId(this->vg, m_title_font, standard_font);
-            nvgAddFallbackFontId(this->vg, m_title_font, extended_font);
-        }
 
         constexpr PlSharedFontType lang_font[] = {
             PlSharedFontType_ChineseSimplified,
