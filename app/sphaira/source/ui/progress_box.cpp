@@ -607,8 +607,8 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
             if (hecho) {
                 gfx::drawRect(vg, x, sy, sw, 6, violet::Green(), 3);
             } else if (ahora) {
-                auto base = violet::Accent(); base.a = 0.28f;
-                gfx::drawRect(vg, x, sy, sw, 6, base, 3);
+                // El paso actual va lleno con el color del tema; el brillo se mueve encima.
+                gfx::drawRect(vg, x, sy, sw, 6, violet::Accent(), 3);
                 const float banda = sw * 0.32f;
                 float pos;
                 if (i == 1) {               // verificar: escáner de ida y vuelta
@@ -621,7 +621,7 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
                 }
                 nvgSave(vg);
                 nvgIntersectScissor(vg, x, sy - 2, sw, 10);
-                auto claro = violet::Accent(), trans = violet::Accent(); trans.a = 0;
+                auto claro = nvgRGBAf(1, 1, 1, 0.75f), trans = nvgRGBAf(1, 1, 1, 0);
                 const float bx = x + pos;
                 auto g1 = nvgLinearGradient(vg, bx, 0, bx + banda / 2, 0, trans, claro);
                 nvgBeginPath(vg); nvgRect(vg, bx, sy, banda / 2, 6); nvgFillPaint(vg, g1); nvgFill(vg);

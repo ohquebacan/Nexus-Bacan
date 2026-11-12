@@ -21,6 +21,8 @@ struct Game {
     // Nexus Bacán: contenidos que el registro da por instalados pero cuyo archivo falta o no cuadra.
     std::uint32_t faltan{};
     std::uint64_t bytes_faltan{};
+    // El juego va al USB (según la tabla de ubicaciones) pero el USB no está conectado.
+    bool usb_sin_conectar{};
     int badge_state{-1}; // unknown=-1, no USB=0, USB program=1, USB forwarder=2
     bool usb_forwarder{};
     bool forwarder_migratable{};

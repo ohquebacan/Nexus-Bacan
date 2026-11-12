@@ -258,7 +258,7 @@ void Menu::RecogerDetalles(){
 }
 bool Menu::PasaFiltro(const nexusapp::Game& g,int f) const{
     const bool atajo=!g.homebrew_path.empty()||!g.forwarder_path.empty();
-    const bool en_usb=!g.homebrew_path.empty()||(!g.forwarder_path.empty()&&g.usb_forwarder)||
+    const bool en_usb=!g.homebrew_path.empty()||(!g.forwarder_path.empty()&&g.usb_forwarder)||g.usb_sin_conectar||
         (g.forwarder_path.empty()&&(g.location_checked?g.bytes[2]!=0:g.badge_state==1));
     // Sin revisar y sin marca de USB: casi seguro en la SD (o en la consola).
     const bool en_sd=(!g.forwarder_path.empty()&&!g.usb_forwarder)||
@@ -823,7 +823,10 @@ bool Menu::PollUsbLibraryStartup(){
     nexusapp::UsbLibraryStartupResult result;
     if(!nexusapp::TakeUsbLibraryStartupCheck(result))return false;
     startup_usb_handled=true;
-    if(!result.pending&&R_SUCCEEDED(result.result)&&!result.affected_games)return false;
+    // Nexus Bacán: solo avisar si hay juegos listos para reparar, permisos que faltan o una
+    // recuperación pendiente. Los restos de un movimiento cancelado («por revisar») no son
+    // un problema del juego y quedan en Y Revisar USB, sin ventana al abrir.
+    if(!result.pending&&R_SUCCEEDED(result.result)&&!result.repairable_games&&!result.missing_ticket_games)return false;
     std::string text;
     if(result.pending){
         text="A USB game repair needs recovery\n\nAn earlier operation left a saved recovery journal. Review the backup before adding, installing or moving games.\n\nYour USB game files and saves remain in place. No automatic repair has been made.";
@@ -832,13 +835,11 @@ bool Menu::PollUsbLibraryStartup(){
             "\n\nNo automatic repair has been made.";
         char code[40]{};snprintf(code,sizeof(code),"\n\nDiagnostic code: 0x%08X",result.result);text+=code;
     }else{
-        text="USB games need attention\n\nGames needing attention: "+std::to_string(result.affected_games)+
-            "\nGames ready: "+std::to_string(result.repairable_games)+
-            "\nNeed checking: "+std::to_string(result.blocked_games)+
-            "\n\nEach game is checked together with its updates and DLC. Review a fresh scan, then choose whether to repair the ready families. No game registrations have been changed.";
+        text="Hay juegos del USB que se pueden reparar\n\nListos para reparar: "+std::to_string(result.repairable_games)+
+            "\n\nEstán en el USB pero esta consola no los muestra completos. Revisar los agrega otra vez sin copiar nada. No se cambió nada todavía.";
         if(result.missing_ticket_games)text+="\n\n"+std::to_string(result.missing_ticket_games)+" game families need permissions on this system. Review their details for preparation or original-backup instructions.";
     }
-    text+="\n\nYou can also open Installed games and choose Repair USB games later.";
+    text+="\n\nTambién puedes hacerlo después con Y Revisar USB en Tus juegos.";
     auto consumed=std::make_shared<bool>();
     App::Push<OptionBox>(text,"Not now",result.pending?"Review recovery":R_FAILED(result.result)?"Review USB check":"Review repairs",0,[consumed](auto choice){
         if(*consumed)return;*consumed=true;
@@ -1217,6 +1218,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             colour=violet::Lilac();
             if(!g.homebrew_path.empty()){text="APP";return true;}
             if(g.faltan){text="INCOMPLETO";colour=violet::Red();return true;}
+            if(g.usb_sin_conectar && !g.bytes[0] && !g.bytes[1]){text="USB";return true;}
             // Accesos directos a ports: gris, no son juegos instalados.
             if(!g.forwarder_path.empty()){text=g.usb_forwarder?"USB":"SD";return true;}
             if(!g.location_checked){if(g.badge_state==1){text="USB";colour=violet::Accent();return true;}return false;}
@@ -1232,6 +1234,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             if(!g.homebrew_path.empty())return "Homebrew app on the USB";
             if(!g.forwarder_path.empty())return g.usb_forwarder?"USB port shortcut":"SD port shortcut";
             if(g.faltan){char b[96];std::snprintf(b,sizeof(b),"Faltan archivos · %.1f GB no están",double(g.bytes_faltan)/(1024.0*1024*1024));return b;}
+            if(g.usb_sin_conectar && !g.bytes[0] && !g.bytes[1])return "En el USB · conéctalo para jugarlo";
             if(!g.location_checked)return "Revisando dónde está…";
             if(!total)return "Sin archivos instalados";
             char b[32];std::snprintf(b,sizeof(b),"%.1f GB",double(total)/(1024.0*1024*1024));return b;
@@ -1303,6 +1306,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             unsigned(game.faltan),double(game.bytes_faltan)/(1024.0*1024*1024));
         const char* hint=!game.homebrew_path.empty()?"Open this app or create a HOME shortcut.":
             game.faltan?faltan_txt:
+            (game.usb_sin_conectar && !game.bytes[0] && !game.bytes[1])?"Este juego quedó en el USB la última vez. Conecta el USB para jugarlo o moverlo.":
             Protegido(game)?"Es del sistema o una herramienta: se queda en la SD para que el Álbum y la app sigan funcionando.":
             !game.forwarder_path.empty()?"Es un acceso directo a un port: se mueve el port, no un juego instalado. Tus partidas no se tocan.":
             game.location_checked?"The game, its update and DLC move together. Your saves stay on the console.":"Press A or X to check where this game is. Nothing is moved yet.";
