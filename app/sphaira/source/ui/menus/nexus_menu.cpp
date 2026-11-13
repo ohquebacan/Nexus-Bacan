@@ -106,9 +106,16 @@ static bool Protegido(const nexusapp::Game& game,std::string* motivo=nullptr){
     std::string m;const bool p=nexusapp::PortProtegido(game.forwarder_path,m);
     if(motivo)*motivo=m;return p;
 }
+// Los juegos tienen ID 0100...; los ports y apps empaquetados como juego suelen
+// usar otros (05...). Desde el USB Atmosphère solo resuelve el ícono y el
+// programa de IDs de juego: con otro ID el menú HOME se queda cargando.
+static bool IdDeJuego(u64 id){return id>=0x0100000000010000ULL&&id<=0x01FFFFFFFFFFFFFFULL;}
+static bool NoVaAlUsb(const nexusapp::Game& game){
+    return game.forwarder_path.empty()&&game.homebrew_path.empty()&&!IdDeJuego(game.id)&&!game.bytes[static_cast<size_t>(Target::Usb)];
+}
 static std::string PrimaryLabel(const nexusapp::Game& game) {
     if(!game.homebrew_path.empty())return "App options";
-    if(Protegido(game))return "Se queda en la SD";
+    if(Protegido(game)||NoVaAlUsb(game))return "Se queda en la SD";
     if(game.faltan)return "Faltan archivos";
     if(!game.forwarder_path.empty())return game.usb_forwarder?"Move port to SD":"Move port to USB";
     const auto route=view::PrimaryRoute(game.bytes,game.location_checked);
@@ -649,6 +656,12 @@ void Menu::ShowGameActions(const nexusapp::Game& game){
     App::Push(std::move(sidebar));
 }
 void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,bool move){
+    if(target==Target::Usb&&game.forwarder_path.empty()&&!IdDeJuego(game.id)){
+        char id[17];std::snprintf(id,sizeof(id),"%016llX",static_cast<unsigned long long>(game.id));
+        App::Push<OptionBox>(std::string("Esto se queda en la SD\n\nSu ID (")+id+") no es el de un juego: probablemente es un port o una app empaquetada como juego. "
+            "Desde el USB el menú HOME no puede leer su ícono ni abrirlo.\n\nNo se cambió nada.","Entendido",[](auto){});
+        return;
+    }
     if(game.faltan){Report(nexus::Invalid,"A este juego le faltan archivos: reinstálalo antes de moverlo. No se cambió nada.");return;}
     if(!game.location_checked || !nexus::ValidMove(source,target) || !game.bytes[static_cast<size_t>(source)]){
         Report(nexus::Invalid,"Choose the game again so its storage can be checked. Nothing was changed.");return;
@@ -1351,6 +1364,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             game.faltan?faltan_txt:
             (game.usb_sin_conectar && !game.bytes[0] && !game.bytes[1])?"Este juego quedó en el USB la última vez. Conecta el USB para jugarlo o moverlo.":
             Protegido(game)?"Es del sistema o una herramienta: se queda en la SD para que el Álbum y la app sigan funcionando.":
+            NoVaAlUsb(game)?"Es un port o una app empaquetada como juego: se queda en la SD, porque desde el USB el menú HOME no lo puede abrir.":
             !game.forwarder_path.empty()?"Es un acceso directo a un port: se mueve el port, no un juego instalado. Tus partidas no se tocan.":
             game.location_checked?"The game, its update and DLC move together. Your saves stay on the console.":"Press A or X to check where this game is. Nothing is moved yet.";
         nexusdialog::Body(vg,{detail.x+20,hint_y,detail.w-40,80},hint,18);
