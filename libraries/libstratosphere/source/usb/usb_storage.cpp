@@ -1265,7 +1265,35 @@ namespace ams::usb::storage {
                 m_status.state=State::Starting;
                 return false;
             }
-            if(m_eject.Get().phase!=eject::Phase::Pending) return true;
+            if(m_eject.Get().phase==eject::Phase::Safe) {
+                // OQB: sigue expulsado mientras el USB esté puesto. Cuando lo sacan,
+                // se vuelve a esperar uno nuevo (se monta solo al conectarlo otra vez).
+                static u64 s_last_presence_check_ns = 0;
+                const u64 now = impl::UsbNowNs();
+                if (now - s_last_presence_check_ns < 2000000000ULL) return true;
+                s_last_presence_check_ns = now;
+            } else if(m_eject.Get().phase!=eject::Phase::Pending) return true;
+        }
+        if(m_eject.Get().phase==eject::Phase::Safe) {
+            // Solo se pregunta qué interfaces hay disponibles: no se toma ni se lee el USB.
+            if (!m_client.IsInitialized()) {
+                bool has_usb_hs = false;
+                if (R_FAILED(sm::HasService(&has_usb_hs, sm::ServiceName::Encode("usb:hs"))) || !has_usb_hs) return true;
+                if (R_FAILED(m_client.Initialize())) return true;
+            }
+            host::InterfaceFilter filter{};
+            filter.Flags = 1u << 7;
+            filter.bInterfaceClass = mass_storage::InterfaceClass;
+            s32 count = 0;
+            if (R_FAILED(m_client.QueryAvailableInterfaces(&filter, m_available_interfaces, sizeof(m_available_interfaces), &count))) return true;
+            if (count > 0) return true; // todavía conectado: se queda expulsado
+            static_cast<void>(m_client.Finalize());
+            std::scoped_lock lk(m_mutex);
+            if (!m_eject.Resume()) return true;
+            if (!m_reconnect_requested) io_diagnostics::reconnect_requests.fetch_add(1, std::memory_order_relaxed);
+            m_reconnect_requested=true;
+            m_status.state=State::Starting;
+            return false;
         }
         std::unique_lock volume_lock(m_volume_mutex,std::try_to_lock);
         if(!volume_lock.owns_lock()) return true;
