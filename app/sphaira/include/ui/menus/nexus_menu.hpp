@@ -29,7 +29,17 @@ private:
     std::vector<size_t> vista;
     void ArmarVista();
     bool PasaFiltro(const nexusapp::Game&,int) const;
-    nexusapp::Game* Elegido(){return selected<vista.size()?&games[vista[selected]]:nullptr;}
+    // En el filtro SD la primera fila es «Mover varios al USB» (no es un juego).
+    static constexpr size_t kVarios=~size_t(0);
+    bool EnVarios() const{return selected<vista.size()&&vista[selected]==kVarios;}
+    nexusapp::Game* Elegido(){return selected<vista.size()&&vista[selected]!=kVarios?&games[vista[selected]]:nullptr;}
+    // Tus juegos: orden (0 como están, 1 más pesados, 2 menos usados, 3 nombre) y ocultar lo que no se mueve.
+    int orden_tj{};bool ocultar_fijos{},prefs_cargadas{},uso_cargado{};
+    std::map<u64,u32> uso;
+    void CargarPrefs();void GuardarPrefs();void CargarUso();
+    bool Visible(const nexusapp::Game&,int) const;
+    void OrdenarYMostrar();
+    void AbrirVarios();
     // Nexus Bacán: revisión automática de dónde está cada juego (en segundo plano).
     Thread det_thread{};
     bool det_running{};
@@ -62,12 +72,13 @@ private:
     int sug_caso{-1};
     u64 sug_jugando{};
     static void SugWorker(void*);
+    static void RevisarSd(const std::atomic_bool& stop,std::vector<SugJuego>& out,bool& registro_ok,ui::ProgressBox* p);
     void IniciarSugerencia();
     void DetenerSugerencia();
     Sugerencia CalcularSugerencia() const;
     std::string NombreSug(u64 id) const;
     int IconoSug(u64 id);
-    void AbrirLiberar();
+    void AbrirLiberar(int orden=0);
     void MoverVarios(std::vector<u64> ids);
     std::vector<nexusapp::Placeholder> placeholders;
     std::vector<nexus::mods::Candidate> mods;

@@ -12,6 +12,7 @@
 #include "ui/nexus_dialog.hpp"
 #include "ui/nexus_confirmar.hpp"
 #include "ui/option_box.hpp"
+#include "ui/sidebar.hpp"
 #include "ui/progress_box.hpp"
 #include "ui/usb_import_view.hpp"
 #include "ui/nexus_violet.hpp"
@@ -512,70 +513,274 @@ void DisplayUsbImport(){
     if(App::IsApplet()){App::Push<ui::OptionBox>("Open the Nexus Manager HOME app, or hold R while starting a game for full-memory mode, then scan USB again.","Back",[](auto){});return;}
     ScanAndPreview();
 }
-// Nexus Bacán, maqueta «Inicio que te dice qué hacer»: la revisión antes de mover
-// varios juegos de la SD al USB. A marca o desmarca, X mueve los marcados.
-void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,
-    std::function<void(std::vector<u64>,std::vector<u64>)> mover){
-    const double gb=1024.0*1024*1024;
-    auto datos=std::make_shared<std::vector<FilaLiberar>>(std::move(filas));
-    auto elegidos=std::make_shared<std::set<u64>>();
-    std::vector<ReviewRow> rows;
-    for(const auto& f:*datos){
-        if(f.propuesto)elegidos->insert(f.id);
-        char sz[32];std::snprintf(sz,sizeof(sz),"%.1f GB",double(f.bytes)/gb);
-        ReviewRow r{f.nombre,f.motivo.empty()?std::string("En la SD"):f.motivo,"",!f.movible?"ABIERTO":sz,f.propuesto?Tono::Acento:Tono::Gris};
-        r.icono=f.id;r.check=f.movible?(f.propuesto?1:0):-1;rows.push_back(std::move(r));
+// Nexus Bacán, maqueta «Elegir qué mover» (13-nov-2026): todos los juegos de la SD
+// con casilla, peso (con barrita) y hace cuánto no se abren; L/R cambian el orden
+// (más pesados, menos usados, propuestos); arriba una barra de lo marcado contra
+// lo que cabe en el USB; Y marca en lote; X mueve. Nunca deja pasarse del USB.
+class ElegirMover final:public ui::menu::MenuBase {
+    static constexpr size_t Filas=6;
+    static constexpr double GB=1024.0*1024*1024;
+    struct Item{int fila{-1};std::string grupo;};
+    std::vector<FilaLiberar> datos;std::vector<char> marcado;
+    std::vector<Item> items;size_t sel{};int orden{};
+    s64 sd_libre{};u64 usb_libre{};bool registro_ok{};u64 mayor{1};
+    std::function<void(std::vector<u64>,std::vector<u64>)> mover;
+    std::string aviso;u64 aviso_hasta{};
+    std::map<u64,int> imagenes;std::set<u64> pedidos;
+    bool Activo() const{return HasFocus()&&!ShouldPop();}
+    double Cabe() const{return std::max(0.0,double(usb_libre)-GB);}   // 1 GB de margen
+    u64 Marcado() const{u64 b=0;for(size_t i=0;i<datos.size();++i)if(marcado[i])b+=datos[i].bytes;return b;}
+    size_t CuantosMarcados() const{size_t n=0;for(auto m:marcado)n+=m!=0;return n;}
+    static std::string Hace(const FilaLiberar& f){
+        if(!f.minutos_ok)return "";
+        const u32 d=f.minutos/(60*24);
+        if(d==0)return "hoy";if(d==1)return "ayer";
+        if(d<14)return "hace "+std::to_string(d)+" días";
+        if(d<60)return "hace "+std::to_string(d/7)+" semanas";
+        if(d<365)return "hace "+std::to_string(d/30)+(d/30==1?" mes":" meses");
+        return d<730?"hace 1 año":"hace "+std::to_string(d/365)+" años";
     }
-    auto menu=std::make_unique<ReviewMenu>("Liberar espacio en la SD","Te proponemos estos  ·  A marca o desmarca","",std::move(rows));
-    menu->SetEtiquetaA("Marcar");
-    const auto textos=[datos,elegidos,sd_libre,usb_libre,gb](ReviewMenu* m){
-        u64 b=0;size_t n=0;for(const auto& f:*datos)if(elegidos->contains(f.id)){b+=f.bytes;++n;}
-        char p[64];std::snprintf(p,sizeof(p),"%.1f GB\nSE LIBERAN",double(b)/gb);m->SetPanel(p);
-        char t[520];std::snprintf(t,sizeof(t),"La SD pasa de %.1f a %.1f GB libres y el USB de %.1f a %.1f GB. Puedes marcar hasta %.1f GB más.\n\nSe copia cada juego, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven. Quedan listos para usarse también en tus otras consolas.",
-            double(sd_libre)/gb,double(sd_libre+s64(b))/gb,double(usb_libre)/gb,(double(usb_libre)-double(b))/gb,std::max(0.0,double(usb_libre)-gb-double(b))/gb);
-        m->SetNota(t);
-        m->SetPrimaryLabel(n==1?std::string("Mover 1 juego"):"Mover "+std::to_string(n)+" juegos");
-    };
-    for(size_t i=0;i<datos->size();++i){
-        const auto f=(*datos)[i];
-        if(!f.movible){menu->SetRowAction(i,[nombre=f.nombre]{App::Push<OptionBox>(nombre+" está abierto ahora\n\nCiérralo desde el menú HOME y vuelve a abrir Nexus Bacán para moverlo.","Entendido",[](auto){});});continue;}
-        menu->SetRowAction(i,[ptr=menu.get(),elegidos,datos,i,id=f.id,bytes=f.bytes,nombre=f.nombre,usb_libre,gb,textos]{
-            const bool si=!elegidos->contains(id);
-            // Al marcar, primero se mira si cabe junto con lo ya marcado (1 GB de margen en el USB).
-            if(si){
-                u64 marcado=0;for(const auto& d:*datos)if(elegidos->contains(d.id))marcado+=d.bytes;
-                const double cabe=std::max(0.0,double(usb_libre)-gb-double(marcado));
-                if(double(bytes)>cabe){
-                    char t[600];
-                    std::snprintf(t,sizeof(t),"No cabe en el USB\n\n%s ocupa %.1f GB y en el USB solo quedan %.1f GB para lo que marques (ya marcaste %.1f GB y se deja 1 GB libre).\n\nPara moverlo, desmarca otro juego hasta hacerle lugar, o libera espacio en el USB. No se marcó.",
-                        nombre.c_str(),double(bytes)/gb,cabe/gb,double(marcado)/gb);
-                    App::Push<OptionBox>(t,"Entendido",[](auto){});return;
-                }
+    void Avisar(std::string t){aviso=std::move(t);aviso_hasta=armGetSystemTick()+armNsToTicks(6'000'000'000ULL);}
+    void Armar(){
+        const int antes=sel<items.size()?items[sel].fila:-1;
+        items.clear();
+        std::vector<int> idx(datos.size());for(size_t i=0;i<idx.size();++i)idx[i]=int(i);
+        const auto por_peso=[&](int a,int b){return datos[a].bytes>datos[b].bytes;};
+        if(orden==1&&registro_ok){
+            // Agrupados por hace cuánto no se abren; dentro, el más viejo primero.
+            const char* nombres[]={"HACE MÁS DE 6 MESES","1 A 6 MESES","ESTE MES","SIN REGISTRO DE USO"};
+            std::vector<int> g[4];
+            for(int i:idx){const auto& f=datos[i];const u32 d=f.minutos/(60*24);
+                g[!f.minutos_ok?3:d>=180?0:d>=30?1:2].push_back(i);}
+            for(int k=0;k<4;++k){
+                if(g[k].empty())continue;
+                std::sort(g[k].begin(),g[k].end(),[&](int a,int b){return k==3?por_peso(a,b):datos[a].minutos>datos[b].minutos;});
+                items.push_back({-1,nombres[k]});for(int i:g[k])items.push_back({i,""});
             }
-            if(si)elegidos->insert(id);else elegidos->erase(id);
-            char sz[32];std::snprintf(sz,sizeof(sz),"%.1f GB",double(bytes)/(1024.0*1024*1024));
-            ptr->SetRowCheck(i,si);
-            ptr->SetRowPill(i,sz,si?Tono::Acento:Tono::Gris,"");
-            textos(ptr);
-        });
+        }else if(orden==2){
+            std::vector<int> p,r;for(int i:idx)(datos[i].propuesto?p:r).push_back(i);
+            std::sort(p.begin(),p.end(),por_peso);std::sort(r.begin(),r.end(),por_peso);
+            if(!p.empty()){items.push_back({-1,"PROPUESTOS"});for(int i:p)items.push_back({i,""});}
+            if(!r.empty()){items.push_back({-1,p.empty()?"EN LA SD":"LOS DEMÁS"});for(int i:r)items.push_back({i,""});}
+        }else{
+            std::sort(idx.begin(),idx.end(),por_peso);for(int i:idx)items.push_back({i,""});
+        }
+        sel=0;
+        for(size_t i=0;i<items.size();++i)if(items[i].fila==antes&&antes>=0){sel=i;break;}
+        if(sel<items.size()&&items[sel].fila<0)Mover(true);
     }
-    menu->SetPrimary("",[ptr=menu.get(),datos,elegidos,usb_libre,gb,mover]{
-        std::vector<u64> ids,rechazados;u64 b=0;
-        for(const auto& f:*datos){
-            if(elegidos->contains(f.id)){ids.push_back(f.id);b+=f.bytes;}
-            else if(f.propuesto)rechazados.push_back(f.id);
+    void Mover(bool abajo){
+        if(items.empty())return;
+        size_t s=sel;
+        do{if(abajo){if(s+1>=items.size())return;++s;}else{if(!s)return;--s;}}while(items[s].fila<0);
+        sel=s;
+    }
+    void Marcar(){
+        if(!Activo()||sel>=items.size()||items[sel].fila<0)return;
+        const int i=items[sel].fila;const auto& f=datos[i];
+        if(!f.movible){App::Push<OptionBox>(f.nombre+" está abierto ahora\n\nCiérralo desde el menú HOME y vuelve a abrir Nexus Bacán para moverlo.","Entendido",[](auto){});return;}
+        if(!marcado[i]){
+            const u64 m=Marcado();const double queda=std::max(0.0,Cabe()-double(m));
+            if(double(f.bytes)>queda){
+                char t[600];std::snprintf(t,sizeof(t),"No cabe en el USB\n\n%s ocupa %.1f GB y en el USB solo quedan %.1f GB para lo que marques (ya marcaste %.1f GB y se deja 1 GB libre).\n\nPara moverlo, desmarca otro juego hasta hacerle lugar, o libera espacio en el USB. No se marcó.",
+                    f.nombre.c_str(),double(f.bytes)/GB,queda/GB,double(m)/GB);
+                App::Push<OptionBox>(t,"Entendido",[](auto){});return;
+            }
         }
-        if(ids.empty()){App::Push<OptionBox>("No hay ningún juego marcado. Marca con A los que quieras mover.","Entendido",[](auto){});return;}
-        // Se deja 1 GB de margen en el USB.
-        if(double(b)>double(usb_libre)-gb){
-            char t[200];std::snprintf(t,sizeof(t),"No cabe en el USB\n\nFaltan %.1f GB. Desmarca alguno y vuelve a intentar. No se cambió nada.",(double(b)-double(usb_libre)+gb)/gb);
-            App::Push<OptionBox>(t,"Entendido",[](auto){});return;
+        marcado[i]=!marcado[i];
+    }
+    // Lote: deja marcados solo los que cumplen, de mayor a menor, mientras quepan.
+    struct Lote{size_t total{},caben{};u64 bytes{},bytes_caben{};std::vector<int> elegidos;std::vector<int> fuera;};
+    Lote Calcular(const std::function<bool(const FilaLiberar&)>& cumple) const{
+        Lote l;std::vector<int> c;
+        for(size_t i=0;i<datos.size();++i)if(datos[i].movible&&cumple(datos[i]))c.push_back(int(i));
+        std::sort(c.begin(),c.end(),[&](int a,int b){return datos[a].bytes>datos[b].bytes;});
+        double usado=0;
+        for(int i:c){++l.total;l.bytes+=datos[i].bytes;
+            if(usado+double(datos[i].bytes)<=Cabe()){usado+=double(datos[i].bytes);l.elegidos.push_back(i);++l.caben;l.bytes_caben+=datos[i].bytes;}
+            else l.fuera.push_back(i);}
+        return l;
+    }
+    void Aplicar(const Lote& l){
+        std::fill(marcado.begin(),marcado.end(),0);
+        for(int i:l.elegidos)marcado[i]=1;
+        if(l.fuera.empty()){char t[120];std::snprintf(t,sizeof(t),"Se marcaron %zu %s  ·  %.1f GB",l.caben,l.caben==1?"juego":"juegos",double(l.bytes_caben)/GB);Avisar(t);}
+        else if(l.fuera.size()==1){char t[260];std::snprintf(t,sizeof(t),"Se marcaron %zu de %zu  ·  %s (%.1f GB) no cabe con lo demás",l.caben,l.total,datos[l.fuera[0]].nombre.c_str(),double(datos[l.fuera[0]].bytes)/GB);Avisar(t);}
+        else{char t[200];std::snprintf(t,sizeof(t),"Se marcaron %zu de %zu  ·  los otros %zu no caben en el USB",l.caben,l.total,l.fuera.size());Avisar(t);}
+    }
+    void EnLote(){
+        if(!Activo())return;
+        auto sb=std::make_unique<Sidebar>("Marcar en lote","Se marca de mayor a menor hasta llenar lo que cabe",Sidebar::Side::RIGHT);
+        const auto desc=[](const Lote& l){
+            if(!l.total)return std::string("Ninguno en la SD");
+            char t[160];
+            if(l.caben==l.total)std::snprintf(t,sizeof(t),"%zu %s  ·  %.1f GB",l.total,l.total==1?"juego":"juegos",double(l.bytes)/GB);
+            else std::snprintf(t,sizeof(t),"%zu juegos  ·  %.1f GB  ·  caben %zu (%.1f GB)",l.total,double(l.bytes)/GB,l.caben,double(l.bytes_caben)/GB);
+            return std::string(t);
+        };
+        const auto opcion=[&](const char* titulo,std::function<bool(const FilaLiberar&)> cumple){
+            const auto l=Calcular(cumple);
+            sb->Add<SidebarEntryCallback>(titulo,[this,l]{Aplicar(l);},true,desc(l));
+        };
+        opcion("Los propuestos",[](const FilaLiberar& f){return f.propuesto;});
+        if(registro_ok){
+            opcion("Lo que no abres hace más de 6 meses",[](const FilaLiberar& f){return f.minutos_ok&&f.minutos>=180u*24*60;});
+            opcion("Lo que no abres hace más de 1 mes",[](const FilaLiberar& f){return f.minutos_ok&&f.minutos>=30u*24*60;});
         }
-        ptr->SetPop();
-        mover(std::move(ids),std::move(rechazados));
-    });
-    textos(menu.get());
-    App::Push(std::move(menu));
+        sb->Add<SidebarEntryCallback>("Llenar el USB con los más pesados",[this]{Aplicar(Calcular([](const FilaLiberar&){return true;}));},true,"Lo que más espacio libera en la SD");
+        sb->Add<SidebarEntryCallback>("Desmarcar todo",[this]{std::fill(marcado.begin(),marcado.end(),0);Avisar("No hay nada marcado");},true);
+        App::Push(std::move(sb));
+    }
+    void Confirmar(){
+        if(!Activo())return;
+        std::vector<u64> ids,rech;u64 b=0;
+        for(size_t i=0;i<datos.size();++i){
+            if(marcado[i]){ids.push_back(datos[i].id);b+=datos[i].bytes;}
+            else if(datos[i].propuesto)rech.push_back(datos[i].id);
+        }
+        if(ids.empty()){App::Push<OptionBox>("No hay ningún juego marcado. Marca con A los que quieras mover, o usa Y para marcar en lote.","Entendido",[](auto){});return;}
+        if(double(b)>Cabe()){App::Push<OptionBox>("No cabe en el USB\n\nDesmarca alguno y vuelve a intentar. No se cambió nada.","Entendido",[](auto){});return;}
+        SetPop();mover(std::move(ids),std::move(rech));
+    }
+    int Icono(NVGcontext* vg,u64 id){
+        if(pedidos.insert(id).second)title::PushAsync(id);
+        if(auto it=imagenes.find(id);it!=imagenes.end())return it->second;
+        const auto* r=title::GetAsync(id);
+        if(!r||r->status==title::NacpLoadStatus::None)return 0;
+        int h=0;
+        if(r->status==title::NacpLoadStatus::Loaded&&!r->icon.empty()){auto img=ImageLoadIcon(r->icon);if(!img.data.empty())h=nvgCreateImageRGBA(vg,img.w,img.h,0,img.data.data());}
+        imagenes[id]=h;return h;
+    }
+public:
+    ElegirMover(std::vector<FilaLiberar> filas,s64 sd,u64 usb,bool registro,int orden_inicial,std::function<void(std::vector<u64>,std::vector<u64>)> fn)
+        :MenuBase("Elegir qué mover",ui::menu::MenuFlag_None),datos(std::move(filas)),orden(orden_inicial),sd_libre(sd),usb_libre(usb),registro_ok(registro),mover(std::move(fn)){
+        marcado.resize(datos.size());
+        for(size_t i=0;i<datos.size();++i){marcado[i]=datos[i].propuesto&&datos[i].movible;mayor=std::max(mayor,datos[i].bytes);}
+        if(!registro_ok&&orden==1)orden=0;
+        Armar();
+        SetAction(Button::A,Action{"Marcar",[this]{Marcar();}});
+        SetAction(Button::B,Action{"Volver",[this]{if(Activo())SetPop();}});
+        SetAction(Button::Y,Action{"Marcar en lote",[this]{EnLote();}});
+        SetAction(Button::X,Action{[this]{Confirmar();}});   // el botón ya está dibujado
+        SetAction(Button::UP,Action{[this]{if(Activo())Mover(false);}});
+        SetAction(Button::DOWN,Action{[this]{if(Activo())Mover(true);}});
+        SetAction(Button::LEFT,Action{[this]{if(Activo())for(size_t k=0;k<Filas;++k)Mover(false);}});
+        SetAction(Button::RIGHT,Action{[this]{if(Activo())for(size_t k=0;k<Filas;++k)Mover(true);}});
+        SetAction(Button::L,Action{[this]{if(!Activo())return;orden=(orden+2)%3;if(orden==1&&!registro_ok)orden=0;Armar();}});
+        SetAction(Button::R,Action{[this]{if(!Activo())return;orden=(orden+1)%3;if(orden==1&&!registro_ok)orden=2;Armar();}});
+    }
+    ~ElegirMover() override{for(auto& [id,img]:imagenes)if(img>0)nvgDeleteImage(App::GetVg(),img);}
+    const char* GetShortTitle() const override{return "Elegir qué mover";}
+    void Update(Controller* c,TouchInfo* touch) override{
+        if(!Activo())return;
+        MenuBase::Update(c,touch);
+        if(!Activo())return;
+        if(touch->is_clicked){
+            if(touch->in_range({54,588,470,48})){Confirmar();return;}
+            const size_t ini=sel/Filas*Filas;
+            for(size_t k=ini;k<std::min(items.size(),ini+Filas);++k){
+                if(items[k].fila<0)continue;
+                if(touch->in_range({54,196+float(k-ini)*64,1172,58})){if(sel==k)Marcar();else sel=k;break;}
+            }
+        }
+    }
+    void Draw(NVGcontext* vg,Theme* theme) override{
+        MenuBase::Draw(vg,theme);
+        const auto fg=violet::Text(),muted=violet::Lilac(),acento=violet::Accent();
+        // Título, cuántos hay y los órdenes como pestañas (L/R).
+        violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Elegir qué mover");
+        {u64 total=0;for(const auto& f:datos)total+=f.bytes;
+         char t[80];std::snprintf(t,sizeof(t),"%zu %s en la SD  ·  %.0f GB",datos.size(),datos.size()==1?"juego":"juegos",double(total)/GB);
+         gfx::drawText(vg,54+violet::TitleWidth(vg,30,"ELEGIR QUÉ MOVER")+18,121,17,muted,t);}
+        {
+            const char* nombres[]={"Más pesados","Menos usados","Propuestos"};
+            float anchos[3];float total=0;
+            nvgFontSize(vg,16);
+            for(int k=0;k<3;++k){float bb[4]{};nvgTextBounds(vg,0,0,nombres[k],nullptr,bb);anchos[k]=bb[2]-bb[0]+26;total+=anchos[k]+8;}
+            float x=1226-26-total-26;
+            gfx::drawText(vg,x,121,15,muted,gfx::getButton(Button::L));x+=26;
+            for(int k=0;k<3;++k){
+                const bool on=k==orden,apagado=k==1&&!registro_ok;
+                nvgBeginPath(vg);nvgRoundedRect(vg,x,113,anchos[k],32,16);
+                if(on){nvgFillColor(vg,acento);nvgFill(vg);}else{nvgStrokeColor(vg,violet::Line());nvgStrokeWidth(vg,1);nvgStroke(vg);}
+                gfx::drawText(vg,x+anchos[k]/2,129,16,on?nvgRGB(20,15,31):apagado?violet::Line():muted,nombres[k],NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
+                x+=anchos[k]+8;
+            }
+            gfx::drawText(vg,x+4,121,15,muted,gfx::getButton(Button::R));
+        }
+        // Barra: lo marcado contra lo que cabe en el USB.
+        const u64 m=Marcado();const double cabe=Cabe();
+        {
+            char izq[120];std::snprintf(izq,sizeof(izq),"%.1f GB marcados de %.1f GB que caben en el USB",double(m)/GB,cabe/GB);
+            char der[48];std::snprintf(der,sizeof(der),"quedan %.1f GB",std::max(0.0,cabe-double(m))/GB);
+            float bb[4]{};nvgFontSize(vg,16);nvgTextBounds(vg,0,0,izq,nullptr,bb);const float wi=bb[2]-bb[0];
+            nvgTextBounds(vg,0,0,der,nullptr,bb);const float wd=bb[2]-bb[0];
+            gfx::drawText(vg,54,170,16,fg,izq,NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
+            gfx::drawText(vg,1226,170,16,muted,der,NVG_ALIGN_RIGHT|NVG_ALIGN_MIDDLE);
+            const float bx=54+wi+18,bw=1226-wd-18-bx;
+            if(bw>40){
+                gfx::drawRect(vg,bx,163,bw,14,violet::Track(),7);
+                const float p=cabe>0?float(std::min(1.0,double(m)/cabe)):0.f;
+                if(p>0)gfx::drawRect(vg,bx,163,std::max(14.f,bw*p),14,acento,7);
+            }
+        }
+        // Lista: casilla, ícono, nombre, hace cuánto, peso con barrita.
+        const size_t ini=sel/Filas*Filas;
+        const double queda=std::max(0.0,cabe-double(m));
+        for(size_t k=ini;k<std::min(items.size(),ini+Filas);++k){
+            const float y=196+float(k-ini)*64;
+            if(items[k].fila<0){
+                gfx::drawText(vg,62,y+40,15,muted,items[k].grupo.c_str(),NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
+                continue;
+            }
+            const int i=items[k].fila;const auto& f=datos[i];
+            const bool on=marcado[i];
+            const bool no_cabe=!on&&f.movible&&double(f.bytes)>queda;
+            nvgSave(vg);if(no_cabe)nvgGlobalAlpha(vg,0.45f);
+            violet::Card(vg,{54,y,1172,58},k==sel,true);
+            if(f.movible){
+                const float cx=72,cy=y+16;
+                nvgBeginPath(vg);nvgRoundedRect(vg,cx,cy,26,26,6);
+                if(on){nvgFillColor(vg,acento);nvgFill(vg);
+                    nvgBeginPath(vg);nvgMoveTo(vg,cx+6,cy+13.5f);nvgLineTo(vg,cx+11,cy+18.5f);nvgLineTo(vg,cx+20,cy+8);
+                    nvgStrokeColor(vg,nvgRGB(20,15,31));nvgStrokeWidth(vg,3);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);nvgStroke(vg);}
+                else{nvgStrokeColor(vg,muted);nvgStrokeWidth(vg,2);nvgStroke(vg);}
+            }else violet::Pill(vg,106,y+29,"ABIERTO",muted);
+            const int img=Icono(vg,f.id);
+            gfx::drawImage(vg,114,y+6,46,46,img>0?img:App::GetDefaultImage(),7);
+            nvgSave(vg);nvgIntersectScissor(vg,172,y,560,58);
+            gfx::drawText(vg,172,y+(f.motivo.empty()&&!f.propuesto?29:20),20,fg,f.nombre.c_str(),NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
+            const std::string sub=!f.movible?f.motivo:f.propuesto?"Propuesto":"";
+            if(!sub.empty())gfx::drawText(vg,172,y+42,14,muted,sub.c_str(),NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
+            nvgRestore(vg);
+            const auto hace=Hace(f);
+            if(!hace.empty()){
+                const u32 d=f.minutos/(60*24);
+                gfx::drawText(vg,760,y+29,16,d>=14?violet::Green():violet::Gold(),hace.c_str(),NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
+            }
+            char sz[32];std::snprintf(sz,sizeof(sz),"%.1f GB",double(f.bytes)/GB);
+            gfx::drawText(vg,1206,y+22,18,fg,sz,NVG_ALIGN_RIGHT|NVG_ALIGN_MIDDLE);
+            gfx::drawRect(vg,1016,y+38,190,6,violet::Track(),3);
+            gfx::drawRect(vg,1016,y+38,std::max(6.f,190.f*float(double(f.bytes)/double(mayor))),6,on?acento:violet::Line(),3);
+            nvgRestore(vg);
+        }
+        if(items.empty())gfx::drawText(vg,640,380,22,muted,"No hay juegos en la SD para mover",NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
+        // Botón principal abajo a la izquierda y, a su lado, el aviso del último lote.
+        const size_t n=CuantosMarcados();
+        char b[96];
+        if(n)std::snprintf(b,sizeof(b),"%s  Mover %zu %s  ·  %.1f GB",gfx::getButton(Button::X),n,n==1?"juego":"juegos",double(m)/GB);
+        else std::snprintf(b,sizeof(b),"%s  Mover",gfx::getButton(Button::X));
+        nexusdialog::Button(vg,{54,588,470,48},b,n>0);
+        if(!aviso.empty()&&armGetSystemTick()<aviso_hasta){
+            nvgSave(vg);nvgIntersectScissor(vg,544,588,682,48);
+            gfx::drawText(vg,560,612,16,violet::Gold(),aviso.c_str(),NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
+            nvgRestore(vg);
+        }
+    }
+};
+void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,bool registro_ok,int orden,
+    std::function<void(std::vector<u64>,std::vector<u64>)> mover){
+    App::Push<ElegirMover>(std::move(filas),sd_libre,usb_libre,registro_ok,orden,std::move(mover));
 }
 // Nexus Bacán: «Llevar el USB a otra consola», directo desde Ayuda y opciones.
 void DisplayUsbPrepare(){

@@ -25,8 +25,10 @@ extern std::function<void()> g_ports_usb;
 extern std::function<std::vector<std::string>()> g_ports_en_usb;
 // Nexus Bacán, Inicio: «Liberar espacio en la SD». Filas propuestas ya marcadas;
 // X llama a `mover` con los marcados (en orden) y los propuestos que se desmarcaron.
-struct FilaLiberar{u64 id{};std::string nombre,motivo;u64 bytes{};bool propuesto{},movible{true};};
-void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,
+// Maqueta «Elegir qué mover»: todos los juegos de la SD, ordenados por peso, por
+// uso o propuestos primero, con la barra de lo que cabe y «marcar en lote».
+struct FilaLiberar{u64 id{};std::string nombre,motivo;u64 bytes{};bool propuesto{},movible{true};u32 minutos{};bool minutos_ok{};};
+void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,bool registro_ok,int orden,
     std::function<void(std::vector<u64> mover,std::vector<u64> rechazados)> mover);
 bool PrepararAlMover();
 void FijarPrepararAlMover(bool si);
