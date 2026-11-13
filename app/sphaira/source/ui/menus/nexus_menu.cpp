@@ -555,7 +555,9 @@ void Menu::ArmarVista(){
         const auto clave=[&](size_t i){std::string t=games[i].name;for(auto& c:t)c=(char)std::tolower((unsigned char)c);return t;};
         std::stable_sort(vista.begin(),vista.end(),[&](size_t a,size_t b){return clave(a)<clave(b);});
     }
-    if(filtro==2&&!vista.empty())vista.insert(vista.begin(),kVarios);
+    // «Mover varios al USB» arriba en Todos, Juegos y SD, si hay algo en la SD que se pueda mover.
+    if(filtro<=2&&std::any_of(vista.begin(),vista.end(),[&](size_t i){return PasaFiltro(games[i],2)&&!Fijo(games[i])&&games[i].forwarder_path.empty();}))
+        vista.insert(vista.begin(),kVarios);
     if(selected>=vista.size())selected=vista.empty()?0:vista.size()-1;
 }
 void Menu::OrdenarYMostrar(){
