@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
 #include <functional>
+#include <set>
 #include <string>
 #include <vector>
 #include "nexus/usb_import_scan.hpp"
@@ -13,7 +14,7 @@ struct UsbImportResult {
     std::string detail,report_path;
 };
 Result UsbImportPending(bool& pending);
-Result ImportUsbLibrary(ui::ProgressBox*,const UsbImportScan&,UsbImportResult&);
+Result ImportUsbLibrary(ui::ProgressBox*,const UsbImportScan&,UsbImportResult&,const std::set<u64>* excluir);
 Result RestoreUsbImport(ui::ProgressBox*,UsbImportResult&);
 void DisplayUsbImport();
 void DisplayUsbPrepare();

@@ -79,6 +79,10 @@ public:
     // Etiqueta arriba a la derecha («3 se pueden agregar», «Listo para viajar»).
     void SetEtiqueta(std::string texto,Tono tono){etiqueta=std::move(texto);etiqueta_tono=tono;}
     void SetRowAction(size_t i,std::function<void()> accion){if(i<rows.size())rows[i].accion=std::move(accion);}
+    void SetPrimaryLabel(std::string label){primary_label=std::move(label);}
+    // Y abre el detalle de la fila aunque A haga otra cosa (marcar/desmarcar).
+    void SetDetallesEnY(){SetAction(Button::Y,Action{"Detalles",[this]{if(Active()&&selected<rows.size()&&!rows[selected].detail.empty())App::Push<OptionBox>(rows[selected].detail,"Volver",[](auto){});}});}
+    void SetBoton(Button b,const std::string& label,std::function<void()> fn){SetAction(b,Action{label,[this,fn=std::move(fn)]{if(Active())fn();}});}
     void SetRowPill(size_t i,std::string pill,Tono tono,std::string resumen){if(i<rows.size()){rows[i].pill=std::move(pill);rows[i].tono=tono;rows[i].resumen=std::move(resumen);}}
     // Texto grande del panel de la derecha (por defecto, el resumen).
     void SetPanel(std::string text){panel=std::move(text);}
@@ -386,6 +390,7 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     size_t n[4]{};
     for(const auto app:orden)++n[std::min(familias[app].estado,3)];
     std::stable_sort(orden.begin(),orden.end(),[&](u64 a,u64 b){return familias[a].estado<familias[b].estado;});
+    size_t ocultos=0;std::vector<std::pair<size_t,u64>> agregables;  // fila y juego de lo que se puede agregar
     for(const auto app:orden){
         const auto& f=familias[app];
         std::string partes=f.juego?"juego":"";
@@ -396,21 +401,23 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         static const char* sub[]={"se agrega sin copiar nada y se juega desde el USB","probablemente comprado en la eShop de otra consola: A para ver qué hacer","falta algo en el USB: A para ver qué","ya aparece en esta consola"};
         static const Tono tono[]={Tono::Acento,Tono::Dorado,Tono::Dorado,Tono::Gris};
         static const char* resumen[]={
-            "Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nTus partidas de esta consola no cambian.",
-            "Probablemente se compró en la eShop de otra consola: su permiso está atado a esa consola. Instálalo aquí desde su archivo original.\n\nA muestra el detalle.",
-            "Falta algo de este juego en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: Ayuda y opciones › Tu USB › Limpiar restos.\n\nA muestra qué falta.",
+            "Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.",
+            "Probablemente se compró en la eShop de otra consola: su permiso está atado a esa consola. Instálalo aquí desde su archivo original.\n\nY muestra el detalle.",
+            "Falta algo de este juego en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: Ayuda y opciones › Tu USB › Limpiar restos.\n\nY muestra qué falta.",
             "Ya está en esta consola. No hace falta hacer nada."};
         const int e=std::min(f.estado,3);
+        // Lo que no se reconoce no es un juego que se pueda agregar: va solo al informe técnico (R).
+        if(f.nombre=="Contenido que no se reconoce"){++ocultos;continue;}
         ReviewRow fila{f.nombre,(partes.empty()?std::string():partes+"  ·  ")+sub[e],f.detalle,pill[e],tono[e]};
-        if(f.nombre!="Contenido que no se reconoce")fila.icono=app;
+        fila.icono=app;
         fila.resumen=resumen[e];
+        if(e==0)agregables.push_back({rows.size(),app});
         rows.push_back(std::move(fila));
     }
     // Ports con forwarder (carpeta .nro en el USB): no se registran como juego;
     // en otra consola se les crea el acceso del HOME. Lo resuelve el menú principal.
     if(g_ports_usb){ReviewRow fila{"Ports del USB","Crea en esta consola el acceso de los ports que están en el USB","","ABRIR",Tono::Acento,g_ports_usb};
         fila.resumen="Los ports con acceso directo (FIFA Street, Sheep Raider…) viajan dentro del USB con sus partidas y ajustes.\n\nA busca los que esta consola todavía no tiene y les crea el acceso en el HOME.";rows.push_back(std::move(fila));}
-    rows.push_back({"Detalles técnicos de la revisión","Para soporte: lo que encontró la revisión, tal cual",details});
     std::string summary,note,panel;
     if(scan->titles.empty()){
         summary=(scan->nca_files||scan->unreadable_ncas)?"hay archivos, pero ningún juego que se pueda leer":"no hay juegos instalados en el USB";
@@ -429,13 +436,34 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     menu->SetPanel(panel);
     if(n[0])menu->SetEtiqueta(std::to_string(n[0])+(n[0]==1?" se puede agregar":" se pueden agregar"),Tono::Acento);
     else if(!scan->titles.empty()&&!(n[1]+n[2]))menu->SetEtiqueta("Todo en orden",Tono::Acento);
-    menu->SetSecondary("Llevar a otra consola",[scan]{PreparationHelp(scan);});
-    if(counts.ready&&plan.summary.repairable_games)menu->SetPrimary(plan.summary.repairable_games==1?std::string("Agregar 1 juego"):"Agregar "+std::to_string(plan.summary.repairable_games)+" juegos",[scan,counts,families=plan.summary.repairable_games,ptr=menu.get()]{
+    // Maqueta: A marca o desmarca, Y detalles, X agrega (botón del panel), L lleva a otra consola, R el informe técnico.
+    menu->SetDetallesEnY();
+    menu->SetBoton(Button::L,"Llevar a otra consola",[scan]{PreparationHelp(scan);});
+    if(ocultos)details+="\n\nContenido que no se reconoce: "+std::to_string(ocultos)+" (no se muestra en la lista).";
+    menu->SetBoton(Button::R,"Informe técnico",[details]{App::Push<OptionBox>(details,"Volver",[](auto){});});
+    auto elegidos=std::make_shared<std::set<u64>>();
+    for(const auto& [fila,app]:agregables)elegidos->insert(app);
+    const auto etiqueta=[](size_t n){return n==1?std::string("Agregar 1 juego"):"Agregar "+std::to_string(n)+" juegos";};
+    for(const auto& [fila,app]:agregables){
+        menu->SetRowAction(fila,[ptr=menu.get(),elegidos,fila=fila,app=app,etiqueta]{
+            const bool si=!elegidos->contains(app);
+            if(si)elegidos->insert(app);else elegidos->erase(app);
+            ptr->SetRowPill(fila,si?"SE PUEDE AGREGAR":"NO SE AGREGA",si?Tono::Acento:Tono::Gris,si?
+                "Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.":
+                "No se va a agregar. A lo vuelve a marcar.");
+            ptr->SetPrimaryLabel(etiqueta(elegidos->size()));
+        });
+    }
+    auto todos=std::make_shared<std::vector<u64>>();for(const auto& [fila,app]:agregables)todos->push_back(app);
+    if(counts.ready&&plan.summary.repairable_games)menu->SetPrimary(etiqueta(elegidos->size()),[scan,counts,elegidos,todos,ptr=menu.get()]{
+        if(elegidos->empty()){App::Push<OptionBox>("No hay ningún juego marcado. Marca con A los que quieras agregar.","Entendido",[](auto){});return;}
+        auto excluir=std::make_shared<std::set<u64>>();for(const auto app:*todos)if(!elegidos->contains(app))excluir->insert(app);
+        const size_t families=elegidos->size();
         auto consumed=std::make_shared<bool>();
-        App::Push<OptionBox>("¿Agregar "+std::to_string(families)+(families==1?" juego al HOME?\n\n":" juegos al HOME?\n\n")+"Primero se comprueban los archivos del USB y se respaldan los registros de esta consola. No se copia ni se borra ningún juego ni partida. Lo que no esté completo se salta y aparece en el reporte.\n\nNo saques la SD ni el USB. Al terminar, reinicia la consola una vez.","Cancelar","Agregar",0,[scan,ptr,consumed](auto choice){
+        App::Push<OptionBox>("¿Agregar "+std::to_string(families)+(families==1?" juego al HOME?\n\n":" juegos al HOME?\n\n")+"Primero se comprueban los archivos del USB y se respaldan los registros de esta consola. No se copia ni se borra ningún juego ni partida. Lo que no esté completo se salta y aparece en el reporte.\n\nNo saques la SD ni el USB. Al terminar, reinicia la consola una vez.","Cancelar","Agregar",0,[scan,ptr,consumed,excluir](auto choice){
             if(*consumed)return;*consumed=true;
             if(!choice||*choice!=1||ptr->ShouldPop())return;ptr->SetPop();auto result=std::make_shared<UsbImportResult>();
-            App::Push<ProgressBox>(0,"Add games to HOME","Verifying and registering existing files",[scan,result](ProgressBox* p){return ImportUsbLibrary(p,*scan,*result);},[result](Result rc){
+            App::Push<ProgressBox>(0,"Add games to HOME","Verifying and registering existing files",[scan,result,excluir](ProgressBox* p){return ImportUsbLibrary(p,*scan,*result,excluir.get());},[result](Result rc){
                 if(R_FAILED(rc)&&result->detail.empty())result->detail="The import could not finish. Review the diagnostic and per-item outcomes before trying again.";
                 ResultPage(result,rc);
             },ProgressBoxOption::None,nexus::safety::Operation::MayWrite);

@@ -303,7 +303,7 @@ Result RestoreUsbImport(ui::ProgressBox* p,UsbImportResult& out){
     if(R_FAILED(result)&&out.detail.empty())out.detail=core::FailureDetail(d.step,result);
     return result;
 }
-Result ImportUsbLibrary(ui::ProgressBox* p,const UsbImportScan& scan,UsbImportResult& out){
+Result ImportUsbLibrary(ui::ProgressBox* p,const UsbImportScan& scan,UsbImportResult& out,const std::set<u64>* excluir=nullptr){
     out={};Disk d;d.progress=p;d.generation=scan.generation;
     const auto operation=[&]()->Result{
     R_UNLESS(p&&scan.complete&&scan.generation,nexus::Invalid);
@@ -316,7 +316,14 @@ Result ImportUsbLibrary(ui::ProgressBox* p,const UsbImportScan& scan,UsbImportRe
     const auto plan=PlanUsbLibrary(scan);
     std::set<const UsbImportTitle*> handled;
     for(size_t i=0;i<scan.titles.size();++i){const auto& row=scan.titles[i];
-        if(plan.selected[i])groups[row.record.application_id].push_back(&row);
+        // Nexus Bacán: el usuario puede desmarcar un juego entero (con su actualización
+        // y DLC). Cada familia se registra por separado, así que dejarla fuera no
+        // cambia nada de las demás.
+        if(plan.selected[i]&&excluir&&excluir->contains(row.record.application_id)){
+            handled.insert(&row);++out.skipped;
+            out.entries.push_back("Skipped: "+Label(row)+" - Not chosen. No registration changes were made for this game.");
+        }
+        else if(plan.selected[i])groups[row.record.application_id].push_back(&row);
         else {
             handled.insert(&row);++out.skipped;
             const auto reason=!plan.family_reason[i].empty()?plan.family_reason[i]+" No registration changes will be made for this family.":

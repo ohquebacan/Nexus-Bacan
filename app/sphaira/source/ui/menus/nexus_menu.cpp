@@ -288,11 +288,14 @@ bool Menu::PasaFiltro(const nexusapp::Game& g,int f) const{
     // Sin revisar y sin marca de USB: casi seguro en la SD (o en la consola).
     const bool en_sd=(!g.forwarder_path.empty()&&!g.usb_forwarder)||
         (!atajo&&(g.location_checked?g.bytes[0]!=0:g.badge_state==0));
+    // Un port (acceso a un juego en /switch) es un juego más para el usuario: va en
+    // Juegos y se mueve igual. Apps reúne solo herramientas y accesos del sistema.
+    const bool port=!g.forwarder_path.empty()&&!Protegido(g);
     switch(f){
-        case 1:return !atajo;
+        case 1:return !atajo||port;
         case 2:return en_sd;
         case 3:return en_usb;
-        case 4:return atajo;
+        case 4:return atajo&&!port;
         default:return true;
     }
 }
@@ -1386,7 +1389,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Installed games");
         {
             // Filtros como pestañas (L/R), con cuántos hay en cada uno.
-            const char* nombres[]={"Todos","Juegos","SD","USB","Accesos"};
+            const char* nombres[]={"Todos","Juegos","SD","USB","Apps"};
             float tx=54+violet::TitleWidth(vg,30,"TUS JUEGOS")+26;
             gfx::drawText(vg,tx,122,15,muted,gfx::getButton(Button::L));
             tx+=30;
@@ -1474,10 +1477,9 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             while(size>15 && violet::TitleWidth(vg,size,upper.c_str())>nw)size-=1;
             if(violet::TitleWidth(vg,size,upper.c_str())<=nw)violet::TitleText(vg,detail.x+132,detail.y+24,size,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,game.name);
             else nexusdialog::Body(vg,{detail.x+132,detail.y+20,nw,54},game.name.c_str(),19);
-            char idl[48];
-            if(game.homebrew_path.empty()&&game.forwarder_path.empty()&&game.id)std::snprintf(idl,sizeof(idl),"%016lX",(unsigned long)game.id);
-            else std::snprintf(idl,sizeof(idl),"%s",!game.homebrew_path.empty()?"app del USB":"acceso directo");
-            gfx::drawText(vg,detail.x+132,detail.y+60,15,muted,idl);
+            // Qué es, en una palabra (el ID queda en Manage › información).
+            const char* tipo=!game.homebrew_path.empty()?"app del USB":!game.forwarder_path.empty()?(Protegido(game)?"app o herramienta":"port"):"juego";
+            gfx::drawText(vg,detail.x+132,detail.y+60,15,muted,tipo);
             std::string pill;NVGcolor pill_colour;
             if(pill_of(game,pill,pill_colour)){
                 nvgSave(vg);nvgFontSize(vg,15);float b[4]{};nvgTextBounds(vg,0,0,pill.c_str(),nullptr,b);nvgRestore(vg);
