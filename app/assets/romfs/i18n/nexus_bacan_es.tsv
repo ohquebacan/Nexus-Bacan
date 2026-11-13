@@ -1833,9 +1833,9 @@ This system has no ticket.	Esta consola no tiene ticket.
 Try the original SD card and original emuMMC/sysMMC, or reinstall from your original backup.	Prueba con la SD y el emuMMC/sysMMC originales, o reinstala desde tu respaldo original.
 Game files, saves and system registration were not changed.	No cambiaron los juegos, las partidas ni los registros de la consola.
 Existing ticket archives were not overwritten.	No se sobrescribieron los tickets que ya estaban guardados.
-Ready to prepare	Listo para preparar
-Already prepared	Ya preparado
-Needs original backup	Necesita el respaldo original
+Ready to prepare	Se puede preparar
+Already prepared	Listo para viajar
+Needs original backup	Solo en esta consola
 small ticket/certificate copies will be saved on USB.	copias chicas de tickets o certificados se guardarán en el USB.
 Game files and saves will not be copied.	No se copian juegos ni partidas.
 Use the drive with another SD card or emuMMC/sysMMC on this same Switch, then choose Use games from this USB.	Usa el disco con otra SD o emuMMC/sysMMC de esta misma Switch y elige «Usar los juegos de este USB».

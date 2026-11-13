@@ -88,7 +88,8 @@ public:
         const auto first=selected/PageRows*PageRows;
         for(size_t i=first;i<std::min(rows.size(),first+PageRows);++i){
             const auto box=Row(i);violet::Card(vg,box,i==selected,true);
-            const float derecha=rows[i].pill.empty()?22:170;
+            // Espacio para la etiqueta de la derecha según su largo («NECESITA SU ARCHIVO»).
+            const float derecha=rows[i].pill.empty()?22:std::max(170.f,[&]{float bb[4]{};nvgFontSize(vg,15);nvgTextBounds(vg,0,0,rows[i].pill.c_str(),nullptr,bb);return bb[2]-bb[0]+70.f;}());
             nvgSave(vg);nvgIntersectScissor(vg,box.x+18,box.y+4,box.w-18-derecha,box.h-8);
             DrawLine(vg,box.x+18,box.y+8,22,fg,rows[i].title,box.w-18-derecha);
             DrawLine(vg,box.x+18,box.y+37,16,muted,rows[i].subtitle,box.w-18-derecha);nvgRestore(vg);
@@ -192,7 +193,25 @@ void RestoreBackup(ReviewMenu* owner){
         },ProgressBoxOption::None,nexus::safety::Operation::MayWrite);
     });
 }
+void ResultDetails(std::shared_ptr<UsbImportResult> result,Result rc);
+// Maqueta «Un USB, varias consolas»: si salió bien, una pantalla de listo con
+// reiniciar ahora; el detalle técnico queda a un botón.
 void ResultPage(std::shared_ptr<UsbImportResult> result,Result rc){
+    if(R_SUCCEEDED(rc)&&!result->pending&&!result->rolled_back&&result->imported){
+        std::string text="Listo ✓\n\nSe agregaron a esta consola "+std::to_string(result->imported)+(result->imported==1?" elemento":" elementos")+" del USB (juego, actualizaciones y DLC).";
+        if(result->skipped)text+="\n\n"+std::to_string(result->skipped)+(result->skipped==1?" no se agregó":" no se agregaron")+": míralos en Detalles.";
+        text+="\n\nYa están en el menú HOME con la marca USB. Reinicia una vez para que se puedan abrir. No se copió ni se borró ningún juego ni partida.";
+        auto consumed=std::make_shared<bool>();
+        App::Push<OptionBox>(text,"Detalles","Reiniciar ahora",1,[consumed,result,rc](auto choice){
+            if(*consumed)return;*consumed=true;
+            if(choice&&*choice==1){if(R_SUCCEEDED(spsmInitialize()))spsmShutdown(true);return;}
+            if(choice&&*choice==0)ResultDetails(result,rc);
+        });
+        return;
+    }
+    ResultDetails(result,rc);
+}
+void ResultDetails(std::shared_ptr<UsbImportResult> result,Result rc){
     const auto heading=result->pending?"Recovery needed":result->rolled_back?"Previous registration restored":R_FAILED(rc)?"Adding games stopped":"USB import complete";
     const auto summary="Added: "+std::to_string(result->imported)+" items  /  Not added: "+std::to_string(result->skipped)+" items";
     const auto note=result->pending?"Keep the backups. Restore them before installing or moving anything.":result->restart?"Fully restart the Switch before playing or making more changes.":"Choose a result below to see exactly what happened.";
@@ -228,8 +247,8 @@ void PrepareForAnotherCard(std::shared_ptr<UsbImportScan> scan){
         if(R_FAILED(rc)||!plan->complete){App::Push<OptionBox>(Failure("Preparation check could not finish.",plan->detail,rc,"No setup files were saved. Keep the original game backup and review the diagnostic before retrying."),"Back",[](auto){});return;}
         std::vector<ReviewRow> rows{{"What preparation does","Use the original SD card/system where these games work",UsbTicketPreparePreview(*plan)+"\n\nPreparation copies only supported game-permission files. It does not copy games or saves. Games that cannot be prepared need your original backup."}};
         for(const auto& item:plan->titles)rows.push_back({view::OutcomeTitle(item.name),UsbTicketPrepareStatusText(item.status),item.name+"\n"+UsbTicketPrepareStatusText(item.status)+"\n\n"+item.reason+"\n\n"+item.identity});
-        auto menu=std::make_unique<ReviewMenu>("Prepare USB for another SD card",std::to_string(plan->tickets_to_save)+" permission files can be saved","Game files and saves stay where they are.",std::move(rows));
-        if(plan->tickets_to_save)menu->SetPrimary("Save preparation",[plan,ptr=menu.get()]{
+        auto menu=std::make_unique<ReviewMenu>("Llevar el USB a otra consola",std::to_string(plan->tickets_to_save)+(plan->tickets_to_save==1?" permiso por guardar":" permisos por guardar"),"Se guarda en el USB el permiso de cada juego. Los juegos y las partidas no se mueven. «Solo en esta consola»: en la otra hará falta su archivo original.",std::move(rows));
+        if(plan->tickets_to_save)menu->SetPrimary("Preparar los que faltan",[plan,ptr=menu.get()]{
             auto consumed=std::make_shared<bool>();
             App::Push<OptionBox>("Save "+std::to_string(plan->tickets_to_save)+" supported permission files on USB?\n\nUse the original SD card/system where the games work. Existing copies are kept. Game files, saves and current registrations are unchanged.\n\nKeep the USB connected until it finishes.","Cancel","Save on USB",0,[plan,ptr,consumed](auto choice){
                 if(*consumed)return;*consumed=true;
@@ -245,7 +264,7 @@ void PrepareForAnotherCard(std::shared_ptr<UsbImportScan> scan){
 }
 void PreparationHelp(std::shared_ptr<UsbImportScan> scan){
     auto consumed=std::make_shared<bool>();
-    App::Push<OptionBox>("Need permissions on a new SD card/system?\n\n1. Start the original SD card/system where these USB games work.\n2. Scan the USB here, then choose Prepare USB and save the supported permissions.\n3. Boot the new SD card/system, scan again and add the ready games.\n\nIf the original system is unavailable, or a permission cannot be saved, reinstall that game from your original backup. Games and saves are not copied by this tool.","Back","Check preparation",0,[scan,consumed](auto choice){if(*consumed)return;*consumed=true;if(choice&&*choice==1)PrepareForAnotherCard(scan);});
+    App::Push<OptionBox>("Un USB, varias consolas\n\nTus juegos van en el USB y cada consola los agrega con un botón.\n\n1. Aquí, en la consola donde funcionan: «Preparar» guarda en el USB el permiso de cada juego. No copia juegos ni partidas.\n2. Conecta el USB en la otra consola (con Nexus Bacán), abre Juegos del USB y elige Agregar.\n3. Reinicia y juega.\n\nViajan los juegos, sus actualizaciones y DLC. Las partidas no: cada consola tiene las suyas. Lo comprado en la eShop de otra consola probablemente no viaja: necesita su archivo original.","Volver","Revisar la preparación",0,[scan,consumed](auto choice){if(*consumed)return;*consumed=true;if(choice&&*choice==1)PrepareForAnotherCard(scan);});
 }
 void Preview(std::shared_ptr<UsbImportScan> scan){
     const auto plan=PlanUsbLibrary(*scan);
@@ -284,8 +303,9 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         std::string partes=f.juego?"juego":"";
         if(f.act)partes+=partes.empty()?"actualización":" + actualización";
         if(f.dlc)partes+=partes.empty()?"DLC":" + DLC";
-        static const char* pill[]={"LISTO","FALTA PERMISO","REVISAR","YA ESTÁ"};
-        static const char* sub[]={"se agrega al HOME y se juega desde el USB","falta el permiso del juego: A para ver cómo","falta algo en el USB: A para ver qué","ya aparece en esta consola"};
+        // Maqueta «Un USB, varias consolas»: tres palabras claras; lo técnico, en Detalles.
+        static const char* pill[]={"SE PUEDE AGREGAR","NECESITA SU ARCHIVO","INCOMPLETO","YA ESTÁ"};
+        static const char* sub[]={"se agrega sin copiar nada y se juega desde el USB","probablemente comprado en la eShop de otra consola: A para ver qué hacer","falta algo en el USB: A para ver qué","ya aparece en esta consola"};
         static const Tono tono[]={Tono::Acento,Tono::Dorado,Tono::Dorado,Tono::Gris};
         const int e=std::min(f.estado,3);
         rows.push_back({f.nombre,(partes.empty()?std::string():partes+"  ·  ")+sub[e],f.detalle,pill[e],tono[e]});
@@ -297,18 +317,18 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         panel="NADA QUE\nAGREGAR";
         note="Esto sirve para juegos que ya están instalados en el USB, por ejemplo desde otra SD o consola. Para archivos NSP, NSZ, XCI o XCZ usa Instalar.";
     }else{
-        char t[160];std::snprintf(t,sizeof(t),"%zu listos  ·  %zu por revisar  ·  %zu ya están",n[0],n[1]+n[2],n[3]);summary=t;
-        if(n[0]){panel=std::to_string(n[0])+(n[0]==1?" LISTO":" LISTOS");if(n[1]+n[2])panel+="\n"+std::to_string(n[1]+n[2])+" POR REVISAR";
-            note="Los listos aparecen en el menú HOME y se juegan desde el USB. Al terminar hay que reiniciar la consola una vez. Nada se borra ni se cambia sin tu OK.";}
+        char t[160];std::snprintf(t,sizeof(t),"%zu se pueden agregar  ·  %zu no  ·  %zu ya están",n[0],n[1]+n[2],n[3]);summary=t;
+        if(n[0]){panel=std::to_string(n[0])+(n[0]==1?" SE PUEDE\nAGREGAR":" SE PUEDEN\nAGREGAR");
+            note="Se registran en esta consola con el permiso que viene en el USB. No se copia nada: siguen en el USB. Al terminar se reinicia una vez. Tus partidas de esta consola no cambian.";}
         else if(n[1]+n[2]){panel=std::to_string(n[1]+n[2])+" POR REVISAR";
             note="Tienen algo incompleto en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: puedes borrar esos restos en Ayuda y opciones > Limpiar restos.";
-            if(n[1])note+=" Los que dicen FALTA PERMISO vienen de otra SD o consola: Y Preparar el USB explica qué hacer.";}
+            if(n[1])note+=" Los que dicen NECESITA SU ARCHIVO: en la consola donde funcionan, usa Y Llevar a otra consola; si no se puede, instálalos desde su archivo original.";}
         else{panel="TODO\nEN ORDEN";note="Todo lo que hay en el USB ya aparece en esta consola. No hace falta hacer nada.";}
     }
-    auto menu=std::make_unique<ReviewMenu>(n[0]?"Este USB trae juegos":"Juegos del USB",summary,note,std::move(rows));
+    auto menu=std::make_unique<ReviewMenu>("Juegos del USB",summary,note,std::move(rows));
     menu->SetPanel(panel);
-    menu->SetSecondary("Preparar el USB",[scan]{PreparationHelp(scan);});
-    if(counts.ready&&plan.summary.repairable_games)menu->SetPrimary("Agregar al HOME",[scan,counts,families=plan.summary.repairable_games,ptr=menu.get()]{
+    menu->SetSecondary("Llevar a otra consola",[scan]{PreparationHelp(scan);});
+    if(counts.ready&&plan.summary.repairable_games)menu->SetPrimary(plan.summary.repairable_games==1?std::string("Agregar 1 juego"):"Agregar "+std::to_string(plan.summary.repairable_games)+" juegos",[scan,counts,families=plan.summary.repairable_games,ptr=menu.get()]{
         auto consumed=std::make_shared<bool>();
         App::Push<OptionBox>("¿Agregar "+std::to_string(families)+(families==1?" juego al HOME?\n\n":" juegos al HOME?\n\n")+"Primero se comprueban los archivos del USB y se respaldan los registros de esta consola. No se copia ni se borra ningún juego ni partida. Lo que no esté completo se salta y aparece en el reporte.\n\nNo saques la SD ni el USB. Al terminar, reinicia la consola una vez.","Cancelar","Agregar",0,[scan,ptr,consumed](auto choice){
             if(*consumed)return;*consumed=true;
@@ -321,7 +341,7 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     });
     App::Push(std::move(menu));
 }
-void ScanAndPreview(){
+void ScanAndPreview(bool preparar=false){
     auto scan=std::make_shared<UsbImportScan>();auto pending=std::make_shared<bool>();
     App::Push<ProgressBox>(0,"Scan USB games","Checking previous setup, then reading installed games",[scan,pending](ProgressBox* p)->Result{
         R_TRY(p->ShouldExitResult());
@@ -329,13 +349,13 @@ void ScanAndPreview(){
         if(R_FAILED(checked)){scan->detail="Could not check for an interrupted import on this SD card. No library changes were made. Keep any existing import backup folders.";return checked;}
         if(*pending)return 0;
         return ScanUsbImports(p,*scan);
-    },[scan,pending](Result rc){
+    },[scan,pending,preparar](Result rc){
         if(*pending){
             auto menu=std::make_unique<ReviewMenu>("Finish recovery first","An earlier USB import was interrupted","Restore its backup before adding, installing or moving games.",std::vector<ReviewRow>{{"Why recovery is needed","Your USB game files and saves remain in place","An earlier import has a saved recovery journal. Restore the previous registration and routing before making more changes. Keep all import backup folders.\n\nFully restart the Switch after restoration. Game permissions already installed remain installed."}});
             menu->SetPrimary("Restore backup",[ptr=menu.get()]{RestoreBackup(ptr);});App::Push(std::move(menu));return;
         }
         if(R_FAILED(rc)||!scan->complete){App::Push<OptionBox>(Failure("The USB scan could not finish.",scan->detail,rc,"No library changes were made. Review the diagnostic before retrying."),"Back",[](auto){});return;}
-        Preview(scan);
+        if(preparar)PrepareForAnotherCard(scan);else Preview(scan);
     },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
 }
 }
@@ -343,5 +363,11 @@ void DisplayUsbImport(){
     StopUsbLibraryStartupCheck();
     if(App::IsApplet()){App::Push<ui::OptionBox>("Open the Nexus Manager HOME app, or hold R while starting a game for full-memory mode, then scan USB again.","Back",[](auto){});return;}
     ScanAndPreview();
+}
+// Nexus Bacán: «Llevar el USB a otra consola», directo desde Ayuda y opciones.
+void DisplayUsbPrepare(){
+    StopUsbLibraryStartupCheck();
+    if(App::IsApplet()){App::Push<ui::OptionBox>("Open the Nexus Manager HOME app, or hold R while starting a game for full-memory mode, then scan USB again.","Back",[](auto){});return;}
+    ScanAndPreview(true);
 }
 }

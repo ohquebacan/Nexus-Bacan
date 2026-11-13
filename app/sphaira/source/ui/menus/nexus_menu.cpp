@@ -829,7 +829,8 @@ void Menu::Updates(){
                 });
             },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
         });
-        g->Add<SidebarEntryCallback>("Juegos del USB y otra consola",[this]{OpenUsbRepair();},false,"Agrega lo que ya está en el USB o prepáralo para usarlo en otra consola");
+        g->Add<SidebarEntryCallback>("Agregar juegos del USB",[this]{OpenUsbRepair();},false,"Los que trae el USB de otra consola o de antes");
+        g->Add<SidebarEntryCallback>("Llevar el USB a otra consola",[]{nexusapp::DisplayUsbPrepare();},false,"Guarda en el USB el permiso de cada juego");
         g->Add<SidebarEntryCallback>("Reparar la biblioteca del USB",[this]{RecoverUsbIndexes();});
         g->Add<SidebarEntryCallback>("Limpiar restos de movimientos cancelados",[this]{LimpiarRestos();});
         g->Add<SidebarEntryCallback>("Limpiar instalaciones a medias",[this]{CleanupTargets();});
@@ -858,6 +859,9 @@ void Menu::Updates(){
         auto g=std::make_unique<Sidebar>("Ayuda","Cómo se usa y versión",Sidebar::Side::RIGHT);
         g->Add<SidebarEntryCallback>("Cómo usar Nexus Bacán",[]{
             App::Push<OptionBox>("Cómo se usa\n\nTus juegos: X mueve el juego elegido, A abre más opciones, L/R cambian el filtro e izquierda/derecha la página.\n\nInstalar: busca un NSP, NSZ, XCI o XCZ en la SD o el USB y elige dónde instalarlo. El archivo original se queda.\n\nArchivos: copia, corta, pega o borra en la SD y el USB. X abre las acciones.\n\nMás: pasar a la PC, cartuchos, homebrew, respaldos, mods y ayuda.\n\nB vuelve y + sale. No desconectes nada durante un traspaso.","Cerrar",[](auto){});
+        });
+        g->Add<SidebarEntryCallback>("Un USB, varias consolas",[]{
+            App::Push<OptionBox>("Un USB, varias consolas\n\nTus juegos van en el USB y cada consola los agrega con un botón.\n\n1. En la consola donde funcionan: Tu USB › Llevar el USB a otra consola. Guarda el permiso de cada juego; no copia juegos ni partidas.\n2. Conecta el USB en la otra consola (con Nexus Bacán): avisa sola que hay juegos para agregar.\n3. Agregar, reiniciar y jugar.\n\nViajan los juegos, sus actualizaciones y DLC. Las partidas no. Lo comprado en la eShop de otra consola probablemente necesita su archivo original.","Entendido",[](auto){});
         });
         g->Add<SidebarEntryCallback>("Cómo mover un juego",[]{
             App::Push<OptionBox>("Mover un juego al USB\n\n1. Entra a Tus juegos. Con L y R eliges el filtro; «SD» muestra lo que puedes pasar.\n2. Elige el juego y pulsa X. Primero se revisa dónde está.\n3. Mira el espacio antes y después y pulsa A para moverlo.\n\nSe copia, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven.\n\nPara otro destino o para quedarte con las dos copias, pulsa A en el juego.\n\nB detiene el traspaso: espera a que termine lo que se está escribiendo antes de sacar nada.","Cerrar",[](auto){});
@@ -913,13 +917,13 @@ bool Menu::PollUsbLibraryStartup(){
             "\n\nNo automatic repair has been made.";
         char code[40]{};snprintf(code,sizeof(code),"\n\nDiagnostic code: 0x%08X",result.result);text+=code;
     }else{
-        text="Hay juegos del USB que se pueden reparar\n\nListos para reparar: "+std::to_string(result.repairable_games)+
-            "\n\nEstán en el USB pero esta consola no los muestra completos. Revisar los agrega otra vez sin copiar nada. No se cambió nada todavía.";
-        if(result.missing_ticket_games)text+="\n\n"+std::to_string(result.missing_ticket_games)+" game families need permissions on this system. Review their details for preparation or original-backup instructions.";
+        text="Este USB trae juegos para agregar\n\nSe pueden agregar: "+std::to_string(result.repairable_games)+
+            "\n\nEstán en el USB (de otra consola o de antes) y esta consola todavía no los muestra. Se agregan sin copiar nada: siguen en el USB.";
+        if(result.missing_ticket_games)text+="\n\n"+std::to_string(result.missing_ticket_games)+(result.missing_ticket_games==1?" necesita su archivo original":" necesitan su archivo original")+" (probablemente comprados en la eShop de otra consola).";
     }
     text+="\n\nTambién puedes hacerlo después con Y Revisar USB en Tus juegos.";
     auto consumed=std::make_shared<bool>();
-    App::Push<OptionBox>(text,"Not now",result.pending?"Review recovery":R_FAILED(result.result)?"Review USB check":"Review repairs",0,[consumed](auto choice){
+    App::Push<OptionBox>(text,"Ahora no",result.pending?"Review recovery":R_FAILED(result.result)?"Review USB check":"Ver y agregar",0,[consumed](auto choice){
         if(*consumed)return;*consumed=true;
         if(choice&&*choice==1)nexusapp::DisplayUsbImport();
     });

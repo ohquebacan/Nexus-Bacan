@@ -13,4 +13,5 @@ Result UsbImportPending(bool& pending);
 Result ImportUsbLibrary(ui::ProgressBox*,const UsbImportScan&,UsbImportResult&);
 Result RestoreUsbImport(ui::ProgressBox*,UsbImportResult&);
 void DisplayUsbImport();
+void DisplayUsbPrepare();
 }
