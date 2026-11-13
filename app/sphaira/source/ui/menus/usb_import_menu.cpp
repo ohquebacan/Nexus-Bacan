@@ -531,16 +531,27 @@ void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,
     const auto textos=[datos,elegidos,sd_libre,usb_libre,gb](ReviewMenu* m){
         u64 b=0;size_t n=0;for(const auto& f:*datos)if(elegidos->contains(f.id)){b+=f.bytes;++n;}
         char p[64];std::snprintf(p,sizeof(p),"%.1f GB\nSE LIBERAN",double(b)/gb);m->SetPanel(p);
-        char t[420];std::snprintf(t,sizeof(t),"La SD pasa de %.1f a %.1f GB libres y el USB de %.1f a %.1f GB.\n\nSe copia cada juego, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven. Quedan listos para usarse también en tus otras consolas.",
-            double(sd_libre)/gb,double(sd_libre+s64(b))/gb,double(usb_libre)/gb,(double(usb_libre)-double(b))/gb);
+        char t[520];std::snprintf(t,sizeof(t),"La SD pasa de %.1f a %.1f GB libres y el USB de %.1f a %.1f GB. Puedes marcar hasta %.1f GB más.\n\nSe copia cada juego, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven. Quedan listos para usarse también en tus otras consolas.",
+            double(sd_libre)/gb,double(sd_libre+s64(b))/gb,double(usb_libre)/gb,(double(usb_libre)-double(b))/gb,std::max(0.0,double(usb_libre)-gb-double(b))/gb);
         m->SetNota(t);
         m->SetPrimaryLabel(n==1?std::string("Mover 1 juego"):"Mover "+std::to_string(n)+" juegos");
     };
     for(size_t i=0;i<datos->size();++i){
         const auto f=(*datos)[i];
         if(!f.movible){menu->SetRowAction(i,[nombre=f.nombre]{App::Push<OptionBox>(nombre+" está abierto ahora\n\nCiérralo desde el menú HOME y vuelve a abrir Nexus Bacán para moverlo.","Entendido",[](auto){});});continue;}
-        menu->SetRowAction(i,[ptr=menu.get(),elegidos,i,id=f.id,bytes=f.bytes,textos]{
+        menu->SetRowAction(i,[ptr=menu.get(),elegidos,datos,i,id=f.id,bytes=f.bytes,nombre=f.nombre,usb_libre,gb,textos]{
             const bool si=!elegidos->contains(id);
+            // Al marcar, primero se mira si cabe junto con lo ya marcado (1 GB de margen en el USB).
+            if(si){
+                u64 marcado=0;for(const auto& d:*datos)if(elegidos->contains(d.id))marcado+=d.bytes;
+                const double cabe=std::max(0.0,double(usb_libre)-gb-double(marcado));
+                if(double(bytes)>cabe){
+                    char t[600];
+                    std::snprintf(t,sizeof(t),"No cabe en el USB\n\n%s ocupa %.1f GB y en el USB solo quedan %.1f GB para lo que marques (ya marcaste %.1f GB y se deja 1 GB libre).\n\nPara moverlo, desmarca otro juego hasta hacerle lugar, o libera espacio en el USB. No se marcó.",
+                        nombre.c_str(),double(bytes)/gb,cabe/gb,double(marcado)/gb);
+                    App::Push<OptionBox>(t,"Entendido",[](auto){});return;
+                }
+            }
             if(si)elegidos->insert(id);else elegidos->erase(id);
             char sz[32];std::snprintf(sz,sizeof(sz),"%.1f GB",double(bytes)/(1024.0*1024*1024));
             ptr->SetRowCheck(i,si);
