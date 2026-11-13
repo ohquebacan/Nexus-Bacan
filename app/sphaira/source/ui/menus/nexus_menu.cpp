@@ -120,9 +120,9 @@ static void FijarPrepararAlMover(bool si){
     else if(FILE* f=std::fopen("sdmc:/config/nexusmanager/no-preparar-al-mover","wb"))std::fclose(f);
 }
 static bool IdDeJuego(u64 id){
-    // Prueba: con este archivo en la SD se pueden mover igual, para diagnosticar.
-    static const bool prueba=[]{FILE* f=std::fopen("sdmc:/config/nexusmanager/probar-ports-usb","rb");if(f)std::fclose(f);return f!=nullptr;}();
-    return prueba||(id>=0x0100000000010000ULL&&id<=0x01FFFFFFFFFFFFFFULL);
+    // Juegos (01...) y ports o forwarders empaquetados como juego (05...): desde
+    // Atmosphère 3daca208d el USB acepta los dos (Scarface abrió así, 13-nov-2026).
+    return (id>=0x0100000000010000ULL&&id<=0x01FFFFFFFFFFFFFFULL)||(id>>56)==0x05;
 }
 static bool NoVaAlUsb(const nexusapp::Game& game){
     return game.forwarder_path.empty()&&game.homebrew_path.empty()&&!IdDeJuego(game.id)&&!game.bytes[static_cast<size_t>(Target::Usb)];
