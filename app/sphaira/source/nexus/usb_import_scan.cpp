@@ -223,13 +223,13 @@ void PreviewIdentity(UsbImportTitle& row,const nca::Header& header,std::span<con
     // Retain a bounded identity for an incomplete newer CNMT, so selecting the
     // latest version cannot silently fall back to an older complete copy.
     if(raw.size()<32||!core::SupportedType(raw[12]))return;
-    const auto id=core::Read<u64>(raw,0);if(!core::UserId(id)||id!=header.program_id)return;
+    const auto id=core::Read<u64>(raw,0);if(!(core::UserId(id)||(core::PortId(id)&&raw[12]==NcmContentMetaType_Application))||id!=header.program_id)return;
     row.record.key.id=id;row.record.key.version=core::Read<u32>(raw,8);row.record.key.type=raw[12];row.record.key.install_type=NcmContentInstallType_Full;
     const auto ext=core::Read<u16>(raw,14);
     if(raw[12]==NcmContentMetaType_Application)row.record.application_id=id;
     else if(core::Range(32,ext,raw.size())&&ext>=(raw[12]==NcmContentMetaType_DataPatch?16u:8u))
         row.record.application_id=core::Read<u64>(raw,raw[12]==NcmContentMetaType_DataPatch?40:32);
-    if(!core::UserId(row.record.application_id))row.record.application_id=0;
+    if(!core::UsbUserId(row.record.application_id))row.record.application_id=0;
     row.name=names&&row.record.application_id?SafeName(title::GetCachedTitleName(row.record.application_id)):std::string{};
     if(row.name.empty())row.name=TitleId(row.record.application_id?row.record.application_id:id);
 }
@@ -402,14 +402,14 @@ bool InstalledRecord(const NcmContentMetaKey& key,u64 application,const std::vec
 Result ReconcileFamilyMembers(Session& s){
     std::set<u64> families;std::set<Key> seen;
     for(const auto& row:s.scan.titles){
-        if(core::UserId(row.record.application_id))families.insert(row.record.application_id);
+        if(core::UsbUserId(row.record.application_id))families.insert(row.record.application_id);
         if(row.record.key.id)seen.insert(MetaKey(row.record.key));
     }
     const auto append=[&](const NcmContentMetaKey& key,NcmStorageId storage,u64 application,const std::vector<u8>* saved)->Result{
         // A child explicitly associated with a retail game must obey the
         // same ID policy as scanned CNMTs. Do not silently omit it from the
         // family plan merely because PlanUsbLibrary cannot select its ID.
-        if(!core::UserId(key.id)){
+        if(!(core::UserId(key.id)||(core::PortId(key.id)&&key.id==application))){
             s.scan.detail="An existing record uses an unsupported title ID for this game family. No registrations were changed. Resolve that record before repairing the family.";
             return nexus::Invalid;
         }
@@ -572,7 +572,7 @@ UsbLibraryPlan PlanUsbLibrary(const UsbImportScan& scan){
     for(const auto& row:scan.titles)if(row.record.key.id){auto& version=newest[{row.record.key.id,row.record.key.type}];version=std::max(version,row.record.key.version);}
     std::map<u64,std::vector<size_t>> families;
     for(size_t i=0;i<scan.titles.size();++i){const auto& row=scan.titles[i];const auto& key=row.record.key;
-        if(core::UserId(key.id)&&core::UserId(row.record.application_id)&&core::SupportedType(key.type)&&key.version==newest[{key.id,key.type}])families[row.record.application_id].push_back(i);
+        if(core::UsbUserId(key.id)&&core::UsbUserId(row.record.application_id)&&core::SupportedType(key.type)&&key.version==newest[{key.id,key.type}])families[row.record.application_id].push_back(i);
     }
     for(const auto& [application,indices]:families){
         (void)application;bool affected{},missing{};std::string reason;

@@ -26,6 +26,11 @@ inline bool ContentName(std::string_view name,std::array<std::uint8_t,16>& id){
     return std::any_of(id.begin(),id.end(),[](auto b){return b!=0;});
 }
 inline bool UserId(std::uint64_t id){return (id>>56)==1;}
+// Nexus Bacán: ports empaquetados como juego (ID 05...). Solo se aceptan cuando
+// su registro (CNMT de aplicación) está en el USB; los accesos directos 05...
+// instalados en la consola siguen fuera del escaneo (ver ScanUsbImports).
+inline bool PortId(std::uint64_t id){return (id>>56)==5;}
+inline bool UsbUserId(std::uint64_t id){return UserId(id)||PortId(id);}
 inline bool SupportedType(std::uint8_t type){return type==0x80||type==0x81||type==0x82||type==0x84;}
 inline bool Utf8(std::string_view text){
     for(std::size_t at=0;at<text.size();){
@@ -60,7 +65,7 @@ inline bool ParseCnmt(std::span<const std::uint8_t> bytes,Meta& out,std::string&
     const auto fail=[&](const char* text){reason=text;out={};return false;};
     if(bytes.size()<32||bytes.size()>MaxMetaBytes)return fail("Content metadata is truncated or too large.");
     out.id=Read<std::uint64_t>(bytes,0);out.version=Read<std::uint32_t>(bytes,8);out.type=bytes[12];
-    if(!SupportedType(out.type)||!UserId(out.id))return fail("This is not supported game, update or DLC metadata.");
+    if(!SupportedType(out.type)||!(UserId(out.id)||(PortId(out.id)&&out.type==0x80)))return fail("This is not supported game, update or DLC metadata.");
     if(bytes[13]!=0||bytes[22]!=0)return fail("This metadata is not a complete Switch content installation.");
     const auto ext=Read<std::uint16_t>(bytes,14),count=Read<std::uint16_t>(bytes,16),meta_count=Read<std::uint16_t>(bytes,18);
     const std::size_t minimum=out.type==0x81?24:out.type==0x84?32:16;
@@ -75,7 +80,7 @@ inline bool ParseCnmt(std::span<const std::uint8_t> bytes,Meta& out,std::string&
     const auto remainder=bytes.size()-tail_offset-tail_size;
     if(remainder!=0 && remainder!=32)return fail("Content metadata has an unexpected trailing layout.");
     out.application_id=out.type==0x80?out.id:Read<std::uint64_t>(bytes,out.type==0x84?40:32);
-    if(!UserId(out.application_id))return fail("Content metadata has no valid parent game.");
+    if(!UsbUserId(out.application_id))return fail("Content metadata has no valid parent game.");
     std::copy_n(bytes.begin()+14,8,out.header.begin());
     out.extended.assign(bytes.begin()+32,bytes.begin()+content_offset);
     out.tail.assign(bytes.begin()+tail_offset,bytes.begin()+tail_offset+tail_size);
