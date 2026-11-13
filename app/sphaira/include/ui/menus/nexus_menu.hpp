@@ -44,6 +44,8 @@ private:
     void RecogerDetalles();
     void LimpiarRestos();
     void AgregarPortsDelUsb();
+    u64 RestosUsb() const;
+    bool habia_restos{};
     std::vector<nexusapp::Placeholder> placeholders;
     std::vector<nexus::mods::Candidate> mods;
     std::string mod_folder="/atmosphere";

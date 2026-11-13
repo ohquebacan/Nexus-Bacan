@@ -496,6 +496,13 @@ void Menu::RunProbe(){
     });
     },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
 }
+// Restos de movimientos cancelados en el USB de juegos que siguen completos en la
+// SD o la consola: lo que «Limpiar restos» puede borrar sin tocar ningún juego.
+u64 Menu::RestosUsb() const{
+    u64 total=0;
+    for(const auto& g:games)if(g.restos[2]&&!g.faltan&&(g.bytes[0]||g.bytes[1]))total+=g.restos[2];
+    return total;
+}
 void Menu::SetupActions(){
     actions_dirty=false;
     for(auto button:{Button::X,Button::Y,Button::START,Button::SELECT,Button::L,Button::R})RemoveAction(button);
@@ -507,7 +514,8 @@ void Menu::SetupActions(){
         // Nexus Bacán (maqueta 2): L/R cambian el filtro, Y revisa el USB.
         SetAction(Button::L,Action{[this]{filtro=(filtro+4)%5;selected=0;ArmarVista();actions_dirty=true;}});
         SetAction(Button::R,Action{"Filtro",[this]{filtro=(filtro+1)%5;selected=0;ArmarVista();actions_dirty=true;}});
-        SetAction(Button::Y,Action{por_agregar?"Agregar del USB":"Revisar USB",[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}});
+        if(!por_agregar&&RestosUsb())SetAction(Button::Y,Action{"Limpiar restos",[this]{LimpiarRestos();}});
+        else SetAction(Button::Y,Action{por_agregar?"Agregar del USB":"Revisar USB",[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}});
         // Nexus Bacán: el pie solo muestra lo de esta pantalla (si no, no cabe).
         SetAction(Button::SELECT,Action{[this]{Updates();}});
         SetAction(Button::START,Action{App::Exit});
@@ -534,7 +542,9 @@ void Menu::SetupActions(){
         if(page!=Page::More)SetAction(Button::SELECT,Action{"Help & options",[this]{Updates();}});
         SetAction(Button::START,Action{"Exit",App::Exit});
         // Y: refrescar el menú HOME (marcas USB e íconos). El tema está en Ayuda y opciones.
-        if(page==Page::Home)SetAction(Button::Y,por_agregar?Action{[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}}:Action{"Actualizar HOME",[this]{RefreshBadges();}});
+        // Y sigue a la franja de abajo: agregar lo que trae el USB, limpiar restos o, si no hay aviso, actualizar el HOME.
+        if(page==Page::Home)SetAction(Button::Y,por_agregar?Action{[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}}:
+            RestosUsb()?Action{[this]{LimpiarRestos();}}:Action{"Actualizar HOME",[this]{RefreshBadges();}});
     }
 }
 void Menu::TogglePackage(){
@@ -666,11 +676,6 @@ void Menu::ShowGameActions(const nexusapp::Game& game){
         App::Push(std::move(sources));
     });
     sidebar->Add<SidebarEntryCallback>("Check and repair",[this,game]{RecoverUsbIndexes(game.id);});
-    // La revisión desde la app confirma los archivos pero la consola no le quita la «!»;
-    // la revisión oficial sí (probado con Scarface, 13-nov-2026): se explica el camino.
-    if(game.homebrew_path.empty())sidebar->Add<SidebarEntryCallback>("Quitar el aviso «!» de dañado",[]{
-        App::Push<OptionBox>("Quitar el aviso «!»\n\nLa consola marca un juego con «!» cuando no pudo abrirlo (por ejemplo, si el USB no estaba conectado o no estaba listo). Se quita con la revisión de la propia consola:\n\n1. Con el USB conectado, abre el juego desde el menú HOME.\n2. Cuando ofrezca revisar los datos, elige Revisar.\n\nTambién: Configuración › Administración de datos › Administrar software › el juego › Revisar si hay datos dañados.","Entendido",[](auto){});
-    },false,"Cómo se quita con la revisión de la consola");
     if(!game.forwarder_path.empty())sidebar->Add<SidebarEntryCallback>("Forwarder information",[game]{
         App::Push<OptionBox>("HOME-menu forwarder\n\n"+game.forwarder_path+"\n\nMove/Copy game transfers the full port folder, including every file and subfolder, and creates a shortcut for SD or USB. Known separate data folders are included automatically.","Back","OK",0,[](auto){});
     });
@@ -1190,6 +1195,8 @@ void Menu::Update(Controller* c,TouchInfo* touch){
         RecogerDetalles();
         if(page!=Page::Installed || det_hechos>=det_ids.size())DetenerDetalles();
     }
+    // Los restos se conocen a medida que se revisa cada juego: Y cambia cuando aparecen o se van.
+    {const bool hay=RestosUsb()>0;if(hay!=habia_restos){habia_restos=hay;actions_dirty=true;}}
     if(actions_dirty)SetupActions();
     const auto previous_selection=selected;
     MenuBase::Update(c,touch);
@@ -1322,6 +1329,17 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             BoundedLine(vg,{nx,540,1206-nx-200,56},19,fg,frase.c_str());
             const auto boton=std::string(gfx::getButton(Button::Y))+"  Agregar";
             nexusdialog::Button(vg,{1026,548,180,40},boton.c_str(),true);
+        }else if(const auto restos=RestosUsb()){
+            // Aviso solo: restos de movimientos cancelados que ocupan el USB.
+            violet::Shape(vg,aviso,8);
+            auto f=violet::Gold();f.a=0.12f;nvgFillColor(vg,f);nvgFill(vg);
+            nvgStrokeColor(vg,violet::Gold());nvgStrokeWidth(vg,2);nvgStroke(vg);
+            char gb[32];std::snprintf(gb,sizeof(gb),"%.1f GB",double(restos)/(1024.0*1024*1024));
+            violet::Title(vg,74,552,30,violet::Gold(),gb);
+            const float nx=74+violet::TitleWidth(vg,30,gb)+16;
+            BoundedLine(vg,{nx,540,1206-nx-200,56},19,fg,"de restos de movimientos cancelados en el USB · se borran sin tocar tus juegos");
+            const auto boton=std::string(gfx::getButton(Button::Y))+"  Limpiar";
+            nexusdialog::Button(vg,{1026,548,180,40},boton.c_str(),true);
         }else{
         violet::Shape(vg,aviso,8);
         auto fondo=sd_llena?violet::Gold():violet::Accent();fondo.a=0.10f;
@@ -1401,6 +1419,9 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         if(por_agregar){
             const auto t=std::string("El USB trae ")+std::to_string(por_agregar)+(por_agregar==1?" juego para agregar":" juegos para agregar");
             violet::Pill(vg,1226,130,t.c_str(),violet::Accent());
+        }else if(const auto restos=RestosUsb()){
+            char t[80];std::snprintf(t,sizeof(t),"%.1f GB de restos en el USB",double(restos)/(1024.0*1024*1024));
+            violet::Pill(vg,1226,130,t,violet::Gold());
         }else Text(vg,1226,121,18,NVG_ALIGN_RIGHT|NVG_ALIGN_TOP,muted,page_label.c_str());
         // Dónde está cada juego, como píldora: SD en dorado, USB en el acento.
         const auto pill_of=[](const nexusapp::Game& g,std::string& text,NVGcolor& colour)->bool{
