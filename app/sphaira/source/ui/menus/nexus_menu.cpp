@@ -1808,9 +1808,11 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         }
         const auto start=view::PageStart(selected),end=std::min(vista.size(),start+view::PageSize);
         auto page_label="Página "+std::to_string(selected/view::PageSize+1)+" de "+std::to_string((vista.size()+view::PageSize-1)/view::PageSize);
-        {const char* ord[]={"","Más pesados  ·  ","Menos usados  ·  ","Por nombre  ·  "};
-         if(orden_tj>0&&orden_tj<4)page_label=ord[orden_tj]+page_label;}
-        if(det_running)page_label="Revisando "+std::to_string(det_hechos.load())+" de "+std::to_string(det_ids.size())+"  ·  "+page_label;
+        // Sin pisar los filtros: mientras revisa, «Revisando N de M» y el orden (sin la página).
+        {const char* ord[]={"","Más pesados","Menos usados","Por nombre"};
+         const bool hay_orden=orden_tj>0&&orden_tj<4;
+         if(det_running)page_label="Revisando "+std::to_string(det_hechos.load())+" de "+std::to_string(det_ids.size())+(hay_orden?std::string("  ·  ")+ord[orden_tj]:std::string());
+         else if(hay_orden)page_label=std::string(ord[orden_tj])+"  ·  "+page_label;}
         if(por_agregar){
             const auto t=std::string("El USB trae ")+std::to_string(por_agregar)+(por_agregar==1?" juego para agregar":" juegos para agregar");
             violet::Pill(vg,1226,130,t.c_str(),violet::Accent());
