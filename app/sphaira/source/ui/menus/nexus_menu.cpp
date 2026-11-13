@@ -111,14 +111,7 @@ static bool Protegido(const nexusapp::Game& game,std::string* motivo=nullptr){
 // Los juegos tienen ID 0100...; los ports y apps empaquetados como juego suelen
 // usar otros (05...). Desde el USB Atmosphère solo resuelve el ícono y el
 // programa de IDs de juego: con otro ID el menú HOME se queda cargando.
-// Preparar solo al mover al USB: activado salvo que exista este archivo.
-static bool PrepararAlMover(){
-    FILE* f=std::fopen("sdmc:/config/nexusmanager/no-preparar-al-mover","rb");if(f){std::fclose(f);return false;}return true;
-}
-static void FijarPrepararAlMover(bool si){
-    if(si)std::remove("sdmc:/config/nexusmanager/no-preparar-al-mover");
-    else if(FILE* f=std::fopen("sdmc:/config/nexusmanager/no-preparar-al-mover","wb"))std::fclose(f);
-}
+using nexusapp::PrepararAlMover;using nexusapp::FijarPrepararAlMover;
 static bool IdDeJuego(u64 id){
     // Juegos (01...) y ports o forwarders empaquetados como juego (05...): desde
     // Atmosphère 3daca208d el USB acepta los dos (Scarface abrió así, 13-nov-2026).
@@ -514,7 +507,7 @@ void Menu::SetupActions(){
         // Nexus Bacán (maqueta 2): L/R cambian el filtro, Y revisa el USB.
         SetAction(Button::L,Action{[this]{filtro=(filtro+4)%5;selected=0;ArmarVista();actions_dirty=true;}});
         SetAction(Button::R,Action{"Filtro",[this]{filtro=(filtro+1)%5;selected=0;ArmarVista();actions_dirty=true;}});
-        SetAction(Button::Y,Action{"Revisar USB",[this]{OpenUsbRepair();}});
+        SetAction(Button::Y,Action{por_agregar?"Agregar del USB":"Revisar USB",[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}});
         // Nexus Bacán: el pie solo muestra lo de esta pantalla (si no, no cabe).
         SetAction(Button::SELECT,Action{[this]{Updates();}});
         SetAction(Button::START,Action{App::Exit});
@@ -541,7 +534,7 @@ void Menu::SetupActions(){
         if(page!=Page::More)SetAction(Button::SELECT,Action{"Help & options",[this]{Updates();}});
         SetAction(Button::START,Action{"Exit",App::Exit});
         // Y: refrescar el menú HOME (marcas USB e íconos). El tema está en Ayuda y opciones.
-        if(page==Page::Home)SetAction(Button::Y,Action{"Actualizar HOME",[this]{RefreshBadges();}});
+        if(page==Page::Home)SetAction(Button::Y,por_agregar?Action{"Agregar del USB",[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}}:Action{"Actualizar HOME",[this]{RefreshBadges();}});
     }
 }
 void Menu::TogglePackage(){
@@ -955,9 +948,7 @@ void Menu::Updates(){
         g->Add<SidebarEntryCallback>("Cómo usar Nexus Bacán",[]{
             App::Push<OptionBox>("Cómo se usa\n\nTus juegos: X mueve el juego elegido, A abre más opciones, L/R cambian el filtro e izquierda/derecha la página.\n\nInstalar: busca un NSP, NSZ, XCI o XCZ en la SD o el USB y elige dónde instalarlo. El archivo original se queda.\n\nArchivos: copia, corta, pega o borra en la SD y el USB. X abre las acciones.\n\nMás: pasar a la PC, cartuchos, homebrew, respaldos, mods y ayuda.\n\nB vuelve y + sale. No desconectes nada durante un traspaso.","Cerrar",[](auto){});
         });
-        g->Add<SidebarEntryCallback>("Un USB, varias consolas",[]{
-            App::Push<OptionBox>("Un USB, varias consolas\n\nTus juegos van en el USB y cada consola los agrega con un botón.\n\n1. En la consola donde funcionan: Tu USB › Llevar el USB a otra consola. Guarda el permiso de cada juego; no copia juegos ni partidas.\n2. Conecta el USB en la otra consola (con Nexus Bacán): avisa sola que hay juegos para agregar.\n3. Agregar, reiniciar y jugar.\n\nViajan los juegos, sus actualizaciones y DLC. Las partidas no. Lo comprado en la eShop de otra consola probablemente necesita su archivo original.","Entendido",[](auto){});
-        });
+        g->Add<SidebarEntryCallback>("Un USB, varias consolas",[]{App::Push<PantallaVariasConsolas>();});
         g->Add<SidebarEntryCallback>("Cómo mover un juego",[]{
             App::Push<OptionBox>("Mover un juego al USB\n\n1. Entra a Tus juegos. Con L y R eliges el filtro; «SD» muestra lo que puedes pasar.\n2. Elige el juego y pulsa X. Primero se revisa dónde está.\n3. Mira el espacio antes y después y pulsa A para moverlo.\n\nSe copia, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven.\n\nPara otro destino o para quedarte con las dos copias, pulsa A en el juego.\n\nB detiene el traspaso: espera a que termine lo que se está escribiendo antes de sacar nada.","Cerrar",[](auto){});
         });
@@ -1004,6 +995,11 @@ bool Menu::PollUsbLibraryStartup(){
     // recuperación pendiente. Los restos de un movimiento cancelado («por revisar») no son
     // un problema del juego y quedan en Y Revisar USB, sin ventana al abrir.
     if(!result.pending&&R_SUCCEEDED(result.result)&&!result.repairable_games&&!result.missing_ticket_games)return false;
+    // Maqueta: si solo hay juegos para agregar, no se abre una ventana: avisa la
+    // franja de Inicio (Y Agregar) y la etiqueta de Tus juegos.
+    if(!result.pending&&R_SUCCEEDED(result.result)&&result.repairable_games&&!result.missing_ticket_games){
+        por_agregar=result.repairable_games;actions_dirty=true;return false;
+    }
     std::string text;
     if(result.pending){
         text="A USB game repair needs recovery\n\nAn earlier operation left a saved recovery journal. Review the backup before adding, installing or moving games.\n\nYour USB game files and saves remain in place. No automatic repair has been made.";
@@ -1318,12 +1314,26 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         const auto p=GetPolledData();
         const bool sd_llena=p.sd_valid && p.sd_total>0 && double(p.sd_free)/double(p.sd_total)<0.10;
         const Vec4 aviso{54,540,1172,56};
+        if(por_agregar){
+            // Maqueta: «Este USB trae N juegos», con el número grande y Y Agregar.
+            violet::Shape(vg,aviso,8);
+            auto f=violet::Accent();f.a=0.16f;nvgFillColor(vg,f);nvgFill(vg);
+            nvgStrokeColor(vg,violet::Accent());nvgStrokeWidth(vg,2);nvgStroke(vg);
+            const auto n=std::to_string(por_agregar);
+            violet::Title(vg,74,550,34,violet::Accent(),n.c_str());
+            const float nx=74+violet::TitleWidth(vg,34,n.c_str())+16;
+            const auto frase=std::string("Este USB trae ")+n+(por_agregar==1?" juego que no está":" juegos que no están")+" en esta consola · se agregan sin copiar nada";
+            BoundedLine(vg,{nx,540,1206-nx-200,56},19,fg,frase.c_str());
+            const auto boton=std::string(gfx::getButton(Button::Y))+"  Agregar";
+            nexusdialog::Button(vg,{1026,548,180,40},boton.c_str(),true);
+        }else{
         violet::Shape(vg,aviso,8);
         auto fondo=sd_llena?violet::Gold():violet::Accent();fondo.a=0.10f;
         nvgFillColor(vg,fondo);nvgFill(vg);
         nvgStrokeColor(vg,sd_llena?violet::Gold():violet::Line());nvgStrokeWidth(vg,1);nvgStroke(vg);
         BoundedLine(vg,{74,540,1132,56},19,sd_llena?violet::Gold():violet::Accent(),
             sd_llena?"Your SD is almost full. Move games to the USB to free space: your saves stay on the console.":"Start with Installed games to free space on your SD card.");
+        }
     }else if(page==Page::More){
         violet::TitleText(vg,54,116,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"More");
         gfx::drawText(vg,54+violet::TitleWidth(vg,30,"MÁS")+18,123,18,muted,"Herramientas, apps y ayuda");
@@ -1392,7 +1402,10 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         const auto start=view::PageStart(selected),end=std::min(vista.size(),start+view::PageSize);
         auto page_label="Página "+std::to_string(selected/view::PageSize+1)+" de "+std::to_string((vista.size()+view::PageSize-1)/view::PageSize);
         if(det_running)page_label="Revisando "+std::to_string(det_hechos.load())+" de "+std::to_string(det_ids.size())+"  ·  "+page_label;
-        Text(vg,1226,121,18,NVG_ALIGN_RIGHT|NVG_ALIGN_TOP,muted,page_label.c_str());
+        if(por_agregar){
+            const auto t=std::string("El USB trae ")+std::to_string(por_agregar)+(por_agregar==1?" juego":" juegos")+" · "+gfx::getButton(Button::Y)+" Agregar";
+            violet::Pill(vg,1226,130,t.c_str(),violet::Accent());
+        }else Text(vg,1226,121,18,NVG_ALIGN_RIGHT|NVG_ALIGN_TOP,muted,page_label.c_str());
         // Dónde está cada juego, como píldora: SD en dorado, USB en el acento.
         const auto pill_of=[](const nexusapp::Game& g,std::string& text,NVGcolor& colour)->bool{
             colour=violet::Lilac();

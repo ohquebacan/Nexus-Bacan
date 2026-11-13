@@ -22,4 +22,6 @@ void DisplayUsbPrepare();
 // mostrarlos en «Llevar el USB a otra consola».
 extern std::function<void()> g_ports_usb;
 extern std::function<std::vector<std::string>()> g_ports_en_usb;
+bool PrepararAlMover();
+void FijarPrepararAlMover(bool si);
 }

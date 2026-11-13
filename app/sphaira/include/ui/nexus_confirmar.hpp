@@ -33,10 +33,25 @@ class PantallaListo final : public Widget {
 public:
     // ok=false muestra «NO SE TERMINÓ» en dorado con el detalle.
     PantallaListo(bool ok, std::string frase, std::string detalle, std::string aviso);
+    // Con dos botones (maqueta «Un USB, varias consolas»): A hace `accion_a`
+    // (por ejemplo, reiniciar), B «Después» o lo que diga `boton_b`.
+    PantallaListo(bool ok, std::string frase, std::string detalle, std::string aviso,
+                  std::string boton_a, std::function<void()> accion_a, std::string boton_b,
+                  std::function<void()> accion_b = nullptr);
     auto Draw(NVGcontext* vg, Theme* theme) -> void override;
 private:
     bool m_ok;
-    std::string m_frase, m_detalle, m_aviso;
+    std::string m_frase, m_detalle, m_aviso, m_boton_a{"Aceptar"}, m_boton_b;
+};
+
+// «Un USB, varias consolas»: cómo funciona, con el dibujo consola → USB → otra
+// consola y qué viaja. `seguir` (opcional) va en X, por ejemplo «Revisar la preparación».
+class PantallaVariasConsolas final : public Widget {
+public:
+    PantallaVariasConsolas(std::string seguir = {}, std::function<void()> accion = nullptr);
+    auto Draw(NVGcontext* vg, Theme* theme) -> void override;
+private:
+    std::string m_seguir;
 };
 
 } // namespace sphaira::ui

@@ -55,6 +55,8 @@ private:
     std::shared_ptr<nexus::batch::Report> batch_result;
     std::string batch_source;
     std::map<std::string,int> icons;
+    // «Un USB, varias consolas»: juegos que trae el USB y esta consola todavía no tiene.
+    size_t por_agregar{};
     std::set<std::string> icon_checked;
     std::set<u64> title_requested;
     bool refresh_pending{};

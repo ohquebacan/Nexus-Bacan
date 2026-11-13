@@ -4,8 +4,13 @@
 #include "nexus/usb_ticket_prepare.hpp"
 #include "nexus/progress_safety.hpp"
 #include "app.hpp"
+#include "title_info.hpp"
+#include "image.hpp"
+#include <map>
+#include <set>
 #include "ui/menus/menu_base.hpp"
 #include "ui/nexus_dialog.hpp"
+#include "ui/nexus_confirmar.hpp"
 #include "ui/option_box.hpp"
 #include "ui/progress_box.hpp"
 #include "ui/usb_import_view.hpp"
@@ -18,6 +23,14 @@
 namespace sphaira::nexusapp {
 std::function<void()> g_ports_usb;
 std::function<std::vector<std::string>()> g_ports_en_usb;
+// Preparar solos al mover al USB: activado salvo que exista este archivo.
+bool PrepararAlMover(){
+    FILE* f=std::fopen("sdmc:/config/nexusmanager/no-preparar-al-mover","rb");if(f){std::fclose(f);return false;}return true;
+}
+void FijarPrepararAlMover(bool si){
+    if(si)std::remove("sdmc:/config/nexusmanager/no-preparar-al-mover");
+    else if(FILE* f=std::fopen("sdmc:/config/nexusmanager/no-preparar-al-mover","wb"))std::fclose(f);
+}
 namespace {
 using namespace ui;
 namespace view=ui::usbimportview;
@@ -29,7 +42,10 @@ std::string Failure(const char* heading,const std::string& detail,Result rc,cons
 }
 // Nexus Bacán: cada fila puede llevar una etiqueta de estado (LISTO, YA ESTÁ, REVISAR...).
 enum class Tono {Ninguno,Acento,Dorado,Gris,Rojo};
-struct ReviewRow {std::string title,subtitle,detail;std::string pill{};Tono tono{Tono::Ninguno};std::function<void()> accion{};};
+struct ReviewRow {std::string title,subtitle,detail;std::string pill{};Tono tono{Tono::Ninguno};std::function<void()> accion{};
+    u64 icono{};          // juego cuyo ícono se muestra a la izquierda (0 = sin ícono)
+    std::string resumen{}; // texto del panel derecho cuando esta fila está elegida
+};
 void DrawLine(NVGcontext* vg,float x,float y,float size,const NVGcolor& colour,const std::string& text,float width){
     nvgFontSize(vg,size);
     const auto fitted=view::FitLineText(text,width,[&](std::string_view value){return nvgTextBounds(vg,0,0,value.data(),value.data()+value.size(),nullptr);});
@@ -44,6 +60,9 @@ class ReviewMenu final:public ui::menu::MenuBase {
     size_t selected{};
     std::string primary_label;
     std::function<void()> primary;
+    std::string etiqueta;Tono etiqueta_tono{Tono::Acento};
+    // Íconos de los juegos (como en Tus juegos): se piden al sistema y se crea uno por cuadro.
+    std::map<u64,int> imagenes;std::set<u64> pedidos;
     static Vec4 Row(size_t index){return {54,164+float(index%PageRows)*72,748,64};}
     bool Active() const{return HasFocus()&&!ShouldPop();}
     void Open(){if(!Active()||selected>=rows.size())return;if(rows[selected].accion){rows[selected].accion();return;}App::Push<OptionBox>(rows[selected].detail,"Back",[](auto){});}
@@ -57,7 +76,12 @@ public:
         SetAction(Button::LEFT,Action{[this]{if(Active())selected=selected>=PageRows?selected-PageRows:0;}});
         SetAction(Button::RIGHT,Action{[this]{if(Active()&&!rows.empty())selected=std::min(selected+PageRows,rows.size()-1);}});
     }
+    ~ReviewMenu() override{for(auto& [id,img]:imagenes)if(img>0)nvgDeleteImage(App::GetVg(),img);}
     const char* GetShortTitle() const override{return "USB games";}
+    // Etiqueta arriba a la derecha («3 se pueden agregar», «Listo para viajar»).
+    void SetEtiqueta(std::string texto,Tono tono){etiqueta=std::move(texto);etiqueta_tono=tono;}
+    void SetRowAction(size_t i,std::function<void()> accion){if(i<rows.size())rows[i].accion=std::move(accion);}
+    void SetRowPill(size_t i,std::string pill,Tono tono,std::string resumen){if(i<rows.size()){rows[i].pill=std::move(pill);rows[i].tono=tono;rows[i].resumen=std::move(resumen);}}
     // Texto grande del panel de la derecha (por defecto, el resumen).
     void SetPanel(std::string text){panel=std::move(text);}
     void SetPrimary(std::string label,std::function<void()> callback){
@@ -85,16 +109,33 @@ public:
         violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading);
         const float tw=violet::TitleWidth(vg,30,heading.c_str());
         nvgSave(vg);nvgIntersectScissor(vg,54+tw+18,110,1226-(54+tw+18),40);
-        DrawLine(vg,54+tw+18,121,18,muted,summary,1226-(54+tw+18));nvgRestore(vg);
+        const float etiqueta_w=etiqueta.empty()?0.f:[&]{float bb[4]{};nvgFontSize(vg,15);nvgTextBounds(vg,0,0,etiqueta.c_str(),nullptr,bb);return bb[2]-bb[0]+60.f;}();
+        DrawLine(vg,54+tw+18,121,18,muted,summary,1226-(54+tw+18)-etiqueta_w);nvgRestore(vg);
+        if(!etiqueta.empty())violet::Pill(vg,1226,130,etiqueta.c_str(),etiqueta_tono==Tono::Dorado?violet::Gold():etiqueta_tono==Tono::Gris?muted:violet::Green());
         // Lista a la izquierda.
         const auto first=selected/PageRows*PageRows;
         for(size_t i=first;i<std::min(rows.size(),first+PageRows);++i){
             const auto box=Row(i);violet::Card(vg,box,i==selected,true);
             // Espacio para la etiqueta de la derecha según su largo («NECESITA SU ARCHIVO»).
             const float derecha=rows[i].pill.empty()?22:std::max(170.f,[&]{float bb[4]{};nvgFontSize(vg,15);nvgTextBounds(vg,0,0,rows[i].pill.c_str(),nullptr,bb);return bb[2]-bb[0]+70.f;}());
-            nvgSave(vg);nvgIntersectScissor(vg,box.x+18,box.y+4,box.w-18-derecha,box.h-8);
-            DrawLine(vg,box.x+18,box.y+8,22,fg,rows[i].title,box.w-18-derecha);
-            DrawLine(vg,box.x+18,box.y+37,16,muted,rows[i].subtitle,box.w-18-derecha);nvgRestore(vg);
+            float tx=box.x+18;
+            if(rows[i].icono){
+                if(pedidos.insert(rows[i].icono).second)title::PushAsync(rows[i].icono);
+                auto it=imagenes.find(rows[i].icono);
+                if(it==imagenes.end()){
+                    const auto* r=title::GetAsync(rows[i].icono);
+                    if(r&&r->status==title::NacpLoadStatus::Loaded&&!r->icon.empty()){
+                        auto img=ImageLoadIcon(r->icon);
+                        imagenes[rows[i].icono]=img.data.empty()?0:nvgCreateImageRGBA(vg,img.w,img.h,0,img.data.data());
+                    }
+                }
+                it=imagenes.find(rows[i].icono);
+                gfx::drawImage(vg,box.x+8,box.y+6,52,52,it==imagenes.end()||it->second<=0?App::GetDefaultImage():it->second,8);
+                tx=box.x+72;
+            }
+            nvgSave(vg);nvgIntersectScissor(vg,tx,box.y+4,box.x+box.w-derecha-tx,box.h-8);
+            DrawLine(vg,tx,box.y+8,22,fg,rows[i].title,box.x+box.w-derecha-tx);
+            DrawLine(vg,tx,box.y+37,16,muted,rows[i].subtitle,box.x+box.w-derecha-tx);nvgRestore(vg);
             if(!rows[i].pill.empty()){
                 const auto c=rows[i].tono==Tono::Acento?violet::Accent():rows[i].tono==Tono::Dorado?violet::Gold():rows[i].tono==Tono::Rojo?violet::Red():muted;
                 violet::Pill(vg,box.x+box.w-18,box.y+box.h/2,rows[i].pill.c_str(),c);
@@ -103,6 +144,18 @@ public:
         // Panel a la derecha: el estado en grande, qué pasa y el botón principal.
         const Vec4 det{822,164,404,426};
         violet::Card(vg,det,false,true);
+        if(selected<rows.size()&&!rows[selected].resumen.empty()){
+            // Maqueta: el panel habla del juego elegido.
+            nvgSave(vg);nvgTextLineHeight(vg,1.25f);
+            gfx::drawTextBox(vg,det.x+22,det.y+22,24,det.w-44,fg,rows[selected].title.c_str());
+            float bb[4]{};nvgFontSize(vg,24);nvgTextBoxBounds(vg,det.x+22,det.y+22,det.w-44,rows[selected].title.c_str(),nullptr,bb);
+            nvgTextLineHeight(vg,1.4f);
+            nvgIntersectScissor(vg,det.x+22,bb[3]+14,det.w-44,(primary?500.f:det.y+det.h-16)-(bb[3]+14));
+            gfx::drawTextBox(vg,det.x+22,bb[3]+16,18,det.w-44,muted,rows[selected].resumen.c_str());
+            nvgRestore(vg);
+            if(primary){const auto label=std::string(gfx::getButton(Button::X))+"  "+primary_label;nexusdialog::Button(vg,{842,518,364,52},label.c_str(),true);}
+            return;
+        }
         // Se traduce entero antes de partirlo: los pedazos sueltos ya no
         // coincidirían con la tabla y quedarían en inglés.
         std::string grande=panel.empty()?summary:panel;
@@ -200,15 +253,12 @@ void ResultDetails(std::shared_ptr<UsbImportResult> result,Result rc);
 // reiniciar ahora; el detalle técnico queda a un botón.
 void ResultPage(std::shared_ptr<UsbImportResult> result,Result rc){
     if(R_SUCCEEDED(rc)&&!result->pending&&!result->rolled_back&&result->imported){
-        std::string text="Listo ✓\n\nSe agregaron a esta consola "+std::to_string(result->imported)+(result->imported==1?" elemento":" elementos")+" del USB (juego, actualizaciones y DLC).";
-        if(result->skipped)text+="\n\n"+std::to_string(result->skipped)+(result->skipped==1?" no se agregó":" no se agregaron")+": míralos en Detalles.";
-        text+="\n\nYa están en el menú HOME con la marca USB. Reinicia una vez para que se puedan abrir. No se copió ni se borró ningún juego ni partida.";
-        auto consumed=std::make_shared<bool>();
-        App::Push<OptionBox>(text,"Detalles","Reiniciar ahora",1,[consumed,result,rc](auto choice){
-            if(*consumed)return;*consumed=true;
-            if(choice&&*choice==1){if(R_SUCCEEDED(spsmInitialize()))spsmShutdown(true);return;}
-            if(choice&&*choice==0)ResultDetails(result,rc);
-        });
+        // Maqueta: LISTO, qué se agregó, y Reiniciar ahora / Después.
+        std::string frase=std::to_string(result->imported)+(result->imported==1?" elemento agregado":" elementos agregados")+" a esta consola";
+        std::string detalle="Ya están en el menú HOME con la marca USB. Reinicia una vez para que se puedan abrir.";
+        if(result->skipped)detalle+="\n"+std::to_string(result->skipped)+(result->skipped==1?" no se agregó: está en Detalles.":" no se agregaron: están en Detalles.");
+        App::Push<ui::PantallaListo>(true,frase,detalle,"No se copió ni se borró ningún juego ni partida.","Reiniciar ahora",[]{if(R_SUCCEEDED(spsmInitialize()))spsmShutdown(true);},
+            result->skipped?"Ver detalles":"Después",result->skipped?std::function<void()>([result,rc]{ResultDetails(result,rc);}):nullptr);
         return;
     }
     ResultDetails(result,rc);
@@ -248,11 +298,32 @@ void PrepareForAnotherCard(std::shared_ptr<UsbImportScan> scan){
     App::Push<ProgressBox>(0,"Check USB preparation","Reading permissions from this system; no changes",[scan,plan](ProgressBox* p){return PlanUsbTicketPreparation(p,*scan,*plan);},[plan](Result rc){
         if(R_FAILED(rc)||!plan->complete){App::Push<OptionBox>(Failure("Preparation check could not finish.",plan->detail,rc,"No setup files were saved. Keep the original game backup and review the diagnostic before retrying."),"Back",[](auto){});return;}
         std::vector<ReviewRow> rows{{"What preparation does","Use the original SD card/system where these games work",UsbTicketPreparePreview(*plan)+"\n\nPreparation copies only supported game-permission files. It does not copy games or saves. Games that cannot be prepared need your original backup."}};
-        for(const auto& item:plan->titles)rows.push_back({view::OutcomeTitle(item.name),UsbTicketPrepareStatusText(item.status),item.name+"\n"+UsbTicketPrepareStatusText(item.status)+"\n\n"+item.reason+"\n\n"+item.identity});
+        // Arriba, el interruptor de la maqueta: preparar solos al mover.
+        {ReviewRow t{"Preparar solos los juegos que muevo al USB","Al mover un juego al USB, su permiso se guarda ahí mismo. Recomendado.","",PrepararAlMover()?"SÍ":"NO",PrepararAlMover()?Tono::Acento:Tono::Gris};
+         t.resumen="Con esto encendido, cada juego que mueves al USB queda listo para llevarlo a otra consola, sin pasar por aquí.\n\nA lo enciende o lo apaga.";rows.push_back(std::move(t));}
+        size_t viajan=0,total=0;
+        for(const auto& item:plan->titles){
+            const char* pill="INCOMPLETO";Tono tono=Tono::Gris;std::string resumen;
+            switch(item.status){
+                case UsbTicketPrepareStatus::Ready:pill="SE PUEDE PREPARAR";tono=Tono::Acento;resumen="Su permiso está en esta consola y se puede guardar en el USB. X «Preparar los que faltan» lo guarda.";++viajan;break;
+                case UsbTicketPrepareStatus::AlreadyPrepared:pill="LISTO PARA VIAJAR";tono=Tono::Acento;resumen="Ya está listo: en la otra consola aparece para agregar.";++viajan;break;
+                case UsbTicketPrepareStatus::NeedsBackup:pill="SOLO AQUÍ";tono=Tono::Dorado;resumen="Probablemente comprado en la eShop de esta consola: su permiso solo sirve aquí. En la otra consola hará falta su archivo original.";break;
+                case UsbTicketPrepareStatus::Incomplete:resumen="En el USB solo hay restos de un movimiento cancelado. Se quitan en Tu USB › Limpiar restos.";break;
+            }
+            ++total;
+            ReviewRow fila{view::OutcomeTitle(item.name),UsbTicketPrepareStatusText(item.status),item.name+"\n"+UsbTicketPrepareStatusText(item.status)+"\n\n"+item.reason+"\n\n"+item.identity,pill,tono};
+            fila.resumen=resumen;rows.push_back(std::move(fila));
+        }
         // Ports: su carpeta ya está en el USB; en la otra consola se les crea el acceso.
-        if(g_ports_en_usb)for(const auto& nombre:g_ports_en_usb())rows.push_back({nombre+" - Port","Listo para viajar",nombre+"\nPort en el USB\n\nNo hace falta preparar nada: su carpeta ya está en el USB. En la otra consola, abre Juegos del USB › Ports del USB y se crea su acceso en el HOME. Sus partidas y ajustes viajan dentro de la carpeta.","LISTO",Tono::Acento});
+        if(g_ports_en_usb)for(const auto& nombre:g_ports_en_usb()){++viajan;++total;rows.push_back({nombre+" - Port","Listo para viajar",nombre+"\nPort en el USB\n\nNo hace falta preparar nada: su carpeta ya está en el USB. En la otra consola, abre Juegos del USB › Ports del USB y se crea su acceso en el HOME. Sus partidas y ajustes viajan dentro de la carpeta.","LISTO PARA VIAJAR",Tono::Acento,{},0,"Su carpeta ya está en el USB con sus partidas y ajustes. En la otra consola: Juegos del USB › Ports del USB le crea el acceso."});}
         auto menu=std::make_unique<ReviewMenu>("Llevar el USB a otra consola",std::to_string(plan->tickets_to_save)+(plan->tickets_to_save==1?" permiso por guardar":" permisos por guardar"),"Se guarda en el USB el permiso de cada juego. Los juegos y las partidas no se mueven. «Solo en esta consola»: en la otra hará falta su archivo original.",std::move(rows));
-        if(!plan->tickets_to_save)menu->SetPanel("TODO LISTO\nPARA VIAJAR");
+        menu->SetPanel(std::to_string(viajan)+" DE "+std::to_string(total)+"\nPUEDEN VIAJAR");
+        if(!plan->tickets_to_save)menu->SetEtiqueta("Listo para viajar",Tono::Acento);
+        menu->SetRowAction(0,[ptr=menu.get()]{
+            FijarPrepararAlMover(!PrepararAlMover());
+            ptr->SetRowPill(0,PrepararAlMover()?"SÍ":"NO",PrepararAlMover()?Tono::Acento:Tono::Gris,
+                "Con esto encendido, cada juego que mueves al USB queda listo para llevarlo a otra consola, sin pasar por aquí.\n\nA lo enciende o lo apaga.");
+        });
         if(plan->tickets_to_save)menu->SetPrimary("Preparar los que faltan",[plan,ptr=menu.get()]{
             auto consumed=std::make_shared<bool>();
             App::Push<OptionBox>("Save "+std::to_string(plan->tickets_to_save)+" supported permission files on USB?\n\nUse the original SD card/system where the games work. Existing copies are kept. Game files, saves and current registrations are unchanged.\n\nKeep the USB connected until it finishes.","Cancel","Save on USB",0,[plan,ptr,consumed](auto choice){
@@ -268,8 +339,8 @@ void PrepareForAnotherCard(std::shared_ptr<UsbImportScan> scan){
     },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
 }
 void PreparationHelp(std::shared_ptr<UsbImportScan> scan){
-    auto consumed=std::make_shared<bool>();
-    App::Push<OptionBox>("Un USB, varias consolas\n\nTus juegos van en el USB y cada consola los agrega con un botón.\n\n1. Aquí, en la consola donde funcionan: «Preparar» guarda en el USB el permiso de cada juego. No copia juegos ni partidas.\n2. Conecta el USB en la otra consola (con Nexus Bacán), abre Juegos del USB y elige Agregar.\n3. Reinicia y juega.\n\nViajan los juegos, sus actualizaciones y DLC. Las partidas no: cada consola tiene las suyas. Lo comprado en la eShop de otra consola probablemente no viaja: necesita su archivo original.","Volver","Revisar la preparación",0,[scan,consumed](auto choice){if(*consumed)return;*consumed=true;if(choice&&*choice==1)PrepareForAnotherCard(scan);});
+    // Maqueta «Un USB, varias consolas»: primero el dibujo de cómo funciona; X sigue.
+    App::Push<ui::PantallaVariasConsolas>("Revisar la preparación",[scan]{PrepareForAnotherCard(scan);});
 }
 void Preview(std::shared_ptr<UsbImportScan> scan){
     const auto plan=PlanUsbLibrary(*scan);
@@ -312,12 +383,21 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         static const char* pill[]={"SE PUEDE AGREGAR","NECESITA SU ARCHIVO","INCOMPLETO","YA ESTÁ"};
         static const char* sub[]={"se agrega sin copiar nada y se juega desde el USB","probablemente comprado en la eShop de otra consola: A para ver qué hacer","falta algo en el USB: A para ver qué","ya aparece en esta consola"};
         static const Tono tono[]={Tono::Acento,Tono::Dorado,Tono::Dorado,Tono::Gris};
+        static const char* resumen[]={
+            "Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nTus partidas de esta consola no cambian.",
+            "Probablemente se compró en la eShop de otra consola: su permiso está atado a esa consola. Instálalo aquí desde su archivo original.\n\nA muestra el detalle.",
+            "Falta algo de este juego en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: Ayuda y opciones › Tu USB › Limpiar restos.\n\nA muestra qué falta.",
+            "Ya está en esta consola. No hace falta hacer nada."};
         const int e=std::min(f.estado,3);
-        rows.push_back({f.nombre,(partes.empty()?std::string():partes+"  ·  ")+sub[e],f.detalle,pill[e],tono[e]});
+        ReviewRow fila{f.nombre,(partes.empty()?std::string():partes+"  ·  ")+sub[e],f.detalle,pill[e],tono[e]};
+        if(f.nombre!="Contenido que no se reconoce")fila.icono=app;
+        fila.resumen=resumen[e];
+        rows.push_back(std::move(fila));
     }
     // Ports con forwarder (carpeta .nro en el USB): no se registran como juego;
     // en otra consola se les crea el acceso del HOME. Lo resuelve el menú principal.
-    if(g_ports_usb)rows.push_back({"Ports del USB","Crea en esta consola el acceso de los ports que están en el USB","",">",Tono::Acento,g_ports_usb});
+    if(g_ports_usb){ReviewRow fila{"Ports del USB","Crea en esta consola el acceso de los ports que están en el USB","","ABRIR",Tono::Acento,g_ports_usb};
+        fila.resumen="Los ports con acceso directo (FIFA Street, Sheep Raider…) viajan dentro del USB con sus partidas y ajustes.\n\nA busca los que esta consola todavía no tiene y les crea el acceso en el HOME.";rows.push_back(std::move(fila));}
     rows.push_back({"Detalles técnicos de la revisión","Para soporte: lo que encontró la revisión, tal cual",details});
     std::string summary,note,panel;
     if(scan->titles.empty()){
@@ -335,6 +415,8 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     }
     auto menu=std::make_unique<ReviewMenu>("Juegos del USB",summary,note,std::move(rows));
     menu->SetPanel(panel);
+    if(n[0])menu->SetEtiqueta(std::to_string(n[0])+(n[0]==1?" se puede agregar":" se pueden agregar"),Tono::Acento);
+    else if(!scan->titles.empty()&&!(n[1]+n[2]))menu->SetEtiqueta("Todo en orden",Tono::Acento);
     menu->SetSecondary("Llevar a otra consola",[scan]{PreparationHelp(scan);});
     if(counts.ready&&plan.summary.repairable_games)menu->SetPrimary(plan.summary.repairable_games==1?std::string("Agregar 1 juego"):"Agregar "+std::to_string(plan.summary.repairable_games)+" juegos",[scan,counts,families=plan.summary.repairable_games,ptr=menu.get()]{
         auto consumed=std::make_shared<bool>();
