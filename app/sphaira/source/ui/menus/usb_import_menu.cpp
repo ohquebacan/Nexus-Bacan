@@ -43,6 +43,7 @@ enum class Tono {Ninguno,Acento,Dorado,Gris,Rojo};
 struct ReviewRow {std::string title,subtitle,detail;std::string pill{};Tono tono{Tono::Ninguno};std::function<void()> accion{};
     u64 icono{};          // juego cuyo ícono se muestra a la izquierda (0 = sin ícono)
     std::string resumen{}; // texto del panel derecho cuando esta fila está elegida
+    int check{-1};         // casilla a la izquierda (maqueta): -1 sin casilla, 0 sin marcar, 1 marcada
 };
 void DrawLine(NVGcontext* vg,float x,float y,float size,const NVGcolor& colour,const std::string& text,float width){
     nvgFontSize(vg,size);
@@ -83,6 +84,7 @@ public:
     // Y abre el detalle de la fila aunque A haga otra cosa (marcar/desmarcar).
     void SetDetallesEnY(){SetAction(Button::Y,Action{"Detalles",[this]{if(Active()&&selected<rows.size()&&!rows[selected].detail.empty())App::Push<OptionBox>(rows[selected].detail,"Volver",[](auto){});}});}
     void SetBoton(Button b,const std::string& label,std::function<void()> fn){SetAction(b,Action{label,[this,fn=std::move(fn)]{if(Active())fn();}});}
+    void SetRowCheck(size_t i,bool si){if(i<rows.size())rows[i].check=si?1:0;}
     void SetRowPill(size_t i,std::string pill,Tono tono,std::string resumen){if(i<rows.size()){rows[i].pill=std::move(pill);rows[i].tono=tono;rows[i].resumen=std::move(resumen);}}
     // Texto grande del panel de la derecha (por defecto, el resumen).
     void SetPanel(std::string text){panel=std::move(text);}
@@ -124,7 +126,18 @@ public:
             const auto box=Row(i);violet::Card(vg,box,i==selected,true);
             // Espacio para la etiqueta de la derecha según su largo («NECESITA SU ARCHIVO»).
             const float derecha=rows[i].pill.empty()?22:std::max(170.f,[&]{float bb[4]{};nvgFontSize(vg,15);nvgTextBounds(vg,0,0,rows[i].pill.c_str(),nullptr,bb);return bb[2]-bb[0]+70.f;}());
-            float tx=box.x+18;
+            float tx=box.x+18,ix=box.x+8;
+            if(rows[i].check>=0){
+                // Casilla como en la maqueta: llena con ✓ si se marca, solo el borde si no.
+                const float cx=box.x+16,cy=box.y+box.h/2-13;
+                nvgBeginPath(vg);nvgRoundedRect(vg,cx,cy,26,26,6);
+                if(rows[i].check){
+                    nvgFillColor(vg,violet::Accent());nvgFill(vg);
+                    nvgBeginPath(vg);nvgMoveTo(vg,cx+6,cy+13.5f);nvgLineTo(vg,cx+11,cy+18.5f);nvgLineTo(vg,cx+20,cy+8);
+                    nvgStrokeColor(vg,nvgRGB(20,15,31));nvgStrokeWidth(vg,3);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);nvgStroke(vg);
+                }else{nvgStrokeColor(vg,muted);nvgStrokeWidth(vg,2);nvgStroke(vg);}
+                ix+=42;tx+=42;
+            }
             if(rows[i].icono){
                 if(pedidos.insert(rows[i].icono).second)title::PushAsync(rows[i].icono);
                 auto it=imagenes.find(rows[i].icono);
@@ -136,8 +149,8 @@ public:
                     }
                 }
                 it=imagenes.find(rows[i].icono);
-                gfx::drawImage(vg,box.x+8,box.y+6,52,52,it==imagenes.end()||it->second<=0?App::GetDefaultImage():it->second,8);
-                tx=box.x+72;
+                gfx::drawImage(vg,ix,box.y+6,52,52,it==imagenes.end()||it->second<=0?App::GetDefaultImage():it->second,8);
+                tx=ix+64;
             }
             nvgSave(vg);nvgIntersectScissor(vg,tx,box.y+4,box.x+box.w-derecha-tx,box.h-8);
             DrawLine(vg,tx,box.y+8,22,fg,rows[i].title,box.x+box.w-derecha-tx);
@@ -446,12 +459,13 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     if(ocultos)details+="\n\nContenido que no se reconoce: "+std::to_string(ocultos)+" (no se muestra en la lista).";
     menu->SetBoton(Button::R,"Informe técnico",[details]{App::Push<OptionBox>(details,"Volver",[](auto){});});
     auto elegidos=std::make_shared<std::set<u64>>();
-    for(const auto& [fila,app]:agregables)elegidos->insert(app);
+    for(const auto& [fila,app]:agregables){elegidos->insert(app);menu->SetRowCheck(fila,true);}
     const auto etiqueta=[](size_t n){return n==1?std::string("Agregar 1 juego"):"Agregar "+std::to_string(n)+" juegos";};
     for(const auto& [fila,app]:agregables){
         menu->SetRowAction(fila,[ptr=menu.get(),elegidos,fila=fila,app=app,etiqueta]{
             const bool si=!elegidos->contains(app);
             if(si)elegidos->insert(app);else elegidos->erase(app);
+            ptr->SetRowCheck(fila,si);
             ptr->SetRowPill(fila,si?"SE PUEDE AGREGAR":"SIN MARCAR",si?Tono::Acento:Tono::Gris,si?
                 "Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.":
                 "No se va a agregar. A lo vuelve a marcar.");
@@ -509,8 +523,8 @@ void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,
     for(const auto& f:*datos){
         if(f.propuesto)elegidos->insert(f.id);
         char sz[32];std::snprintf(sz,sizeof(sz),"%.1f GB",double(f.bytes)/gb);
-        ReviewRow r{f.nombre,f.motivo.empty()?std::string(sz):std::string(sz)+"  ·  "+f.motivo,"",!f.movible?"ABIERTO":f.propuesto?"SE MUEVE":"SIN MARCAR",f.propuesto?Tono::Acento:Tono::Gris};
-        r.icono=f.id;rows.push_back(std::move(r));
+        ReviewRow r{f.nombre,f.motivo.empty()?std::string("En la SD"):f.motivo,"",!f.movible?"ABIERTO":sz,f.propuesto?Tono::Acento:Tono::Gris};
+        r.icono=f.id;r.check=f.movible?(f.propuesto?1:0):-1;rows.push_back(std::move(r));
     }
     auto menu=std::make_unique<ReviewMenu>("Liberar espacio en la SD","Te proponemos estos  ·  A marca o desmarca","",std::move(rows));
     menu->SetEtiquetaA("Marcar");
@@ -525,10 +539,12 @@ void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,
     for(size_t i=0;i<datos->size();++i){
         const auto f=(*datos)[i];
         if(!f.movible){menu->SetRowAction(i,[nombre=f.nombre]{App::Push<OptionBox>(nombre+" está abierto ahora\n\nCiérralo desde el menú HOME y vuelve a abrir Nexus Bacán para moverlo.","Entendido",[](auto){});});continue;}
-        menu->SetRowAction(i,[ptr=menu.get(),elegidos,i,id=f.id,textos]{
+        menu->SetRowAction(i,[ptr=menu.get(),elegidos,i,id=f.id,bytes=f.bytes,textos]{
             const bool si=!elegidos->contains(id);
             if(si)elegidos->insert(id);else elegidos->erase(id);
-            ptr->SetRowPill(i,si?"SE MUEVE":"SIN MARCAR",si?Tono::Acento:Tono::Gris,"");
+            char sz[32];std::snprintf(sz,sizeof(sz),"%.1f GB",double(bytes)/(1024.0*1024*1024));
+            ptr->SetRowCheck(i,si);
+            ptr->SetRowPill(i,sz,si?Tono::Acento:Tono::Gris,"");
             textos(ptr);
         });
     }
