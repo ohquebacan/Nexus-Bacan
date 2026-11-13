@@ -9,6 +9,8 @@
 #include "ui/option_box.hpp"
 #include "ui/progress_box.hpp"
 #include "ui/usb_import_view.hpp"
+#include "ui/nexus_violet.hpp"
+#include <map>
 #include <algorithm>
 #include <functional>
 #include <memory>
@@ -23,7 +25,9 @@ std::string Failure(const char* heading,const std::string& detail,Result rc,cons
     if(R_FAILED(rc))text+="\n\n"+Diagnostic(rc);
     return text;
 }
-struct ReviewRow {std::string title,subtitle,detail;};
+// Nexus Bacán: cada fila puede llevar una etiqueta de estado (LISTO, YA ESTÁ, REVISAR...).
+enum class Tono {Ninguno,Acento,Dorado,Gris,Rojo};
+struct ReviewRow {std::string title,subtitle,detail;std::string pill{};Tono tono{Tono::Ninguno};};
 void DrawLine(NVGcontext* vg,float x,float y,float size,const NVGcolor& colour,const std::string& text,float width){
     nvgFontSize(vg,size);
     const auto fitted=view::FitLineText(text,width,[&](std::string_view value){return nvgTextBounds(vg,0,0,value.data(),value.data()+value.size(),nullptr);});
@@ -32,13 +36,13 @@ void DrawLine(NVGcontext* vg,float x,float y,float size,const NVGcolor& colour,c
 
 // One browse surface: each row opens one existing, scrollable detail panel.
 class ReviewMenu final:public ui::menu::MenuBase {
-    static constexpr size_t PageRows=5;
-    std::string heading,summary,note;
+    static constexpr size_t PageRows=6;
+    std::string heading,summary,note,panel;
     std::vector<ReviewRow> rows;
     size_t selected{};
     std::string primary_label;
     std::function<void()> primary;
-    static Vec4 Row(size_t index){return {62,222+float(index%PageRows)*74,1156,66};}
+    static Vec4 Row(size_t index){return {54,164+float(index%PageRows)*72,748,64};}
     bool Active() const{return HasFocus()&&!ShouldPop();}
     void Open(){if(Active()&&selected<rows.size())App::Push<OptionBox>(rows[selected].detail,"Back",[](auto){});}
 public:
@@ -52,6 +56,8 @@ public:
         SetAction(Button::RIGHT,Action{[this]{if(Active()&&!rows.empty())selected=std::min(selected+PageRows,rows.size()-1);}});
     }
     const char* GetShortTitle() const override{return "USB games";}
+    // Texto grande del panel de la derecha (por defecto, el resumen).
+    void SetPanel(std::string text){panel=std::move(text);}
     void SetPrimary(std::string label,std::function<void()> callback){
         primary_label=std::move(label);primary=std::move(callback);
         SetAction(Button::X,Action{primary_label,[this]{if(Active()&&primary)primary();}});
@@ -62,36 +68,53 @@ public:
         MenuBase::Update(controller,touch);
         if(!Active())return;
         if(touch->is_clicked){
-            if(primary&&touch->in_range({888,116,330,88})){primary();return;}
+            if(primary&&touch->in_range({842,518,364,52})){primary();return;}
             const auto first=selected/PageRows*PageRows;
             for(size_t i=first;i<std::min(rows.size(),first+PageRows);++i){
                 if(touch->in_range(Row(i))){if(selected==i)Open();else selected=i;break;}
             }
         }
-        SetSubHeading(std::to_string(rows.empty()?0:selected+1)+" / "+std::to_string(rows.size())+"  |  Left / right: page");
+        SetSubHeading(std::to_string(rows.empty()?0:selected+1)+" / "+std::to_string(rows.size()));
     }
     void Draw(NVGcontext* vg,Theme* theme) override{
         MenuBase::Draw(vg,theme);
-        violet::Card(vg,{42,106,1196,533},false);
-        const auto white=nexusdialog::Text();
-        const float header_width=primary?800:1140;
-        nvgSave(vg);nvgIntersectScissor(vg,62,115,header_width,96);
-        DrawLine(vg,62,117,27,white,heading,header_width);
-        DrawLine(vg,62,155,19,white,summary,header_width);
-        DrawLine(vg,62,184,16,white,note,header_width);nvgRestore(vg);
-        if(primary){
-            const auto label=std::string(gfx::getButton(Button::X))+"  "+primary_label;
-            nexusdialog::Button(vg,{888,116,330,88},label.c_str(),true);
-        }
+        const auto fg=violet::Text(),muted=violet::Lilac();
+        // Título en Upheaval y, al lado, el resumen corto.
+        violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading);
+        const float tw=violet::TitleWidth(vg,30,heading.c_str());
+        nvgSave(vg);nvgIntersectScissor(vg,54+tw+18,110,1226-(54+tw+18),40);
+        DrawLine(vg,54+tw+18,121,18,muted,summary,1226-(54+tw+18));nvgRestore(vg);
+        // Lista a la izquierda.
         const auto first=selected/PageRows*PageRows;
         for(size_t i=first;i<std::min(rows.size(),first+PageRows);++i){
             const auto box=Row(i);violet::Card(vg,box,i==selected,true);
-            nvgSave(vg);nvgIntersectScissor(vg,box.x+16,box.y+7,box.w-38,box.h-12);
-            DrawLine(vg,box.x+16,box.y+9,22,white,rows[i].title,box.w-38);
-            DrawLine(vg,box.x+16,box.y+38,16,white,rows[i].subtitle,box.w-38);nvgRestore(vg);
+            const float derecha=rows[i].pill.empty()?22:170;
+            nvgSave(vg);nvgIntersectScissor(vg,box.x+18,box.y+4,box.w-18-derecha,box.h-8);
+            DrawLine(vg,box.x+18,box.y+8,22,fg,rows[i].title,box.w-18-derecha);
+            DrawLine(vg,box.x+18,box.y+37,16,muted,rows[i].subtitle,box.w-18-derecha);nvgRestore(vg);
+            if(!rows[i].pill.empty()){
+                const auto c=rows[i].tono==Tono::Acento?violet::Accent():rows[i].tono==Tono::Dorado?violet::Gold():rows[i].tono==Tono::Rojo?violet::Red():muted;
+                violet::Pill(vg,box.x+box.w-18,box.y+box.h/2,rows[i].pill.c_str(),c);
+            }
         }
-        const auto hint=std::string(gfx::getButton(Button::A))+"  Full details and long reports  /  "+gfx::getButton(Button::UP)+" "+gfx::getButton(Button::DOWN)+"  Choose an item";
-        gfx::drawText(vg,66,613,16,white,hint.c_str());
+        // Panel a la derecha: el estado en grande, qué pasa y el botón principal.
+        const Vec4 det{822,164,404,426};
+        violet::Card(vg,det,false,true);
+        const auto& grande=panel.empty()?summary:panel;
+        nvgSave(vg);nvgTextLineHeight(vg,1.15f);
+        size_t ini=0;float y=det.y+22;
+        while(ini<=grande.size()){
+            auto fin=grande.find('\n',ini);if(fin==std::string::npos)fin=grande.size();
+            violet::TitleText(vg,det.x+22,y,24,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,grande.substr(ini,fin-ini));
+            y+=32;if(fin==grande.size())break;ini=fin+1;
+        }
+        nvgRestore(vg);
+        nvgSave(vg);nvgTextLineHeight(vg,1.35f);nvgIntersectScissor(vg,det.x+22,y+10,det.w-44,(primary?500.f:det.y+det.h-16)-(y+10));
+        gfx::drawTextBox(vg,det.x+22,y+12,18,det.w-44,muted,note.c_str());nvgRestore(vg);
+        if(primary){
+            const auto label=std::string(gfx::getButton(Button::X))+"  "+primary_label;
+            nexusdialog::Button(vg,{842,518,364,52},label.c_str(),true);
+        }
     }
 };
 
@@ -212,28 +235,66 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     const auto plan=PlanUsbLibrary(*scan);
     const auto counts=CountPreview(*scan,plan);
     std::vector<ReviewRow> rows;
-    const auto summary="Games ready: "+std::to_string(plan.summary.repairable_games)+"  /  "+std::to_string(counts.ready)+" items to verify";
-    const auto note="Need checking: "+std::to_string(plan.summary.blocked_games)+"  /  "+view::ReadyBreakdown(counts);
-    std::string details=summary+"\n\n"+note+"\n\nOther items: "+view::OtherBreakdown(counts)+"\n\nBase games, updates and DLC are checked and repaired together as game families. Healthy USB members are included when another member needs repair. A missing or unsafe member blocks that family's changes. Native registrations are kept and newer installed versions are not downgraded. DLC items include DLC updates.\n\nYour USB game files and saves stay in place.";
+    std::string details="Games ready: "+std::to_string(plan.summary.repairable_games)+"  /  "+std::to_string(counts.ready)+" items to verify\n\nNeed checking: "+std::to_string(plan.summary.blocked_games)+"  /  "+view::ReadyBreakdown(counts)+"\n\nOther items: "+view::OtherBreakdown(counts)+"\n\nBase games, updates and DLC are checked and repaired together as game families. Healthy USB members are included when another member needs repair. A missing or unsafe member blocks that family's changes. Native registrations are kept and newer installed versions are not downgraded. DLC items include DLC updates.\n\nYour USB game files and saves stay in place.";
     if(!scan->detail.empty())details+="\n\nScan details:\n"+scan->detail;
-    if(scan->titles.empty()){
-        details=(scan->nca_files||scan->unreadable_ncas?std::string("Content files are present, but the scan could not read any supported game details. The drive is not necessarily empty."):std::string("No installed USB games were found."))+"\n\nThis tool adds games already installed on USB. For NSP, NSZ, XCI or XCZ files, use Install games instead.\n\n"+scan->detail;
-    }else if(!counts.ready)details+=plan.summary.affected_games?"\n\nNo complete game family is ready to repair. Browse the items to see what they need, or use Prepare USB for missing permissions.":"\n\nNo USB game family needs repair. Existing registrations will be kept.";
-    rows.push_back({scan->titles.empty()?"No games ready to add":"Scan summary",scan->titles.empty()?"Open for the scan findings and next steps":note,details});
+    // Nexus Bacán (maqueta 6): una fila por juego, con su estado en una etiqueta.
+    struct Familia{std::string nombre;int estado=4;bool juego{},act{},dlc{};std::string detalle;};
+    // estado: 0 listo, 1 falta permiso, 2 revisar, 3 ya está, 4 sin definir
+    std::map<u64,Familia> familias;std::vector<u64> orden;
     for(const auto index:counts.order){
         const auto& item=scan->titles[index];
+        const auto app=item.record.application_id?item.record.application_id:item.record.key.id;
         const bool known=item.record.key.id&&Kind(item.record.key.type)!=view::Kind::Unknown;
         const auto reason=index<plan.family_reason.size()?plan.family_reason[index]:std::string{};
-        const auto status=reason.empty()?FriendlyStatus(item.status,counts.selected[index]):"Game family needs checking";
-        const auto subtitle=known?std::string(view::KindName(Kind(item.record.key.type)))+" / "+status+" / version "+std::to_string(item.record.key.version):"Needs checking / open for the file and diagnostic";
-        const auto family=counts.family[index].empty()?item.name:counts.family[index];
-        rows.push_back({known?family:"Unrecognised content",subtitle,ItemDetails(item,counts.selected[index],reason)});
+        auto [it,nuevo]=familias.try_emplace(app);
+        auto& f=it->second;if(nuevo)orden.push_back(app);
+        if(f.nombre.empty())f.nombre=known?(counts.family[index].empty()?item.name:counts.family[index]):"Contenido que no se reconoce";
+        const auto k=Kind(item.record.key.type);
+        if(k==view::Kind::Game)f.juego=true;else if(k==view::Kind::Update)f.act=true;else if(k==view::Kind::AddOn||k==view::Kind::AddOnUpdate)f.dlc=true;
+        int e=3;
+        if(!known||!reason.empty()||item.status==UsbImportStatus::Incomplete)e=2;
+        else if(item.status==UsbImportStatus::TicketMissing)e=1;
+        else if(item.status==UsbImportStatus::Ready&&counts.selected[index])e=0;
+        else if(item.status==UsbImportStatus::Ready)e=2;
+        f.estado=std::min(f.estado,e);
+        if(!f.detalle.empty())f.detalle+="\n\n";
+        f.detalle+=ItemDetails(item,counts.selected[index],reason);
     }
-    auto menu=std::make_unique<ReviewMenu>("Use games from this USB",summary,note,std::move(rows));
-    menu->SetSecondary("Prepare USB",[scan]{PreparationHelp(scan);});
-    if(counts.ready&&plan.summary.repairable_games)menu->SetPrimary("Repair ready games",[scan,counts,families=plan.summary.repairable_games,ptr=menu.get()]{
+    size_t n[4]{};
+    for(const auto app:orden)++n[std::min(familias[app].estado,3)];
+    std::stable_sort(orden.begin(),orden.end(),[&](u64 a,u64 b){return familias[a].estado<familias[b].estado;});
+    for(const auto app:orden){
+        const auto& f=familias[app];
+        std::string partes=f.juego?"juego":"";
+        if(f.act)partes+=partes.empty()?"actualización":" + actualización";
+        if(f.dlc)partes+=partes.empty()?"DLC":" + DLC";
+        static const char* pill[]={"LISTO","FALTA PERMISO","REVISAR","YA ESTÁ"};
+        static const char* sub[]={"se agrega al HOME y se juega desde el USB","falta el permiso del juego: A para ver cómo","falta algo en el USB: A para ver qué","ya aparece en esta consola"};
+        static const Tono tono[]={Tono::Acento,Tono::Dorado,Tono::Dorado,Tono::Gris};
+        const int e=std::min(f.estado,3);
+        rows.push_back({f.nombre,(partes.empty()?std::string():partes+"  ·  ")+sub[e],f.detalle,pill[e],tono[e]});
+    }
+    rows.push_back({"Detalles técnicos de la revisión","Para soporte: lo que encontró la revisión, tal cual",details});
+    std::string summary,note,panel;
+    if(scan->titles.empty()){
+        summary=(scan->nca_files||scan->unreadable_ncas)?"hay archivos, pero ningún juego que se pueda leer":"no hay juegos instalados en el USB";
+        panel="NADA QUE\nAGREGAR";
+        note="Esto sirve para juegos que ya están instalados en el USB, por ejemplo desde otra SD o consola. Para archivos NSP, NSZ, XCI o XCZ usa Instalar.";
+    }else{
+        char t[160];std::snprintf(t,sizeof(t),"%zu listos  ·  %zu por revisar  ·  %zu ya están",n[0],n[1]+n[2],n[3]);summary=t;
+        if(n[0]){panel=std::to_string(n[0])+(n[0]==1?" LISTO":" LISTOS");if(n[1]+n[2])panel+="\n"+std::to_string(n[1]+n[2])+" POR REVISAR";
+            note="Los listos aparecen en el menú HOME y se juegan desde el USB. Al terminar hay que reiniciar la consola una vez. Nada se borra ni se cambia sin tu OK.";}
+        else if(n[1]+n[2]){panel=std::to_string(n[1]+n[2])+" POR REVISAR";
+            note="Tienen algo incompleto en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: puedes borrar esos restos en Ayuda y opciones > Limpiar restos.";
+            if(n[1])note+=" Los que dicen FALTA PERMISO vienen de otra SD o consola: Y Preparar el USB explica qué hacer.";}
+        else{panel="TODO\nEN ORDEN";note="Todo lo que hay en el USB ya aparece en esta consola. No hace falta hacer nada.";}
+    }
+    auto menu=std::make_unique<ReviewMenu>(n[0]?"Este USB trae juegos":"Juegos del USB",summary,note,std::move(rows));
+    menu->SetPanel(panel);
+    menu->SetSecondary("Preparar el USB",[scan]{PreparationHelp(scan);});
+    if(counts.ready&&plan.summary.repairable_games)menu->SetPrimary("Agregar al HOME",[scan,counts,families=plan.summary.repairable_games,ptr=menu.get()]{
         auto consumed=std::make_shared<bool>();
-        App::Push<OptionBox>("Repair "+std::to_string(families)+(families==1?" game?\n\n":" games?\n\n")+view::ReadyBreakdown(counts)+"\n\nNexus verifies the USB files and backs up this system's game records first. Each family's USB base game, updates and DLC are handled together, including healthy USB members. Native registrations are kept. Game files and saves stay in place. Blocked families are skipped and listed in the report.\n\nGame permissions added during repair remain installed after a rollback. Keep SD and USB connected, then fully restart the Switch afterward.","Cancel","Repair games",0,[scan,ptr,consumed](auto choice){
+        App::Push<OptionBox>("¿Agregar "+std::to_string(families)+(families==1?" juego al HOME?\n\n":" juegos al HOME?\n\n")+"Primero se comprueban los archivos del USB y se respaldan los registros de esta consola. No se copia ni se borra ningún juego ni partida. Lo que no esté completo se salta y aparece en el reporte.\n\nNo saques la SD ni el USB. Al terminar, reinicia la consola una vez.","Cancelar","Agregar",0,[scan,ptr,consumed](auto choice){
             if(*consumed)return;*consumed=true;
             if(!choice||*choice!=1||ptr->ShouldPop())return;ptr->SetPop();auto result=std::make_shared<UsbImportResult>();
             App::Push<ProgressBox>(0,"Add games to HOME","Verifying and registering existing files",[scan,result](ProgressBox* p){return ImportUsbLibrary(p,*scan,*result);},[result](Result rc){

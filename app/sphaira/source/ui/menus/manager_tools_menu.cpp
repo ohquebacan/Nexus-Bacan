@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "ui/nexus_iconos_bacan.hpp"
 #include "ui/menus/manager_tools_menu.hpp"
 #include "ui/nexus_violet.hpp"
 #include "ui/nvg_util.hpp"
@@ -218,24 +219,43 @@ void Menu::Update(Controller* c,TouchInfo* touch){
     }
     SetSubHeading(std::to_string(Count()?selected+1:0)+" / "+std::to_string(Count()));
 }
+namespace {
+struct PintorMT {
+    NVGcontext* vg;NVGcolor color{};
+    void Path(std::initializer_list<nexusview::Point> pts,bool close){nvgBeginPath(vg);bool f=true;for(auto p:pts){if(f)nvgMoveTo(vg,p.x,p.y);else nvgLineTo(vg,p.x,p.y);f=false;}if(close)nvgClosePath(vg);nvgStroke(vg);}
+    void Rect(float x,float y,float w,float h,float r){nvgBeginPath(vg);nvgRoundedRect(vg,x,y,w,h,r);nvgStroke(vg);}
+    void Circle(float x,float y,float r){nvgBeginPath(vg);nvgCircle(vg,x,y,r);nvgStroke(vg);}
+    void Dot(float x,float y,float r){nvgBeginPath(vg);nvgCircle(vg,x,y,r);nvgFillColor(vg,color);nvgFill(vg);}
+    void Arc(float cx,float cy,float r,float a0,float a1){nvgBeginPath(vg);nvgArc(vg,cx,cy,r,nvgDegToRad(a0),nvgDegToRad(a1),NVG_CW);nvgStroke(vg);}
+};
+void IconoMT(NVGcontext* vg,nexusview::MenuIcon icon,float x,float y,float size,NVGcolor c){
+    nvgSave(vg);nvgTranslate(vg,x,y);nvgScale(vg,size/96,size/96);
+    nvgStrokeColor(vg,c);nvgStrokeWidth(vg,5.2f);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);
+    PintorMT p{vg,c};nexusview::PaintIconBacan(p,icon);nvgRestore(vg);
+}
+}
 void Menu::Draw(NVGcontext* vg,Theme* theme){
-    MenuBase::Draw(vg,theme);violet::Card(vg,{42,106,1196,533},false);
-    const auto fg=theme->GetColour(ThemeEntryID_TEXT),muted=violet::Lilac(),accent=violet::Accent();
-    const std::string heading=mode==Mode::Volumes?"File manager":mode==Mode::Saves?"Save backups":(usb?"File manager / USB":"File manager / SD card");
-    Text(vg,62,114,27,fg,heading);
-    nvgSave(vg);nvgScissor(vg,62,147,1150,23);
-    Text(vg,62,147,15,muted,mode==Mode::Files?std::string(usb?"USB:":"SD:")+nexusmanager::Display(path)+(nexus::files::SafeDirectory(path)?"":"  /  Managed data: read only"):mode==Mode::Saves?"Choose a game and user / back up or restore with confirmation":"Copy or cut an item, choose its destination, then Paste. Folders include all their contents.");nvgRestore(vg);
+    MenuBase::Draw(vg,theme);
+    const auto fg=violet::Text(),muted=violet::Lilac(),accent=violet::Accent();
+    // Nexus Bacán: título en Upheaval y, debajo, dónde estás.
+    const std::string heading=mode==Mode::Saves?"Respaldos":"Archivos";
+    violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading);
+    if(mode==Mode::Files)violet::Pill(vg,54+violet::TitleWidth(vg,30,heading.c_str())+18+ (usb?40:28),131,usb?"USB":"SD",usb?accent:violet::Gold());
+    nvgSave(vg);nvgScissor(vg,54,150,1172,23);
+    Text(vg,54,150,15,muted,mode==Mode::Files?std::string(usb?"USB:":"SD:")+nexusmanager::Display(path)+(nexus::files::SafeDirectory(path)?"":"  /  Managed data: read only"):mode==Mode::Saves?"Choose a game and user / back up or restore with confirmation":"Copy or cut an item, choose its destination, then Paste. Folders include all their contents.");nvgRestore(vg);
     const auto begin=selected/view::Rows*view::Rows;
     for(size_t i=begin;i<std::min(Count(),begin+view::Rows);++i){
         const auto row=view::Row(i);const float y=row.y;violet::Card(vg,{row.x,row.y,row.w,row.h},i==selected,true);
+        const auto tono=i==selected?accent:muted;
         std::string label,right;
         if(mode==Mode::Volumes){label=i==2?"Network locations":i?"USB drive":"SD card";right=i==2?"SMB / NFS":"Open";}
         else if(mode==Mode::Saves){label=saves[i].name;right=saves[i].info.save_data_type==FsSaveDataType_Account?"User save":"Device save";}
         else {label=nexusmanager::Display(files[i].name);right=files[i].directory?"Folder":utils::formatSizeStorage(files[i].size);}
-        if(mode==Mode::Files && files[i].directory){
-            gfx::drawRect(vg,72,y+19,29,21,violet::AccentStrong(),3);
-            gfx::drawRect(vg,72,y+14,14,9,accent,2);
-        }
+        // Iconos del pack: carpeta, SD, USB, red, respaldo.
+        const float isz=std::min(row.h-12.f,34.f),iy=y+(row.h-isz)/2;
+        if(mode==Mode::Files && files[i].directory)IconoMT(vg,nexusview::MenuIcon::Folder,72,iy,isz,tono);
+        else if(mode==Mode::Volumes)IconoMT(vg,i==2?nexusview::MenuIcon::MorePc:i?nexusview::MenuIcon::Usb:nexusview::MenuIcon::Sd,72,iy,isz,tono);
+        else if(mode==Mode::Saves)IconoMT(vg,nexusview::MenuIcon::MoreSave,72,iy,isz,tono);
         nvgSave(vg);nvgScissor(vg,114,y+4,820,50);Text(vg,114,y+17,20,fg,label);nvgRestore(vg);
         Text(vg,1208,y+19,16,accent,right,NVG_ALIGN_RIGHT|NVG_ALIGN_TOP);
     }

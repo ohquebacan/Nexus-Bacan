@@ -48,7 +48,7 @@ inline std::string Context(std::string_view raw){
         auto first=line.find_first_not_of(" \t");
         std::string_view trimmed=first==line.npos?std::string_view{}:std::string_view(line).substr(first);
         bool diagnostic=false;
-        for(std::string_view prefix:{"Code ","Code:","Module:","Description:","Result:","rc="})
+        for(std::string_view prefix:{"Code ","Code:","Module:","Description:","Result:","rc=","Diagnostic code:","Error:"})
             if(trimmed.starts_with(prefix)&&NumericDiagnostic(trimmed.substr(prefix.size())))diagnostic=true;
         // Only discard a complete structured code row, never a prose warning.
         const auto description=trimmed.find(" / Description ");

@@ -99,6 +99,8 @@ static std::string StorageLabel(const nexusapp::Game& game) {
     if(!game.forwarder_path.empty())return game.usb_forwarder?"USB port shortcut":"SD port shortcut";
     return label.empty()?"Unavailable":label;
 }
+// «Nexus Bacán 1.0.0» (sin el commit que trae APP_DISPLAY_VERSION).
+static std::string VersionBacan(){const std::string v=APP_DISPLAY_VERSION;return "Nexus Bacán "+v.substr(0,v.find(' '));}
 static bool Protegido(const nexusapp::Game& game,std::string* motivo=nullptr){
     if(game.forwarder_path.empty()||game.usb_forwarder)return false;
     std::string m;const bool p=nexusapp::PortProtegido(game.forwarder_path,m);
@@ -140,7 +142,7 @@ static void BoundedLine(NVGcontext* vg,const Vec4& r,float size,const NVGcolor& 
 Menu::Menu(u32 flags):MenuBase("Nexus Manager",flags) {
     mutexInit(&det_mutex);
     sphaira::insignia::Precargar();
-    SetTitleSubHeading(std::string("Nexus Manager ")+nexus::updates::Version);
+    SetTitleSubHeading(VersionBacan());
     SetAction(Button::A,Action{"Open",[this]{Activate();}});
     SetAction(Button::B,Action{"Back",[this]{Back();}});
     SetAction(Button::X,Action{"Refresh",[this]{Refresh();}});
@@ -816,7 +818,7 @@ void Menu::Updates(){
     options->Add<SidebarEntryCallback>("Repair USB library",[this]{RecoverUsbIndexes();});
     options->Add<SidebarEntryCallback>("Network locations (SMB / NFS)",[]{devoptab::DisplayNetworkLocations();});
     options->Add<SidebarEntryCallback>("Acerca de Nexus Bacán",[]{
-        App::Push<OptionBox>(std::string("Nexus Bacán, de OH! QUÉ BACÁN\n\nBasado en Nexus Manager ")+nexus::updates::Version+" de TR4UNEXUS y en Sphaira (GPL). El código está publicado.\n\nSe actualiza con OQB Updater: la app no busca actualizaciones por su cuenta y no cambia tu firmware ni tus ajustes.","Cerrar",[](auto){});
+        App::Push<OptionBox>(VersionBacan()+", de OH! QUÉ BACÁN\n\nBasado en Nexus Manager "+nexus::updates::Version+" de TR4UNEXUS y en Sphaira (GPL). El código está publicado.\n\nSe actualiza con OQB Updater: la app no busca actualizaciones por su cuenta y no cambia tu firmware ni tus ajustes.","Cerrar",[](auto){});
     });
     App::Push(std::move(options));
 }
@@ -1084,7 +1086,7 @@ void Menu::Update(Controller* c,TouchInfo* touch){
     else if(page==Page::ModFolders)SetTitleSubHeading("Choose USB Atmosphere folder  /  X: Use folder");
     else if(page==Page::Installed)SetTitleSubHeading("Installed games  /  R Repair USB games  /  Left and right change page");
     else if(page==Page::Cleanup)SetTitleSubHeading("Unfinished placeholders only  /  select one to review  /  no automatic deletion");
-    else SetTitleSubHeading(std::string("Nexus Manager ")+nexus::updates::Version);
+    else SetTitleSubHeading(VersionBacan());
     PollIcon();
     if(page==Page::Installed && HasFocus()){
         const auto start=view::PageStart(selected),end=std::min(vista.size(),start+view::PageSize);
@@ -1137,7 +1139,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         nvgRestore(vg);
     };
     // Keep file names and status reports readable over the shared artwork.
-    if(page!=Page::Home && page!=Page::Installed)violet::Card(vg,{42,106,1196,533},false);
+    // Nexus Bacán: sin marco grande en ninguna página (como Tus juegos).
     if(page==Page::Home){
         // Nexus Bacán: tres caminos y Más, el espacio arriba y un aviso abajo.
         const char* names[]={"Installed games","Install games","File manager","More"};
@@ -1193,7 +1195,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         BoundedLine(vg,{54,602,1172,31},17,muted,"Open a tool with A. Press B to return home.");
     }else if(page==Page::Mods || page==Page::ModFolders){
         const bool choosing=page==Page::ModFolders;
-        violet::TitleText(vg,54,111,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,choosing?"Choose an Atmosphere folder":"Game mods on USB");
+        violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,choosing?"Choose an Atmosphere folder":"Game mods on USB");
         path_line(choosing?path:mod_folder);
         const size_t start=selected/7*7;
         for(size_t i=start;i<std::min(Count(),start+7);++i){const float y=174+(i-start)*60;const Vec4 row{54,y,1172,56};
@@ -1349,7 +1351,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     }else if(page==Page::Queue || page==Page::Results){
         const bool results=page==Page::Results;
         const char* heading=results?(batch_result && batch_result->result?"Batch stopped":"Batch complete"):"Install queue";
-        violet::TitleText(vg,54,111,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading);
+        violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading);
         std::string subtitle;
         if(results && batch_result){
             subtitle=std::to_string(batch_result->Count(nexus::batch::State::Installed))+" installed / "+
@@ -1379,7 +1381,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     }else{
         const bool browsing=page==Page::Files || page==Page::Homebrew;
         const auto heading=page==Page::Cleanup?std::string("Unfinished installations"):page==Page::Homebrew?std::string(usb_source?"Homebrew apps on USB":"SD apps for startup timing"):std::string(usb_source?"Install from USB":"Install from SD");
-        violet::TitleText(vg,54,111,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading.c_str());
+        violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading.c_str());
         path_line(page==Page::Cleanup?"Review one file at a time; registered games are excluded.":path);
         if(!Count()){Text(vg,640,320,25,NVG_ALIGN_CENTER,fg,page==Page::Cleanup?"Nothing to clean up":"This folder is empty. Press B to go back.");return;}
         const size_t start=selected/7*7;
@@ -1397,10 +1399,16 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             }
             if(folder)MenuIcon(vg,view::MenuIcon::Folder,70,y+8,40,accent);
             const float text_x=browsing?120:72;
-            name_line({text_x,y,976-text_x,56},21,name,i==selected);
+            name_line({text_x,y,(selectable?915.f:976.f)-text_x,56},21,name,i==selected);
+            if(selectable){
+                const auto punto=files[i].name.find_last_of('.');
+                std::string ext=punto==std::string::npos?"":files[i].name.substr(punto+1);
+                for(auto& c:ext)if(c>='a'&&c<='z')c-=32;
+                if(!ext.empty())violet::Pill(vg,990,y+28,ext.c_str(),ext[0]=='X'?violet::Gold():accent);
+            }
             const auto label=folder?std::string("Open folder"):page==Page::Homebrew && files[i].path.empty()?std::string("Built-in"):
                 browsing && usb_source && !files[i].directory && nexus_vsd::Nro(files[i].path)?std::string(envIsNso()?"NRO / Shortcut":"NRO / Launch"):utils::formatSizeStorage(size);
-            BoundedLine(vg,{1000,y,208,56},20,muted,label,true);
+            BoundedLine(vg,{1000,y,208,56},18,muted,label,true);
         }
         if(page==Page::Files)BoundedLine(vg,{54,602,1172,31},16,muted,"A: open folder or choose file. For several files: Y to select, then + to review and choose where to install.");
         if(page==Page::Homebrew)BoundedLine(vg,{54,602,1172,31},16,muted,!usb_source?"Choose an app to create a timed SD HOME shortcut. Use the same app version and test steps as USB.":envIsNso()?"Choose an app to create a HOME shortcut. Its files stay on USB; keep the drive connected.":"Choose an app to open it or create a HOME shortcut. Keep its data files together on USB.");

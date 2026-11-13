@@ -2133,3 +2133,49 @@ Base game	Juego base
 Update	Actualización
 Already on this system	Ya está en esta consola
 Game family needs checking	Hay que revisar el grupo
+# --- Rediseño de páginas (13-nov)
+Cartridge information	Ver el cartucho
+Browse cartridge exports	Ver copias guardadas
+Install from SD	Instalar desde la SD
+Install from USB	Instalar desde el USB
+Homebrew apps on USB	Apps homebrew del USB
+Unfinished installations	Instalaciones a medias
+Game mods on USB	Mods del USB
+Choose an Atmosphere folder	Elige una carpeta de Atmosphère
+Install queue	Lista de instalación
+Batch stopped	Lista detenida
+Batch complete	Lista terminada
+Open folder	Abrir carpeta
+Review one file at a time; registered games are excluded.	Se revisa un archivo a la vez; los juegos registrados no se tocan.
+Nothing to clean up	No hay nada que limpiar
+This folder is empty. Press B to go back.	Esta carpeta está vacía. Pulsa B para volver.
+No packages selected	No elegiste ningún paquete
+Network locations	Ubicaciones de red
+USB drive	USB
+SD card	Tarjeta SD
+User save	Partida del usuario
+Device save	Partida de la consola
+X: item actions   /   Storage: change drive   /   Left or right: page	X: acciones   /   Almacenamiento: cambiar de disco   /   Izquierda o derecha: página
+Prepare USB for another SD card	Preparar el USB para otra SD
+{} permission files can be saved	Se pueden guardar {} archivos de permisos
+Game files and saves stay where they are.	Los juegos y las partidas se quedan donde están.
+Recovery needed	Hace falta recuperar
+Previous registration restored	Se restauró el registro anterior
+Adding games stopped	Se detuvo la agregación de juegos
+USB import complete	Juegos agregados
+Added: {} items  /  Not added: {} items	Agregados: {}  /  Sin agregar: {}
+Choose a result below to see exactly what happened.	Elige un resultado para ver exactamente qué pasó.
+Fully restart the Switch before playing or making more changes.	Reinicia la Switch por completo antes de jugar o hacer más cambios.
+Summary and saved report	Resumen y reporte guardado
+Outcome {} / {}	Resultado {} / {}
+Exit Manager	Salir de la app
+Restore backup	Restaurar respaldo
+Finish recovery first	Primero hay que recuperar
+An earlier USB import was interrupted	Una importación anterior del USB se cortó
+Restore its backup before adding, installing or moving games.	Restaura su respaldo antes de agregar, instalar o mover juegos.
+Scan USB games	Revisar juegos del USB
+Checking previous setup, then reading installed games	Revisando lo anterior y leyendo los juegos instalados
+Add games to HOME	Agregar juegos al HOME
+Verifying and registering existing files	Comprobando y registrando los archivos
+Details	Detalles
+Done	Listo
