@@ -42,6 +42,7 @@ private:
     void IniciarDetalles();
     void DetenerDetalles();
     void RecogerDetalles();
+    void LimpiarRestos();
     std::vector<nexusapp::Placeholder> placeholders;
     std::vector<nexus::mods::Candidate> mods;
     std::string mod_folder="/atmosphere";

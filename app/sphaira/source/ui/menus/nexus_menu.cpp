@@ -748,10 +748,39 @@ void Menu::RefreshBadges(){
             "HOME icon refresh stopped. Game files were not changed.");
     });
 }
+void Menu::LimpiarRestos(){
+    DetenerDetalles();
+    auto restos=std::make_shared<std::vector<nexusapp::RestoUsb>>();
+    App::Push<ProgressBox>(0,"Buscando restos en el USB","Solo se lee; todavía no se borra nada",[restos](ProgressBox* p){
+        return nexusapp::BuscarRestosUsb(p,*restos);
+    },[this,restos](Result rc){
+        if(R_FAILED(rc)){
+            App::Push<OptionBox>("No se pudo revisar el USB\n\nProbablemente el USB no está conectado o no se pudo leer la tabla de ubicaciones. Conéctalo y vuelve a intentar. No se borró nada.","Entendido",[](auto){});return;
+        }
+        if(restos->empty()){App::Push<PantallaListo>(true,"No hay restos en el USB","Ningún juego tiene archivos a medias en el USB.","");return;}
+        u64 total=0;std::set<u64> juegos;for(const auto& r:*restos){total+=r.size;juegos.insert(r.app);}
+        char t[600];
+        std::snprintf(t,sizeof(t),"Limpiar restos del USB\n\nHay %zu archivos (%.1f GB) de %zu juegos que se empezaron a mover al USB y se cancelaron.\n\nSolo se borran del USB. Cada uno de esos juegos tiene su copia completa en la SD o la consola, que no se toca. Lo que el sistema usa desde el USB y las copias completas nunca se borran.",
+            restos->size(),double(total)/(1024.0*1024*1024),juegos.size());
+        App::Push<OptionBox>(t,"Cancelar","Limpiar",0,[this,restos,total](auto choice){
+            if(!choice||*choice!=1)return;
+            auto borrados=std::make_shared<size_t>();auto bytes=std::make_shared<u64>();
+            App::Push<ProgressBox>(0,"Limpiando restos del USB","No saques el USB",[restos,borrados,bytes](ProgressBox* p){
+                return nexusapp::BorrarRestosUsb(p,*restos,*borrados,*bytes);
+            },[this,borrados,bytes](Result rc){
+                refresh_pending=true;
+                char d[200];std::snprintf(d,sizeof(d),"Se borraron %zu archivos y se liberaron %.1f GB en el USB.",*borrados,double(*bytes)/(1024.0*1024*1024));
+                if(R_FAILED(rc)){Report(rc,std::string(d)+" Se detuvo antes de terminar; lo que quedó sigue sin usarse y se puede volver a limpiar.");return;}
+                App::Push<PantallaListo>(true,"USB limpio",d,"Los juegos siguen completos en la SD o la consola.");
+            },ProgressBoxOption::None,nexus::safety::Operation::MayWrite);
+        });
+    },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
+}
 void Menu::Updates(){
     DetenerDetalles();
     auto options=std::make_unique<Sidebar>("Help & options","Getting started, checks and updates",Sidebar::Side::RIGHT);
     options->Add<SidebarEntryCallback>("Tema y colores",[]{App::Push<TemasPicker>();},true);
+    options->Add<SidebarEntryCallback>("Limpiar restos de movimientos cancelados",[this]{LimpiarRestos();});
     options->Add<SidebarEntryCallback>("Cómo mover un juego",[]{
         App::Push<OptionBox>("Mover un juego al USB\n\n1. Entra a Tus juegos. Con L y R eliges el filtro; «SD» muestra lo que puedes pasar.\n2. Elige el juego y pulsa X. Primero se revisa dónde está.\n3. Mira el espacio antes y después y pulsa A para moverlo.\n\nSe copia, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven.\n\nPara otro destino o para quedarte con las dos copias, pulsa A en el juego.\n\nB detiene el traspaso: espera a que termine lo que se está escribiendo antes de sacar nada.","Cerrar",[](auto){});
     });
@@ -1304,7 +1333,10 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         char faltan_txt[320];
         std::snprintf(faltan_txt,sizeof(faltan_txt),"Faltan %u archivos de este juego (%.1f GB): la consola lo tiene registrado, pero los archivos no están. No se puede mover así. Reinstálalo o bórralo desde Configuración > Gestión de datos.",
             unsigned(game.faltan),double(game.bytes_faltan)/(1024.0*1024*1024));
+        char restos_txt[300];
+        std::snprintf(restos_txt,sizeof(restos_txt),"Quedaron %.1f GB en el USB de un movimiento cancelado; el juego sigue completo en la SD. Se borran con Ayuda y opciones > Limpiar restos.",double(game.restos[2])/(1024.0*1024*1024));
         const char* hint=!game.homebrew_path.empty()?"Open this app or create a HOME shortcut.":
+            (game.restos[2] && !game.faltan && (game.bytes[0]||game.bytes[1]))?restos_txt:
             game.faltan?faltan_txt:
             (game.usb_sin_conectar && !game.bytes[0] && !game.bytes[1])?"Este juego quedó en el USB la última vez. Conecta el USB para jugarlo o moverlo.":
             Protegido(game)?"Es del sistema o una herramienta: se queda en la SD para que el Álbum y la app sigan funcionando.":

@@ -23,6 +23,8 @@ struct Game {
     std::uint64_t bytes_faltan{};
     // El juego va al USB (según la tabla de ubicaciones) pero el USB no está conectado.
     bool usb_sin_conectar{};
+    // Bytes de copias a medias en cada lugar (SD, consola, USB): restos de un movimiento cancelado.
+    std::array<u64,3> restos{};
     int badge_state{-1}; // unknown=-1, no USB=0, USB program=1, USB forwarder=2
     bool usb_forwarder{};
     bool forwarder_migratable{};
@@ -44,6 +46,11 @@ Result InstallBatch(ui::ProgressBox* progress,bool usb_source,u64 source_generat
 Result ScanGames(ui::ProgressBox* progress, std::vector<Game>& games);
 Result InspectGame(ui::ProgressBox* progress,u64 application,Game& game);
 Result InspectGameQuiet(u64 application,Game& game);
+// Nexus Bacán: archivos sueltos en el USB de copias a medias (movimientos cancelados)
+// de juegos que tienen una copia completa en la SD o la consola.
+struct RestoUsb { u64 app{}; NcmContentId id{}; u64 size{}; std::string ruta; u64 generation{}; };
+Result BuscarRestosUsb(ui::ProgressBox* p,std::vector<RestoUsb>& restos);
+Result BorrarRestosUsb(ui::ProgressBox* p,const std::vector<RestoUsb>& restos,size_t& borrados,u64& bytes);
 Result RefreshHomeBadges(ui::ProgressBox* progress);
 Result CopyGame(ui::ProgressBox* progress, u64 app_id, Target source,Target destination,CopyReport* report=nullptr);
 Result RemoveVerifiedSource(ui::ProgressBox* progress, u64 app_id, Target source,Target destination,RemovalReport& report);

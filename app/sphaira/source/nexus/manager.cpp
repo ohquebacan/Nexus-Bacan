@@ -536,6 +536,129 @@ Result ScanGames(ui::ProgressBox* p,std::vector<Game>& games) {
 // Expensive physical location/badge inspection is explicit, never a prerequisite
 // for opening My games. Neither this nor the inventory authorizes a mutation:
 // TransferGame, recovery and export still perform their own fresh validation.
+// Nexus Bacán: tabla de ubicaciones del USB (qué archivos se mandan al USB).
+// Si no se puede leer queda vacía: nunca se adivina.
+static bool CargarRutasUsb(nexus::repair::Indexes& rutas){
+    nexus::repair::Snapshot snap;
+    const char* nombres[]={"/atmosphere/usb_content/title_map.bin","/atmosphere/usb_content/title_content_map.bin","/atmosphere/usb_content/content_locations.bin"};
+    bool ok=true;
+    for(size_t f=0;f<3;++f){
+        if(FILE* fp=std::fopen(nombres[f],"rb")){
+            std::fseek(fp,0,SEEK_END);const long n=std::ftell(fp);std::fseek(fp,0,SEEK_SET);
+            if(n>=0 && size_t(n)<=nexus::repair::MaxFile){snap[f].exists=true;snap[f].data.resize(size_t(n));
+                if(n && std::fread(snap[f].data.data(),1,size_t(n),fp)!=size_t(n))ok=false;}else ok=false;
+            std::fclose(fp);
+        }
+    }
+    if(!ok || !nexus::repair::Decode(snap,rutas)){rutas={};return false;}
+    return true;
+}
+// 1 = el archivo está completo en ese lugar, 0 = no está, -1 = no se pudo saber.
+static int PresenteEn(Storage& s,const NcmContentInfo& info,u64 size,std::string* ruta_usb=nullptr){
+    bool has{};
+    if(R_FAILED(ncmContentStorageHas(&s.cs,&has,&info.content_id)))return -1;
+    if(!has)return 0;
+    if(s.target==Target::Usb){
+        nexus::Client c;char common[FS_MAX_PATH]{};std::string path;nexus::Info physical{};
+        if(R_FAILED(c.Check(s.generation)) || R_FAILED(ncmContentStorageGetPath(&s.cs,common,sizeof(common),&info.content_id)) ||
+           !nexus::ContentPath(common,false,path))return -1;
+        const auto rc=c.Stat(s.generation,path,physical);
+        if(rc==MAKERESULT(140,205))return 0;
+        if(R_FAILED(rc))return -1;
+        if(physical.directory || physical.size!=size)return 0;
+        if(ruta_usb)*ruta_usb=path;
+        return 1;
+    }
+    s64 physical_size{};
+    if(R_FAILED(ncmContentStorageGetSizeFromContentId(&s.cs,&physical_size,&info.content_id)) || physical_size<0 || static_cast<u64>(physical_size)!=size)return 0;
+    return 1;
+}
+static bool Requerido(const NcmContentInfo& i){return i.content_type!=NcmContentType_DeltaFragment && i.content_type!=NcmContentType_Meta;}
+
+Result BuscarRestosUsb(ui::ProgressBox* p,std::vector<RestoUsb>& restos){
+    restos.clear();
+    R_TRY(ns::Initialize());ON_SCOPE_EXIT(ns::Exit());
+    Storage sd,nand,usb;
+    R_TRY(usb.Open(Target::Usb));R_TRY(CheckStorage(usb));
+    const bool sd_ok=R_SUCCEEDED(sd.Open(Target::Sd)),nand_ok=R_SUCCEEDED(nand.Open(Target::Internal));
+    nexus::repair::Indexes rutas;
+    // Sin la tabla de ubicaciones no se puede saber qué está en uso: no se borra nada.
+    R_UNLESS(CargarRutasUsb(rutas),Invalid);
+    std::set<std::string> protegidos;   // archivos de copias completas en el USB
+    std::map<std::string,RestoUsb> candidatos;
+    std::array<NsApplicationRecord,128> records{};
+    s32 offset=0,count=0;
+    do{
+        if(p)R_TRY(p->ShouldExitResult());
+        R_TRY(nsListApplicationRecord(records.data(),records.size(),offset,&count));
+        R_UNLESS(count>=0 && count<=static_cast<s32>(records.size()) && offset<16384,Invalid);
+        for(s32 r=0;r<count;++r){
+            const u64 app=records[r].application_id;
+            if(p)p->NewTransfer(std::to_string(offset+r+1)+" / "+std::to_string(offset+count));
+            std::vector<ncm::ContentStorageRecord> metas;
+            if(R_FAILED(ns::GetApplicationRecords(app,metas)))continue;
+            for(const auto& record:metas){
+                Meta meta;
+                // El USB usa la lista de juegos de la SD.
+                if(R_FAILED(LoadMeta(usb.db,record.key,meta,true)) || meta.infos.empty())continue;
+                const auto completo=[&](Storage& st,bool ok)->int{
+                    if(!ok)return 0;
+                    Meta m;Storage* use=&st;
+                    if(R_FAILED(LoadMeta(st.db,record.key,m,true)))return 0;
+                    int res=1;
+                    for(const auto& i:m.infos){if(!Requerido(i))continue;u64 sz{};ncmContentInfoSizeToU64(&i,&sz);
+                        const int e=PresenteEn(*use,i,sz);if(e<0)return -1;if(e==0)res=0;}
+                    return res;
+                };
+                bool usb_completo=true,usb_duda=false;
+                std::vector<std::pair<NcmContentInfo,std::string>> en_usb;
+                for(const auto& i:meta.infos){
+                    if(i.content_type==NcmContentType_DeltaFragment)continue;
+                    u64 sz{};ncmContentInfoSizeToU64(&i,&sz);std::string ruta;
+                    const int e=PresenteEn(usb,i,sz,&ruta);
+                    if(e<0){usb_duda=true;continue;}
+                    if(e==1)en_usb.emplace_back(i,ruta);else if(Requerido(i))usb_completo=false;
+                }
+                if(usb_duda)continue;   // si algo no se pudo leer, no se toca ese registro
+                if(usb_completo){for(const auto& [i,ruta]:en_usb)protegidos.insert(HexId(&i.content_id));continue;}
+                if(en_usb.empty())continue;
+                // Solo si hay una copia completa comprobada en la SD o la consola.
+                const int en_sd=completo(sd,sd_ok),en_nand=completo(nand,nand_ok);
+                if(en_sd!=1 && en_nand!=1)continue;
+                for(const auto& [i,ruta]:en_usb){
+                    nexus::recovery::Id id{};std::memcpy(id.data(),&i.content_id,16);
+                    if(rutas.content.count(id))continue;   // en uso según la tabla: nunca
+                    if(!nexus::RegisteredFilePath(ruta))continue;
+                    u64 sz{};ncmContentInfoSizeToU64(&i,&sz);
+                    candidatos.emplace(HexId(&i.content_id),RestoUsb{app,i.content_id,sz,ruta,usb.generation});
+                }
+            }
+        }
+        offset+=count;
+    }while(count==static_cast<s32>(records.size()));
+    for(auto& [id,resto]:candidatos)if(!protegidos.count(id))restos.push_back(std::move(resto));
+    R_SUCCEED();
+}
+
+Result BorrarRestosUsb(ui::ProgressBox* p,const std::vector<RestoUsb>& restos,size_t& borrados,u64& bytes){
+    borrados=0;bytes=0;
+    R_TRY(ns::Initialize());ON_SCOPE_EXIT(ns::Exit());
+    std::set<u64> apps;
+    for(const auto& r:restos){
+        if(p)R_TRY(p->ShouldExitResult());
+        R_TRY(nexus::CheckUsbMutationAllowed());
+        nexus::Client c;R_TRY(c.Check(r.generation));
+        // Se vuelve a mirar justo antes de borrar: mismo archivo y mismo tamaño.
+        nexus::Info physical{};R_TRY(c.Stat(r.generation,r.ruta,physical));
+        R_UNLESS(!physical.directory && physical.size==r.size,Invalid);
+        R_TRY(c.DeleteRegistered(r.generation,r.ruta,r.size));
+        ++borrados;bytes+=r.size;apps.insert(r.app);
+        if(p)p->UpdateTransfer(borrados,restos.size());
+    }
+    for(const auto app:apps)ns::InvalidateApplicationControlCache(app);
+    R_SUCCEED();
+}
+
 static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 only_application,bool update_badges) {
     R_TRY(ns::Initialize());ON_SCOPE_EXIT(ns::Exit());
     games.clear();
@@ -547,21 +670,7 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
     const std::array<Storage*,3> stores{&sd,&nand,&usb};
     // Nexus Bacán: tabla de ubicaciones del USB (qué archivos van al USB) y si el USB está.
     const bool usb_ok=R_SUCCEEDED(available[2]) && R_SUCCEEDED(CheckStorage(usb));
-    nexus::repair::Indexes rutas_usb;
-    {
-        nexus::repair::Snapshot snap;
-        const char* nombres[]={"/atmosphere/usb_content/title_map.bin","/atmosphere/usb_content/title_content_map.bin","/atmosphere/usb_content/content_locations.bin"};
-        bool ok=true;
-        for(size_t f=0;f<3;++f){
-            if(FILE* fp=std::fopen(nombres[f],"rb")){
-                std::fseek(fp,0,SEEK_END);const long n=std::ftell(fp);std::fseek(fp,0,SEEK_SET);
-                if(n>=0 && size_t(n)<=nexus::repair::MaxFile){snap[f].exists=true;snap[f].data.resize(size_t(n));
-                    if(n && std::fread(snap[f].data.data(),1,size_t(n),fp)!=size_t(n))ok=false;}else ok=false;
-                std::fclose(fp);
-            }
-        }
-        if(!ok || !nexus::repair::Decode(snap,rutas_usb))rutas_usb={};
-    }
+    nexus::repair::Indexes rutas_usb;CargarRutasUsb(rutas_usb);
     std::array<NsApplicationRecord,128> records{};
     s32 offset=0,count=0;
     do {
@@ -610,15 +719,32 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
                         registrado=true;
                         if(t==0 && !ruta_vista){
                             ruta_vista=true;
-                            for(const auto& info:meta.infos){nexus::recovery::Id id{};std::memcpy(id.data(),&info.content_id,16);if(!rutas_usb.content.count(id))todo_en_ruta=false;}
+                            for(const auto& info:meta.infos){
+                                if(info.content_type==NcmContentType_DeltaFragment||info.content_type==NcmContentType_Meta)continue;
+                                nexus::recovery::Id id{};std::memcpy(id.data(),&info.content_id,16);if(!rutas_usb.content.count(id))todo_en_ruta=false;}
                         }
                         bool todo=true,duda=false;u64 fb=0;std::uint32_t fn=0;
+                        std::vector<std::pair<const NcmContentInfo*,u64>> presentes;bool programa_usb=false;
                         for(const auto& info:meta.infos) {
+                            // Los fragmentos delta de una actualización nunca se instalan.
+                            if(info.content_type==NcmContentType_DeltaFragment)continue;
                             u64 size{};ncmContentInfoSizeToU64(&info,&size);
                             bool programa=false;
                             const int estado=presente(t,info,size,programa);
-                            if(estado!=1){todo=false;if(estado<0){duda=true;if(t==2)badge_known=false;}else{fb+=size;++fn;}continue;}
-                            if(t==2 && programa && (record.key.type==NcmContentMetaType_Application || record.key.type==NcmContentMetaType_Patch))usb_program=true;
+                            if(estado==1){presentes.emplace_back(&info,size);if(programa)programa_usb=true;continue;}
+                            // El archivo «Meta» suele no instalarse (accesos directos, algunos
+                            // instaladores) y el juego abre igual: no cuenta como faltante.
+                            if(info.content_type==NcmContentType_Meta)continue;
+                            todo=false;
+                            if(estado<0){duda=true;if(t==2)badge_known=false;}else{fb+=size;++fn;}
+                        }
+                        if(!todo){
+                            // Archivos sueltos de una copia a medias (p. ej. un movimiento cancelado):
+                            // no cuentan como que el juego está ahí.
+                            for(const auto& [info,size]:presentes)g.restos[t]+=size;
+                        }else for(const auto& [info_ptr,size]:presentes){
+                            const auto& info=*info_ptr;
+                            if(t==2 && programa_usb && (record.key.type==NcmContentMetaType_Application || record.key.type==NcmContentMetaType_Patch))usb_program=true;
                             if(!seen[t].insert(HexId(&info.content_id)).second)continue;
                             g.bytes[t]+=size;
                             // Carafe packages expose their launch contract outside
