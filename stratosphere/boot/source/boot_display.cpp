@@ -502,12 +502,18 @@ namespace ams::boot {
             return;
         }
 
+        /* Validate before subtracting or writing; the visible panel is 1280x720. */
+        if (img == nullptr || x >= FrameBufferHeight || y >= 720 ||
+            width == 0 || height == 0 || width > FrameBufferHeight - x || height > 720 - y) {
+            return;
+        }
+
         /* Draw the image to the screen. */
         std::memset(g_frame_buffer, 0, FrameBufferSize);
         {
             for (size_t cur_y = 0; cur_y < height; cur_y++) {
                 for (size_t cur_x = 0; cur_x < width; cur_x++) {
-                    g_frame_buffer[(FrameBufferHeight - (x + cur_x)) * FrameBufferWidth + y + cur_y] = img[cur_y * width + cur_x];
+                    g_frame_buffer[(FrameBufferHeight - 1 - (x + cur_x)) * FrameBufferWidth + y + cur_y] = img[cur_y * width + cur_x];
                 }
             }
         }
