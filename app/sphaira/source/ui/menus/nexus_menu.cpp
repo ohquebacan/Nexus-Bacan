@@ -172,8 +172,17 @@ Menu::Menu(u32 flags):MenuBase("Nexus Manager",flags) {
     SetAction(Button::RIGHT,Action{[this]{if(Count())selected=std::min(selected+(page==Page::Installed?view::PageSize:1),Count()-1);}});
     SetAction(Button::UP,Action{[this]{if(page==Page::Installed)selected=view::Vertical(selected,Count(),false);else if(page==Page::Home)selected=view::HomeVertical(selected,false);else if(page==Page::More)selected=view::MoreVertical(selected,false);else if(selected)--selected;}});
     SetAction(Button::DOWN,Action{[this]{if(page==Page::Installed)selected=view::Vertical(selected,Count(),true);else if(page==Page::Home)selected=view::HomeVertical(selected,true);else if(page==Page::More)selected=view::MoreVertical(selected,true);else if(selected+1<Count())++selected;}});
+    // «Un USB, varias consolas»: las pantallas de Juegos del USB y Llevar a otra
+    // consola preguntan por los ports, que este menú conoce.
+    nexusapp::g_ports_usb=[this]{AgregarPortsDelUsb();};
+    nexusapp::g_ports_en_usb=[this]{
+        std::vector<std::string> out;
+        for(const auto& g:games)if(g.usb_forwarder){auto n=g.name;if(n.ends_with(" (USB)"))n.resize(n.size()-6);out.push_back(n);}
+        return out;
+    };
 }
 Menu::~Menu(){
+    nexusapp::g_ports_usb=nullptr;nexusapp::g_ports_en_usb=nullptr;
     DetenerDetalles();
     nexusapp::StopUsbLibraryStartupCheck();
     nexus::updates::StopStartupCheck();
@@ -790,10 +799,70 @@ void Menu::PortTransferOptions(const nexusapp::Game& game,bool move){
                     if(R_FAILED(result)){Report(result,message);return;}
                     App::Push<PantallaListo>(true,plan->name+(plan->move?" ya está ":" ya tiene una copia ")+(plan->source_usb?"en la SD":"en el USB"),
                         "Se creó un acceso nuevo en el menú HOME. El acceso anterior se dejó: bórralo en Configuración cuando pruebes el nuevo.",
-                        "Las partidas y ajustes que estaban dentro de la carpeta del port también se pasaron.");
+                        std::string("Las partidas y ajustes que estaban dentro de la carpeta del port también se pasaron.")+
+                        (plan->source_usb?"":" Ya viaja con el USB: en otra consola, Juegos del USB › Ports del USB crea su acceso."));
                 });
             });
         });
+}
+// Ports del USB: busca los .nro que hay en el USB (los que movió Nexus quedan en
+// /homebrew/port-*/sdmc/switch/*/ y los que se copian a mano en /switch/*/) y
+// crea el acceso del HOME de los que esta consola todavía no tiene.
+void Menu::AgregarPortsDelUsb(){
+    DetenerDetalles();
+    const auto minus=[](std::string t){for(auto& c:t)c=(char)std::tolower((unsigned char)c);return t;};
+    auto con_acceso=std::make_shared<std::set<std::string>>();
+    for(const auto& g:games)if(g.usb_forwarder&&!g.forwarder_usb_path.empty())con_acceso->insert(minus(g.forwarder_usb_path));
+    auto pendientes=std::make_shared<std::vector<nexusapp::Item>>();
+    auto ya=std::make_shared<size_t>(0);auto gen=std::make_shared<u64>(0);
+    App::Push<ProgressBox>(0,"Buscando ports en el USB","Solo se lee; todavía no se cambia nada",[=](ProgressBox* p)->Result{
+        std::vector<std::string> carpetas;  // carpetas que contienen las de cada port
+        {std::vector<nexusapp::Item> raiz;if(R_SUCCEEDED(nexusapp::ListFiles(true,"/homebrew",raiz,*gen)))
+            for(const auto& d:raiz)if(d.directory)carpetas.push_back(d.path+"/sdmc/switch");}
+        carpetas.push_back("/switch");
+        for(const auto& c:carpetas){
+            R_TRY(p->ShouldExitResult());
+            std::vector<nexusapp::Item> ports;if(R_FAILED(nexusapp::ListFiles(true,c,ports,*gen)))continue;
+            for(const auto& d:ports){
+                if(!d.directory)continue;
+                std::vector<nexusapp::Item> archivos;if(R_FAILED(nexusapp::ListFiles(true,d.path,archivos,*gen)))continue;
+                for(const auto& f:archivos){
+                    if(f.directory||f.name.size()<5||minus(f.name.substr(f.name.size()-4))!=".nro")continue;
+                    std::string motivo;const auto logico=f.path.substr(f.path.find("/switch/"));
+                    if(nexusapp::PortProtegido(logico,motivo))continue;
+                    if(con_acceso->count(minus(f.path)))++*ya;else pendientes->push_back(f);
+                }
+            }
+        }
+        return 0;
+    },[this,pendientes,ya,gen](Result rc){
+        if(R_FAILED(rc)){Report(rc,"No se pudo leer el USB. Probablemente no está conectado o no está listo: conéctalo y vuelve a intentarlo.");return;}
+        if(pendientes->empty()){
+            App::Push<OptionBox>(*ya?"Todos los ports del USB ya tienen su acceso en esta consola.":"No hay ports en el USB.\n\nLos ports que mueves al USB con Nexus aparecen aquí en cualquier consola.","Entendido",[](auto){});return;
+        }
+        std::string lista;for(size_t i=0;i<pendientes->size()&&i<8;++i)lista+="•  "+pendientes->at(i).name+"\n";
+        if(pendientes->size()>8)lista+="…\n";
+        auto consumed=std::make_shared<bool>();
+        App::Push<OptionBox>("Ports del USB\n\nEsta consola todavía no tiene acceso a "+std::to_string(pendientes->size())+(pendientes->size()==1?" port":" ports")+":\n\n"+lista+
+            "\nSe crea su acceso en el menú HOME. El port, sus partidas y ajustes se quedan en el USB.","Ahora no",pendientes->size()==1?std::string("Crear 1 acceso"):"Crear "+std::to_string(pendientes->size())+" accesos",1,[this,pendientes,gen,consumed](auto choice){
+            if(*consumed)return;*consumed=true;
+            if(!choice||*choice!=1)return;
+            auto hechos=std::make_shared<size_t>(0);auto fallos=std::make_shared<std::string>();
+            App::Push<ProgressBox>(0,"Creando accesos en el HOME","Los ports se quedan en el USB",[pendientes,gen,hechos,fallos](ProgressBox* p)->Result{
+                for(const auto& item:*pendientes){
+                    R_TRY(p->ShouldExitResult());
+                    const auto r=nexusapp::CreateHomebrewForwarder(p,item,*gen);
+                    if(R_SUCCEEDED(r))++*hechos;else{*fallos+="•  "+item.name+"\n";nexus::Log("ports-usb-acceso",r);}
+                }
+                return 0;
+            },[this,hechos,fallos](Result rc){
+                refresh_pending=true;
+                if(R_FAILED(rc)&&!*hechos){Report(rc,"No se pudieron crear los accesos. Probablemente el USB se desconectó; vuelve a intentarlo.");return;}
+                App::Push<PantallaListo>(true,*hechos==1?std::string("1 acceso creado"):std::to_string(*hechos)+" accesos creados","Ya están en el menú HOME con la marca USB.",
+                    fallos->empty()?std::string("Ábrelos con el USB conectado. Sus partidas y ajustes están en el USB."):"Estos no se pudieron crear (probablemente ya tenían un acceso viejo; bórralo en Configuración y repite):\n"+*fallos);
+            });
+        });
+    });
 }
 void Menu::RefreshBadges(){
     App::Push<ProgressBox>(0,"Refreshing HOME icons","Checking game locations; this can take longer",[](ProgressBox* p){
@@ -851,6 +920,7 @@ void Menu::Updates(){
             },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
         });
         g->Add<SidebarEntryCallback>("Agregar juegos del USB",[this]{OpenUsbRepair();},false,"Los que trae el USB de otra consola o de antes");
+        g->Add<SidebarEntryCallback>("Agregar ports del USB",[this]{AgregarPortsDelUsb();},false,"Crea en esta consola el acceso de los ports del USB");
         g->Add<SidebarEntryCallback>("Llevar el USB a otra consola",[]{nexusapp::DisplayUsbPrepare();},false,"Guarda en el USB el permiso de cada juego");
         g->Add<SidebarEntryCallback>(PrepararAlMover()?"Preparar solos al mover: Sí":"Preparar solos al mover: No",[]{
             FijarPrepararAlMover(!PrepararAlMover());

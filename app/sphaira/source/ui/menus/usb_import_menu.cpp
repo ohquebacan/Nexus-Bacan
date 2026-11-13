@@ -16,6 +16,8 @@
 #include <memory>
 
 namespace sphaira::nexusapp {
+std::function<void()> g_ports_usb;
+std::function<std::vector<std::string>()> g_ports_en_usb;
 namespace {
 using namespace ui;
 namespace view=ui::usbimportview;
@@ -27,7 +29,7 @@ std::string Failure(const char* heading,const std::string& detail,Result rc,cons
 }
 // Nexus Bacán: cada fila puede llevar una etiqueta de estado (LISTO, YA ESTÁ, REVISAR...).
 enum class Tono {Ninguno,Acento,Dorado,Gris,Rojo};
-struct ReviewRow {std::string title,subtitle,detail;std::string pill{};Tono tono{Tono::Ninguno};};
+struct ReviewRow {std::string title,subtitle,detail;std::string pill{};Tono tono{Tono::Ninguno};std::function<void()> accion{};};
 void DrawLine(NVGcontext* vg,float x,float y,float size,const NVGcolor& colour,const std::string& text,float width){
     nvgFontSize(vg,size);
     const auto fitted=view::FitLineText(text,width,[&](std::string_view value){return nvgTextBounds(vg,0,0,value.data(),value.data()+value.size(),nullptr);});
@@ -44,7 +46,7 @@ class ReviewMenu final:public ui::menu::MenuBase {
     std::function<void()> primary;
     static Vec4 Row(size_t index){return {54,164+float(index%PageRows)*72,748,64};}
     bool Active() const{return HasFocus()&&!ShouldPop();}
-    void Open(){if(Active()&&selected<rows.size())App::Push<OptionBox>(rows[selected].detail,"Back",[](auto){});}
+    void Open(){if(!Active()||selected>=rows.size())return;if(rows[selected].accion){rows[selected].accion();return;}App::Push<OptionBox>(rows[selected].detail,"Back",[](auto){});}
 public:
     ReviewMenu(std::string title,std::string counts,std::string guidance,std::vector<ReviewRow> items)
         :MenuBase("USB games",ui::menu::MenuFlag_None),heading(std::move(title)),summary(std::move(counts)),note(std::move(guidance)),rows(std::move(items)){
@@ -247,6 +249,8 @@ void PrepareForAnotherCard(std::shared_ptr<UsbImportScan> scan){
         if(R_FAILED(rc)||!plan->complete){App::Push<OptionBox>(Failure("Preparation check could not finish.",plan->detail,rc,"No setup files were saved. Keep the original game backup and review the diagnostic before retrying."),"Back",[](auto){});return;}
         std::vector<ReviewRow> rows{{"What preparation does","Use the original SD card/system where these games work",UsbTicketPreparePreview(*plan)+"\n\nPreparation copies only supported game-permission files. It does not copy games or saves. Games that cannot be prepared need your original backup."}};
         for(const auto& item:plan->titles)rows.push_back({view::OutcomeTitle(item.name),UsbTicketPrepareStatusText(item.status),item.name+"\n"+UsbTicketPrepareStatusText(item.status)+"\n\n"+item.reason+"\n\n"+item.identity});
+        // Ports: su carpeta ya está en el USB; en la otra consola se les crea el acceso.
+        if(g_ports_en_usb)for(const auto& nombre:g_ports_en_usb())rows.push_back({nombre+" - Port","Listo para viajar",nombre+"\nPort en el USB\n\nNo hace falta preparar nada: su carpeta ya está en el USB. En la otra consola, abre Juegos del USB › Ports del USB y se crea su acceso en el HOME. Sus partidas y ajustes viajan dentro de la carpeta.","LISTO",Tono::Acento});
         auto menu=std::make_unique<ReviewMenu>("Llevar el USB a otra consola",std::to_string(plan->tickets_to_save)+(plan->tickets_to_save==1?" permiso por guardar":" permisos por guardar"),"Se guarda en el USB el permiso de cada juego. Los juegos y las partidas no se mueven. «Solo en esta consola»: en la otra hará falta su archivo original.",std::move(rows));
         if(!plan->tickets_to_save)menu->SetPanel("TODO LISTO\nPARA VIAJAR");
         if(plan->tickets_to_save)menu->SetPrimary("Preparar los que faltan",[plan,ptr=menu.get()]{
@@ -311,6 +315,9 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         const int e=std::min(f.estado,3);
         rows.push_back({f.nombre,(partes.empty()?std::string():partes+"  ·  ")+sub[e],f.detalle,pill[e],tono[e]});
     }
+    // Ports con forwarder (carpeta .nro en el USB): no se registran como juego;
+    // en otra consola se les crea el acceso del HOME. Lo resuelve el menú principal.
+    if(g_ports_usb)rows.push_back({"Ports del USB","Crea en esta consola el acceso de los ports que están en el USB","",">",Tono::Acento,g_ports_usb});
     rows.push_back({"Detalles técnicos de la revisión","Para soporte: lo que encontró la revisión, tal cual",details});
     std::string summary,note,panel;
     if(scan->titles.empty()){
