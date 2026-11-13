@@ -106,6 +106,30 @@ namespace ams::mitm::ns {
             usb_storage::RecordLaunchBoundaryTrace(usb_storage::NsApplicationViewResult, application_id, 0, result, details);
         }
 
+        /* The HOME menu asks for the same application views every few seconds.
+         * With a USB title installed that alone filled the 384-record launch
+         * trace within minutes and pushed out the launch being diagnosed.
+         * Successful views are recorded once per title per minute; failures
+         * are always recorded. */
+        bool ViewTraceDue(ncm::ProgramId id) {
+            struct Last { u64 id; s64 ms; };
+            constinit static Last s_last[16]{};
+            constinit static size_t s_next = 0;
+            constinit static os::SdkMutex s_mutex;
+            std::scoped_lock lk(s_mutex);
+            const s64 now = os::GetSystemTick().ToTimeSpan().GetMilliSeconds();
+            for (auto &l : s_last) {
+                if (l.id == id.value) {
+                    if (now - l.ms < 60000) return false;
+                    l.ms = now;
+                    return true;
+                }
+            }
+            s_last[s_next] = {id.value, now};
+            s_next = (s_next + 1) % util::size(s_last);
+            return true;
+        }
+
         Result GetApplicationViewImpl(Service *forward_service, const sf::OutBuffer &out_views, const sf::InBuffer &application_ids, u32 command_id, size_t nominal_view_size) {
             const size_t input_count = application_ids.GetSize() / sizeof(u64);
             const size_t view_size = DeriveApplicationViewStride(out_views.GetSize(), input_count, nominal_view_size);
@@ -129,14 +153,20 @@ namespace ams::mitm::ns {
             }
 
             const ncm::ProgramId trace_id = usb_input_index < count ? usb_application_id : first_id;
+            const bool trace_due = ViewTraceDue(trace_id);
             char details[0x80]{};
             util::SNPrintf(details, sizeof(details), "view c=%u in=%u bytes=%u stride=%u usb_in=%d",
                 command_id, static_cast<u32>(input_count), static_cast<u32>(out_views.GetSize()), static_cast<u32>(view_size),
                 usb_input_index < count ? static_cast<int>(usb_input_index) : -1);
-            usb_storage::RecordLaunchBoundaryTrace(usb_storage::NsApplicationViewAttempt, trace_id, 0, ResultSuccess(), details);
+            if (trace_due) {
+                usb_storage::RecordLaunchBoundaryTrace(usb_storage::NsApplicationViewAttempt, trace_id, 0, ResultSuccess(), details);
+            }
 
             const Result result = nsamGetApplicationViewFwd(forward_service, command_id,
                 out_views.GetPointer(), out_views.GetSize(), application_ids.GetPointer(), application_ids.GetSize());
+            if (!trace_due && R_SUCCEEDED(result)) {
+                R_RETURN(result);
+            }
 
             if (usb_input_index < count) {
                 size_t usb_output_index = count;
