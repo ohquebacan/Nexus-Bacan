@@ -825,6 +825,26 @@ Result InspectGameQuiet(u64 application,Game& game){
 
 // Nexus Bacán: actualiza (o quita) la insignia USB del HOME de un solo juego,
 // justo después de moverlo, para que se vea al volver al menú sin reiniciar.
+Result VerificarJuego(ui::ProgressBox* p,u64 application){
+    R_TRY(ns::Initialize());ON_SCOPE_EXIT(ns::Exit());
+    // La consola pide un búfer alineado de 1 MB para la revisión (igual que el HOME).
+    constexpr size_t Tam=0x100000;
+    void* buffer=aligned_alloc(0x1000,Tam);
+    R_UNLESS(buffer!=nullptr,Invalid);
+    ON_SCOPE_EXIT(free(buffer));
+    NsProgressAsyncResult async{};
+    R_TRY(nsRequestVerifyApplication(&async,application,0x7,buffer,Tam));
+    ON_SCOPE_EXIT(nsProgressAsyncResultClose(&async));
+    for(;;){
+        if(p && R_FAILED(p->ShouldExitResult())){nsProgressAsyncResultCancel(&async);(void)nsProgressAsyncResultWait(&async,UINT64_MAX);return Result_TransferCancelled;}
+        if(R_SUCCEEDED(nsProgressAsyncResultWait(&async,250'000'000ULL)))break;
+        struct { s64 hecho,total; } avance{};
+        if(p && R_SUCCEEDED(nsProgressAsyncResultGetProgress(&async,&avance,sizeof(avance))) && avance.total>0)p->UpdateTransfer(avance.hecho,avance.total);
+    }
+    R_TRY(nsProgressAsyncResultGet(&async));
+    return nsProgressAsyncResultGetDetailResult(&async);
+}
+
 Result RefreshHomeBadgeFor(u64 application){
     R_UNLESS(application,Invalid);
     std::vector<Game> found;

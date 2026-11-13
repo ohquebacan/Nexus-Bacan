@@ -521,7 +521,8 @@ void Menu::SetupActions(){
         SetAction(Button::X,page==Page::Home || page==Page::More?Action{[this]{Refresh();}}:Action{"Refresh",[this]{Refresh();}});
         if(page!=Page::More)SetAction(Button::SELECT,Action{"Help & options",[this]{Updates();}});
         SetAction(Button::START,Action{"Exit",App::Exit});
-        if(page==Page::Home)SetAction(Button::Y,Action{"Tema",[]{App::Push<TemasPicker>();}});
+        // Y: refrescar el menú HOME (marcas USB e íconos). El tema está en Ayuda y opciones.
+        if(page==Page::Home)SetAction(Button::Y,Action{"Actualizar HOME",[this]{RefreshBadges();}});
     }
 }
 void Menu::TogglePackage(){
@@ -653,6 +654,14 @@ void Menu::ShowGameActions(const nexusapp::Game& game){
         App::Push(std::move(sources));
     });
     sidebar->Add<SidebarEntryCallback>("Check and repair",[this,game]{RecoverUsbIndexes(game.id);});
+    if(game.homebrew_path.empty())sidebar->Add<SidebarEntryCallback>("Quitar el aviso «!» de dañado",[this,game]{
+        App::Push<ProgressBox>(0,"Revisando los datos",game.name,[id=game.id](ProgressBox* p){return nexusapp::VerificarJuego(p,id);},[this,game](Result rc){
+            refresh_pending=true;
+            if(R_SUCCEEDED(rc)){App::Push<PantallaListo>(true,"Datos revisados",game.name+": no se encontraron datos dañados. La consola le quita la marca «!».","Si la marca sigue en el HOME, abre otra vez el menú HOME o reinicia.");return;}
+            if(rc==Result_TransferCancelled)return;
+            Report(rc,"La revisión encontró un problema o no pudo terminar. Probablemente falta o no coincide algún archivo del juego (o el USB no estaba conectado). Usa «Check and repair»; si sigue igual, reinstálalo desde el archivo original.");
+        });
+    },false,"Lo mismo que «Revisar datos dañados» de la Configuración");
     if(!game.forwarder_path.empty())sidebar->Add<SidebarEntryCallback>("Forwarder information",[game]{
         App::Push<OptionBox>("HOME-menu forwarder\n\n"+game.forwarder_path+"\n\nMove/Copy game transfers the full port folder, including every file and subfolder, and creates a shortcut for SD or USB. Known separate data folders are included automatically.","Back","OK",0,[](auto){});
     });

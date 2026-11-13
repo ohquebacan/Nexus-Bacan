@@ -47,6 +47,9 @@ Result ScanGames(ui::ProgressBox* progress, std::vector<Game>& games);
 Result InspectGame(ui::ProgressBox* progress,u64 application,Game& game);
 Result InspectGameQuiet(u64 application,Game& game);
 Result RefreshHomeBadgeFor(u64 application);
+// Nexus Bacán: lo mismo que «Revisar datos dañados» de la Configuración. Si los
+// archivos están bien, la consola le quita al juego la marca «!» de dañado.
+Result VerificarJuego(ui::ProgressBox* p,u64 application);
 // Nexus Bacán: archivos sueltos en el USB de copias a medias (movimientos cancelados)
 // de juegos que tienen una copia completa en la SD o la consola.
 struct RestoUsb { u64 app{}; NcmContentId id{}; u64 size{}; std::string ruta; u64 generation{}; };
