@@ -46,6 +46,7 @@ Result InstallBatch(ui::ProgressBox* progress,bool usb_source,u64 source_generat
 Result ScanGames(ui::ProgressBox* progress, std::vector<Game>& games);
 Result InspectGame(ui::ProgressBox* progress,u64 application,Game& game);
 Result InspectGameQuiet(u64 application,Game& game);
+Result RefreshHomeBadgeFor(u64 application);
 // Nexus Bacán: archivos sueltos en el USB de copias a medias (movimientos cancelados)
 // de juegos que tienen una copia completa en la SD o la consola.
 struct RestoUsb { u64 app{}; NcmContentId id{}; u64 size{}; std::string ruta; u64 generation{}; };

@@ -822,6 +822,14 @@ Result InspectGameQuiet(u64 application,Game& game){
     return 0;
 }
 
+// Nexus Bacán: actualiza (o quita) la insignia USB del HOME de un solo juego,
+// justo después de moverlo, para que se vea al volver al menú sin reiniciar.
+Result RefreshHomeBadgeFor(u64 application){
+    R_UNLESS(application,Invalid);
+    std::vector<Game> found;
+    return ScanGameDetails(nullptr,found,application,true);
+}
+
 Result RefreshHomeBadges(ui::ProgressBox* p){
     std::vector<Game> games;
     return ScanGameDetails(p,games,0,true);

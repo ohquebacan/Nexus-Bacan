@@ -678,7 +678,10 @@ void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,
     App::Push<ConfirmarMover>(std::string(move?"MOVER ":"COPIAR ")+hacia(target),sub,o,d,aviso,move?"Mover":"Copiar",cabe,[this,game,source,target,route,move,hacia]{
         auto report=std::make_shared<nexusapp::TransferReport>();
         App::Push<ProgressBox>(0,std::string(move?"Moviendo ":"Copiando ")+hacia(target),game.name,[game,source,target,move,report](ProgressBox* p){
-            return nexusapp::TransferGame(p,game.id,source,target,move,*report);
+            const auto rc=nexusapp::TransferGame(p,game.id,source,target,move,*report);
+            // El icono del HOME con la insignia USB, sin esperar a reiniciar (es cosmético: si falla, no cambia el resultado).
+            if(R_SUCCEEDED(rc)){const auto b=nexusapp::RefreshHomeBadgeFor(game.id);if(R_FAILED(b))nexus::Log("home-badge-after-move",b,game.id);}
+            return rc;
         },[this,route,report,game,target,move](Result rc){
             refresh_pending=true;
             const auto text=route+"\n\n"+report->Message();
@@ -732,7 +735,10 @@ void Menu::PortTransferOptions(const nexusapp::Game& game,bool move){
             App::Push<ConfirmarMover>(std::string(plan->move?"MOVER EL PORT ":"COPIAR EL PORT ")+(plan->source_usb?"A LA SD":"AL USB"),sub,o,d,aviso,plan->move?"Mover":"Copiar",cabe,[this,plan]{
                 auto report=std::make_shared<nexus::port::Report>();
                 App::Push<ProgressBox>(0,std::string(plan->move?"Moviendo el port ":"Copiando el port ")+(plan->source_usb?"a la SD":"al USB"),plan->name,[plan,report](ProgressBox* p){
-                    return nexusapp::TransferPort(p,*plan,*report);
+                    const auto rc=nexusapp::TransferPort(p,*plan,*report);
+                    // El acceso nuevo del HOME es otro título: se revisan las insignias de todos (cosmético).
+                    if(R_SUCCEEDED(rc)){const auto b=nexusapp::RefreshHomeBadges(p);if(R_FAILED(b))nexus::Log("home-badge-after-port",b,plan->application);}
+                    return rc;
                 },[this,plan,report](Result result){refresh_pending=true;const auto message=report->Message(plan->move);
                     if(R_FAILED(result)){Report(result,message);return;}
                     App::Push<PantallaListo>(true,plan->name+(plan->move?" ya está ":" ya tiene una copia ")+(plan->source_usb?"en la SD":"en el USB"),
