@@ -3,6 +3,7 @@
 #include "adapter.hpp"
 #else
 #include "nexus/home_badges.hpp"
+#include "yati/nx/ns.hpp"
 #include "nexus/manager.hpp"
 #include "nexus/bootstrap.h"
 #include "image.hpp"
@@ -82,6 +83,23 @@ Result Original(u64 id,unsigned variant,NsApplicationControlData& data,u32& actu
 // Best-effort native notification, only after a cache change. Some HOME
 // versions keep an additional in-memory image until the next normal refresh.
 void RefreshHome(u64 id){
+#ifndef NEXUS_BADGE_HELPER
+    // Nexus Bacán: en 23.5 el HOME no vuelve a pedir el icono solo con 404
+    // (InvalidateApplicationControlCache). Se vuelve a publicar el registro del
+    // juego tal cual (mismos contenidos, mismo último evento) y el HOME lo recarga.
+    {
+        std::vector<ncm::ContentStorageRecord> records;
+        u8 evento=ns::ApplicationRecordType_Installed;
+        NsApplicationRecord page[64]{};s32 offset=0,count=0;bool found=false;
+        do{
+            if(R_FAILED(nsListApplicationRecord(page,64,offset,&count)))break;
+            for(s32 i=0;i<count;++i)if(page[i].application_id==id){evento=page[i].last_event;found=true;break;}
+            offset+=count;
+        }while(!found && count==64 && offset<16384);
+        if(found && R_SUCCEEDED(ns::GetApplicationRecords(id,records)) && !records.empty())
+            (void)ns::PushApplicationRecordWithType(id,records.data(),records.size(),evento);
+    }
+#endif
     Service service{};if(R_SUCCEEDED(nsGetApplicationManagerInterface(&service))){
         (void)serviceDispatchIn(&service,404,id);serviceClose(&service);
     }
