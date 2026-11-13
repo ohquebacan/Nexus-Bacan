@@ -933,11 +933,14 @@ static void ShowRecoveryResult(std::shared_ptr<nexusapp::RecoveryPlan> plan,Resu
     // Technical diagnostics are optional, never the default result. B always
     // returns to the summary; after publication that summary can only exit.
     const auto text=page==0?plan->detail:nexusapp::RecoveryIssuePage(*plan,page-1);
+    // En la última página el botón de la derecha cierra (no repite «Resumen»).
+    const bool ultima=page>=plan->issues.size();
     App::Push<OptionBox>(text,page?"Previous":"Summary",
-        page<plan->issues.size()?"Next detail":"Summary",1,[plan,result,page](auto choice){
+        ultima?(plan->published?"Exit app":"Done"):"Next detail",1,[plan,result,page,ultima](auto choice){
             if(!choice)ShowRecoveryResult(plan,result);
             else if(*choice==0)ShowRecoveryResult(plan,result,page?page-1:SIZE_MAX);
-            else ShowRecoveryResult(plan,result,page<plan->issues.size()?page+1:SIZE_MAX);
+            else if(!ultima)ShowRecoveryResult(plan,result,page+1);
+            else if(plan->published)App::Exit();
         });
 }
 void Menu::ResumeInstalls(){

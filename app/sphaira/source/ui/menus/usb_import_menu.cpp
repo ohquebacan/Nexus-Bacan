@@ -100,12 +100,28 @@ public:
         // Panel a la derecha: el estado en grande, qué pasa y el botón principal.
         const Vec4 det{822,164,404,426};
         violet::Card(vg,det,false,true);
-        const auto& grande=panel.empty()?summary:panel;
+        // Se traduce entero antes de partirlo: los pedazos sueltos ya no
+        // coincidirían con la tabla y quedarían en inglés.
+        std::string grande=panel.empty()?summary:panel;
+        if(nvgTranslateHook){const char* fin=nullptr;if(const char* tr=nvgTranslateHook(grande.c_str(),nullptr,&fin))grande.assign(tr,fin);}
         nvgSave(vg);nvgTextLineHeight(vg,1.15f);
         size_t ini=0;float y=det.y+22;
+        // Cada línea se parte por palabras para que no se salga del panel.
+        const float ancho=det.w-44;
         while(ini<=grande.size()){
             auto fin=grande.find('\n',ini);if(fin==std::string::npos)fin=grande.size();
-            violet::TitleText(vg,det.x+22,y,24,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,grande.substr(ini,fin-ini));
+            const std::string linea=grande.substr(ini,fin-ini);
+            std::string actual;size_t a=0;
+            while(a<=linea.size()){
+                auto b=linea.find(' ',a);if(b==std::string::npos)b=linea.size();
+                const std::string palabra=linea.substr(a,b-a);
+                const std::string prueba=actual.empty()?palabra:actual+" "+palabra;
+                if(!actual.empty()&&violet::TitleWidth(vg,24,prueba.c_str())>ancho){
+                    violet::TitleText(vg,det.x+22,y,24,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,actual);y+=32;actual=palabra;
+                } else actual=prueba;
+                if(b==linea.size())break;a=b+1;
+            }
+            violet::TitleText(vg,det.x+22,y,24,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,actual);
             y+=32;if(fin==grande.size())break;ini=fin+1;
         }
         nvgRestore(vg);

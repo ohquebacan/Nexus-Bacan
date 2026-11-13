@@ -7,6 +7,9 @@
 //   inglés<TAB>traducción
 // "{}" en el inglés marca una parte variable (números, nombres); la misma
 // cantidad de "{}" en la traducción la recibe en el mismo orden.
+// "~" delante del inglés lo vuelve un fragmento: se reemplaza dentro de
+// cualquier texto que no tenga traducción completa (listas armadas por partes,
+// como «Celeste - Base game [id]»). Se aplican en el orden de la tabla.
 #include "nexus_traduccion.hpp"
 #include "i18n.hpp"
 #include <nanovg.h>
@@ -27,6 +30,7 @@ struct Plantilla {
 
 std::unordered_map<std::string, std::string> g_exactas;
 std::vector<Plantilla> g_plantillas;
+std::vector<std::pair<std::string, std::string>> g_fragmentos;
 std::unordered_map<std::string, std::string> g_cache;  // incluye los "sin traducción" como cadena vacía
 constexpr size_t CACHE_MAX = 4096;
 
@@ -125,6 +129,15 @@ const char* Traducir(const char* string, const char* end, const char** out_end) 
                 if (!resto.empty()) tr = s.substr(0, i) + resto;
             }
         }
+        if (!g_fragmentos.empty()) {
+            std::string r = tr.empty() ? s : tr;
+            bool cambio = false;
+            for (const auto& [en, es] : g_fragmentos) {
+                size_t p = 0;
+                while ((p = r.find(en, p)) != std::string::npos) { r.replace(p, en.size(), es); p += es.size(); cambio = true; }
+            }
+            if (cambio) tr = std::move(r);
+        }
         it = g_cache.emplace(s, std::move(tr)).first;
     }
     if (it->second.empty()) return nullptr;
@@ -137,6 +150,7 @@ const char* Traducir(const char* string, const char* end, const char** out_end) 
 void Iniciar() {
     g_exactas.clear();
     g_plantillas.clear();
+    g_fragmentos.clear();
     g_cache.clear();
     nvgTranslateHook = nullptr;
 
@@ -162,12 +176,13 @@ void Iniciar() {
             size_t p = 0;
             while ((p = t->find("\\n", p)) != std::string::npos) t->replace(p, 2, "\n");
         }
-        if (en.find("{}") != std::string::npos) g_plantillas.push_back({Cortar(en), Cortar(es)});
+        if (en.size() > 1 && en[0] == '~') g_fragmentos.emplace_back(en.substr(1), es);
+        else if (en.find("{}") != std::string::npos) g_plantillas.push_back({Cortar(en), Cortar(es)});
         else g_exactas.emplace(std::move(en), std::move(es));
     }
     std::fclose(f);
     if (montado) romfsExit();
-    if (!g_exactas.empty() || !g_plantillas.empty()) nvgTranslateHook = Traducir;
+    if (!g_exactas.empty() || !g_plantillas.empty() || !g_fragmentos.empty()) nvgTranslateHook = Traducir;
 }
 
 } // namespace sphaira::traduccion

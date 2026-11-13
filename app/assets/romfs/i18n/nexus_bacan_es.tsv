@@ -2179,3 +2179,21 @@ Add games to HOME	Agregar juegos al HOME
 Verifying and registering existing files	Comprobando y registrando los archivos
 Details	Detalles
 Done	Listo
+# --- Preparar el USB y revisión (13-nov)
+Skipped	Saltado
+Incomplete	Incompleto
+Prepared: {}  /  Already prepared: {}  /  Need backup: {}	Preparados: {} · Ya preparados: {} · Necesitan respaldo: {}
+The selected game's available USB content was hash-checked; no routing index changes were needed.	Se comprobaron los archivos del juego que hay en el USB; no hizo falta cambiar la biblioteca.
+Mismatched files: {}	Archivos que no coinciden: {}
+Checking file {} of {}	Revisando archivo {} de {}
+{} permission files can be saved	Se pueden guardar {} archivos de permisos
+# Fragmentos (~): se reemplazan dentro de textos armados por partes.
+~Unrecognised content - Unidentified content	Contenido que no se reconoce
+~Unidentified content	Contenido sin identificar
+~Already prepared: 	Ya preparado: 
+~Prepared: 	Preparado: 
+~Skipped: 	Saltado: 
+~Needs original backup: 	Necesita el respaldo original: 
+~ - Base game	 - Juego base
+~ - Update	 - Actualización
+~Tickets are saved for this Switch. Import will check them in the other SD/system.	Los permisos quedaron guardados para esta consola. Al agregarlo en la otra SD o consola se revisan.
