@@ -274,6 +274,8 @@ void Menu::DetenerDetalles(){
 // que no se abrieron en 2 semanas, nunca el que está abierto, máximo 3 y solo
 // los justos para volver a pasar el 25 %; lo que se desmarca no vuelve a salir.
 static constexpr const char* kNoSugerir="sdmc:/config/nexusmanager/no-sugerir.txt";
+// Un juego de menos de 1 GB casi no libera nada: no se propone (sí se puede marcar).
+static constexpr u64 kMinimoSugerido=1024ULL*1024*1024;
 void Menu::SugWorker(void* arg){
     auto* m=static_cast<Menu*>(arg);
     std::vector<u64> ids;
@@ -350,7 +352,7 @@ Menu::Sugerencia Menu::CalcularSugerencia() const{
     if(!sug_listo){s.caso=3;return s;}
     std::vector<const SugJuego*> c;
     for(const auto& j:sug_juegos)
-        if(j.sd&&!j.fuera&&j.id!=sug_jugando&&!sug_rechazados.contains(j.id)&&(!j.minutos_ok||j.minutos>=14u*24*60))c.push_back(&j);
+        if(j.sd>=kMinimoSugerido&&!j.fuera&&j.id!=sug_jugando&&!sug_rechazados.contains(j.id)&&(!j.minutos_ok||j.minutos>=14u*24*60))c.push_back(&j);
     std::sort(c.begin(),c.end(),[](const SugJuego* a,const SugJuego* b){return a->sd>b->sd;});
     for(const auto* j:c)s.candidatos.push_back(j->id);
     const double gb=1024.0*1024*1024;
@@ -408,9 +410,9 @@ void Menu::AbrirLiberar(){
     for(const auto* j:otros){
         std::string motivo;bool movible=true;
         if(j->id==sug_jugando){motivo="Lo estás jugando  ·  ciérralo para moverlo";movible=false;}
-        else if(sug_rechazados.contains(j->id))motivo="Pediste no proponerlo  ·  puedes marcarlo";
-        else if(j->minutos_ok&&j->minutos<14u*24*60)motivo="Lo abriste "+HaceCuanto(j->minutos)+"  ·  no se propone, pero puedes marcarlo";
-        else motivo="También puedes moverlo";
+        else if(sug_rechazados.contains(j->id))motivo="Pediste no proponerlo";
+        else if(j->minutos_ok)motivo=(j->minutos<14u*24*60?"Lo abriste ":"No lo abres ")+HaceCuanto(j->minutos);
+        else if(sug_pdm_ok)motivo="No lo abriste en las últimas 2 semanas";
         filas.push_back({j->id,nombre(j->id),motivo,j->sd,false,movible});
     }
     nexusapp::DisplayLiberarSd(std::move(filas),p.sd_free,p.usb_free,[this](std::vector<u64> ids,std::vector<u64> rechazados){

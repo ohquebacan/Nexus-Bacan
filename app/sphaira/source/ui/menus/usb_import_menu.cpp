@@ -87,6 +87,8 @@ public:
     // Texto grande del panel de la derecha (por defecto, el resumen).
     void SetPanel(std::string text){panel=std::move(text);}
     void SetNota(std::string text){note=std::move(text);}
+    // Cuando A marca o desmarca, el pie lo dice (no «Detalles»).
+    void SetEtiquetaA(const std::string& label){SetAction(Button::A,Action{label,[this]{Open();}});}
     void SetPrimary(std::string label,std::function<void()> callback){
         primary_label=std::move(label);primary=std::move(callback);
         // El botón ya está dibujado en el panel: no se repite en la barra de abajo.
@@ -439,6 +441,7 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     else if(!scan->titles.empty()&&!(n[1]+n[2]))menu->SetEtiqueta("Todo en orden",Tono::Acento);
     // Maqueta: A marca o desmarca, Y detalles, X agrega (botón del panel), L lleva a otra consola, R el informe técnico.
     menu->SetDetallesEnY();
+    if(!agregables.empty())menu->SetEtiquetaA("Marcar");
     menu->SetBoton(Button::L,"Llevar a otra consola",[scan]{PreparationHelp(scan);});
     if(ocultos)details+="\n\nContenido que no se reconoce: "+std::to_string(ocultos)+" (no se muestra en la lista).";
     menu->SetBoton(Button::R,"Informe técnico",[details]{App::Push<OptionBox>(details,"Volver",[](auto){});});
@@ -449,7 +452,7 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         menu->SetRowAction(fila,[ptr=menu.get(),elegidos,fila=fila,app=app,etiqueta]{
             const bool si=!elegidos->contains(app);
             if(si)elegidos->insert(app);else elegidos->erase(app);
-            ptr->SetRowPill(fila,si?"SE PUEDE AGREGAR":"NO SE AGREGA",si?Tono::Acento:Tono::Gris,si?
+            ptr->SetRowPill(fila,si?"SE PUEDE AGREGAR":"SIN MARCAR",si?Tono::Acento:Tono::Gris,si?
                 "Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.":
                 "No se va a agregar. A lo vuelve a marcar.");
             ptr->SetPrimaryLabel(etiqueta(elegidos->size()));
@@ -506,10 +509,11 @@ void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,
     for(const auto& f:*datos){
         if(f.propuesto)elegidos->insert(f.id);
         char sz[32];std::snprintf(sz,sizeof(sz),"%.1f GB",double(f.bytes)/gb);
-        ReviewRow r{f.nombre,std::string(sz)+"  ·  "+f.motivo,"",f.propuesto?"SE MUEVE":"NO SE MUEVE",f.propuesto?Tono::Acento:Tono::Gris};
+        ReviewRow r{f.nombre,f.motivo.empty()?std::string(sz):std::string(sz)+"  ·  "+f.motivo,"",!f.movible?"ABIERTO":f.propuesto?"SE MUEVE":"SIN MARCAR",f.propuesto?Tono::Acento:Tono::Gris};
         r.icono=f.id;rows.push_back(std::move(r));
     }
     auto menu=std::make_unique<ReviewMenu>("Liberar espacio en la SD","Te proponemos estos  ·  A marca o desmarca","",std::move(rows));
+    menu->SetEtiquetaA("Marcar");
     const auto textos=[datos,elegidos,sd_libre,usb_libre,gb](ReviewMenu* m){
         u64 b=0;size_t n=0;for(const auto& f:*datos)if(elegidos->contains(f.id)){b+=f.bytes;++n;}
         char p[64];std::snprintf(p,sizeof(p),"%.1f GB\nSE LIBERAN",double(b)/gb);m->SetPanel(p);
@@ -524,7 +528,7 @@ void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,
         menu->SetRowAction(i,[ptr=menu.get(),elegidos,i,id=f.id,textos]{
             const bool si=!elegidos->contains(id);
             if(si)elegidos->insert(id);else elegidos->erase(id);
-            ptr->SetRowPill(i,si?"SE MUEVE":"NO SE MUEVE",si?Tono::Acento:Tono::Gris,"");
+            ptr->SetRowPill(i,si?"SE MUEVE":"SIN MARCAR",si?Tono::Acento:Tono::Gris,"");
             textos(ptr);
         });
     }
