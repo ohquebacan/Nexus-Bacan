@@ -6,6 +6,12 @@ constexpr const char* EjectStatusPath="/logs/usb_eject_status.txt";
 constexpr const char* EjectTempPath="/logs/usb_eject_status.txt.tmp";
 u64 g_eject_boot{},g_eject_ack{};
 u32 g_eject_ack_result{};
+// An eject asked from inside an app (OQB Updater) or with a game open waits
+// here until that process closes, up to EjectWaitMs. The ack is published
+// only when it is decided, so clients keep waiting instead of seeing "busy".
+constexpr u64 EjectWaitMs=15000;
+nexus_eject::Request g_eject_pending{};
+u64 g_eject_pending_since{};
 
 bool UsbLaunchInUse() {
     // Do not use the diagnostic "last active title" atomic as ownership:
@@ -38,6 +44,16 @@ void ApplyEjectCommand() {
         if(!g_eject_boot) g_eject_boot=1;
         return;
     }
+    if(g_eject_pending.nonce) {
+        const bool launch=UsbLaunchInUse();
+        if(launch || now-g_eject_pending_since>EjectWaitMs) {
+            g_eject_ack=g_eject_pending.nonce;g_eject_ack_result=usb::ResultResourceBusy().GetValue();g_eject_pending={};
+        } else if(!ApplicationOrAlbumInUse()) {
+            g_eject_ack=g_eject_pending.nonce;
+            g_eject_ack_result=g_storage_service.RequestEject(g_eject_pending.nonce,g_eject_pending.generation).GetValue();
+            g_eject_pending={};
+        }
+    }
     FsFile file{};
     if(R_FAILED(mitm::fs::OpenAtmosphereSdFile(&file,EjectCommandPath,ams::fs::OpenMode_Read))) return;
     nexus_eject::Request request{};u64 read{};s64 size{};
@@ -46,7 +62,12 @@ void ApplyEjectCommand() {
     fsFileClose(&file);
     const auto deleted=mitm::fs::DeleteAtmosphereSdFile(EjectCommandPath);
     if(R_FAILED(deleted) || R_FAILED(size_rc) || R_FAILED(rc) || size!=sizeof(request) || read!=sizeof(request)) return;
-    if(!nexus_eject::Valid(request,g_eject_boot,now) || request.nonce==g_eject_ack) return;
+    if(!nexus_eject::Valid(request,g_eject_boot,now) || request.nonce==g_eject_ack || request.nonce==g_eject_pending.nonce) return;
+    if(request.action==nexus_eject::Eject && !UsbLaunchInUse() && ApplicationOrAlbumInUse()) {
+        g_eject_pending=request;g_eject_pending_since=now;
+        return;
+    }
+    g_eject_pending={};
     g_eject_ack=request.nonce;
     if(request.action==nexus_eject::Resume) {
         const auto snapshot=g_storage_service.GetEjectStatus();
