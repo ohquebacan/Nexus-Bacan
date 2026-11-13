@@ -46,6 +46,29 @@ private:
     void AgregarPortsDelUsb();
     u64 RestosUsb() const;
     bool habia_restos{};
+    // Nexus Bacán, Inicio: «Moviendo estos N juegos liberas X GB». Un hilo revisa
+    // en segundo plano cuánto ocupa cada juego en la SD y cuándo se abrió.
+    struct SugJuego{u64 id{};u64 sd{};bool fuera{};u32 minutos{};bool minutos_ok{};};
+    struct Sugerencia{int caso{};std::vector<u64> ids;u64 bytes{};bool por_usb{};std::vector<u64> candidatos;};
+    std::vector<SugJuego> sug_juegos,sug_out;
+    Thread sug_thread{};
+    bool sug_running{},sug_intentada{},sug_cargado{};
+    std::atomic_bool sug_stop{},sug_listo_hilo{},sug_pdm_ok{};
+    bool sug_listo{};
+    Mutex sug_mutex{};
+    std::set<u64> sug_rechazados;
+    std::map<u64,int> sug_iconos;
+    unsigned sug_usb_antes{};
+    int sug_caso{-1};
+    u64 sug_jugando{};
+    static void SugWorker(void*);
+    void IniciarSugerencia();
+    void DetenerSugerencia();
+    Sugerencia CalcularSugerencia() const;
+    std::string NombreSug(u64 id) const;
+    int IconoSug(u64 id);
+    void AbrirLiberar();
+    void MoverVarios(std::vector<u64> ids);
     std::vector<nexusapp::Placeholder> placeholders;
     std::vector<nexus::mods::Candidate> mods;
     std::string mod_folder="/atmosphere";

@@ -177,6 +177,7 @@ Menu::Menu(u32 flags):MenuBase("Nexus Manager",flags) {
 Menu::~Menu(){
     nexusapp::g_ports_usb=nullptr;nexusapp::g_ports_en_usb=nullptr;
     DetenerDetalles();
+    for(const auto& [id,img]:sug_iconos)if(img>0)nvgDeleteImage(App::GetVg(),img);
     nexusapp::StopUsbLibraryStartupCheck();
     nexus::updates::StopStartupCheck();
     // Shutdown watchdog may close the whole process if this read never returns;
@@ -260,11 +261,213 @@ void Menu::IniciarDetalles(){
     det_running=true;
 }
 void Menu::DetenerDetalles(){
+    DetenerSugerencia();
     if(!det_running)return;
     det_stop=true;
     threadWaitForExit(&det_thread);threadClose(&det_thread);
     det_running=false;
     RecogerDetalles();
+}
+// ---- Nexus Bacán, Inicio: sugerencia de qué juegos mover al USB ----
+// Reglas (maqueta «Inicio que te dice qué hacer», 13-nov-2026): aparece con la SD
+// bajo el 15 % libre y el USB conectado; propone los juegos más pesados de la SD
+// que no se abrieron en 2 semanas, nunca el que está abierto, máximo 3 y solo
+// los justos para volver a pasar el 25 %; lo que se desmarca no vuelve a salir.
+static constexpr const char* kNoSugerir="sdmc:/config/nexusmanager/no-sugerir.txt";
+void Menu::SugWorker(void* arg){
+    auto* m=static_cast<Menu*>(arg);
+    std::vector<u64> ids;
+    if(R_SUCCEEDED(nsInitialize())){
+        std::array<NsApplicationRecord,64> rec{};s32 off=0,n=0;
+        do{
+            if(R_FAILED(nsListApplicationRecord(rec.data(),rec.size(),off,&n))||n<0)break;
+            for(s32 i=0;i<n;++i){const u64 id=rec[i].application_id;
+                if((id>>56)==1&&std::find(ids.begin(),ids.end(),id)==ids.end())ids.push_back(id);}
+            off+=n;
+        }while(n==s32(rec.size())&&!m->sug_stop&&off<16384);
+        nsExit();
+    }
+    std::vector<SugJuego> out;
+    for(const u64 id:ids){
+        if(m->sug_stop)break;
+        // Igual que la revisión de Tus juegos: nada mientras la consola duerme o hay un traspaso.
+        while(!m->sug_stop&&!nexus::lifecycle::CanPoll())svcSleepThread(200'000'000ULL);
+        if(m->sug_stop)break;
+        nexusapp::Game g;
+        if(R_FAILED(nexusapp::InspectGameQuiet(id,g))||g.faltan||!g.forwarder_path.empty()||!g.homebrew_path.empty())continue;
+        SugJuego j;j.id=id;j.sd=g.bytes[size_t(Target::Sd)];
+        j.fuera=g.bytes[size_t(Target::Internal)]||g.bytes[size_t(Target::Usb)]||g.usb_sin_conectar;
+        if(j.sd)out.push_back(j);
+    }
+    // Cuándo se abrió cada uno, del registro de juego de la consola.
+    m->sug_pdm_ok=false;
+    if(!m->sug_stop&&!out.empty()&&R_SUCCEEDED(pdmqryInitialize())){
+        bool alguno=false;
+        for(size_t i=0;i<out.size();i+=32){
+            const size_t k=std::min<size_t>(32,out.size()-i);
+            u64 q[32]{};PdmLastPlayTime t[32]{};s32 total=0;
+            for(size_t j=0;j<k;++j)q[j]=out[i+j].id;
+            if(R_FAILED(pdmqryQueryLastPlayTime(true,t,q,s32(k),&total)))continue;
+            alguno=true;
+            for(s32 j=0;j<total&&j<s32(k);++j)
+                for(auto& o:out)if(o.id==t[j].application_id&&t[j].flag){o.minutos=t[j].last_played_minutes;o.minutos_ok=true;}
+        }
+        pdmqryExit();
+        m->sug_pdm_ok=alguno;
+    }
+    mutexLock(&m->sug_mutex);m->sug_out=std::move(out);mutexUnlock(&m->sug_mutex);
+    if(!m->sug_stop)m->sug_listo_hilo=true;
+}
+void Menu::IniciarSugerencia(){
+    if(sug_running)return;
+    if(!sug_cargado){
+        sug_cargado=true;
+        if(FILE* f=std::fopen(kNoSugerir,"rb")){
+            char l[48];while(std::fgets(l,sizeof(l),f)){const u64 id=std::strtoull(l,nullptr,16);if(id)sug_rechazados.insert(id);}
+            std::fclose(f);
+        }
+        // Si Nexus se abrió encima de un juego (R al abrirlo), ese es el que se está jugando.
+        u64 pid=0;if(R_SUCCEEDED(svcGetInfo(&pid,InfoType_ProgramId,CUR_PROCESS_HANDLE,0)))sug_jugando=pid;
+    }
+    sug_intentada=true;sug_stop=false;sug_listo_hilo=false;
+    if(R_FAILED(utils::CreateThread(&sug_thread,SugWorker,this)))return;
+    if(R_FAILED(threadStart(&sug_thread))){threadClose(&sug_thread);return;}
+    sug_running=true;
+}
+void Menu::DetenerSugerencia(){
+    if(!sug_running)return;
+    sug_stop=true;
+    threadWaitForExit(&sug_thread);threadClose(&sug_thread);
+    sug_running=false;
+    if(!sug_listo_hilo)sug_intentada=false;   // a medias: se vuelve a revisar al volver a Inicio
+    else{mutexLock(&sug_mutex);sug_juegos=std::move(sug_out);mutexUnlock(&sug_mutex);sug_listo=true;}
+}
+Menu::Sugerencia Menu::CalcularSugerencia() const{
+    Sugerencia s;const auto p=GetPolledData();
+    if(!p.sd_valid||p.sd_total<=1){s.caso=-1;return s;}
+    if(double(p.sd_free)/double(p.sd_total)>=0.15){s.caso=0;return s;}
+    if(p.usb_state!=1){s.caso=2;return s;}
+    if(!sug_listo){s.caso=3;return s;}
+    std::vector<const SugJuego*> c;
+    for(const auto& j:sug_juegos)
+        if(j.sd&&!j.fuera&&j.id!=sug_jugando&&!sug_rechazados.contains(j.id)&&(!j.minutos_ok||j.minutos>=14u*24*60))c.push_back(&j);
+    std::sort(c.begin(),c.end(),[](const SugJuego* a,const SugJuego* b){return a->sd>b->sd;});
+    for(const auto* j:c)s.candidatos.push_back(j->id);
+    const double gb=1024.0*1024*1024;
+    const double objetivo=0.25*double(p.sd_total)-double(p.sd_free);
+    const double cabe=double(p.usb_free)-gb;   // 1 GB de margen en el USB
+    for(const auto* j:c){
+        if(s.ids.size()>=3||double(s.bytes)>=objetivo)break;
+        if(double(s.bytes+j->sd)<=cabe){s.ids.push_back(j->id);s.bytes+=j->sd;}else s.por_usb=true;
+    }
+    if(s.ids.empty()){s.caso=c.empty()?4:5;return s;}
+    s.caso=1;s.por_usb=s.por_usb&&double(s.bytes)<objetivo;
+    return s;
+}
+std::string Menu::NombreSug(u64 id) const{
+    if(title_service_ready)
+        if(const auto* r=title::GetAsync(id);r&&r->status==title::NacpLoadStatus::Loaded&&r->lang.name[0])return r->lang.name;
+    for(const auto& g:games)if(g.id==id&&!g.name.empty()&&g.name.size()!=16)return g.name;
+    char t[17];std::snprintf(t,sizeof(t),"%016lX",id);return t;
+}
+int Menu::IconoSug(u64 id){
+    if(const auto it=sug_iconos.find(id);it!=sug_iconos.end())return it->second;
+    if(!title_service_ready)return 0;
+    if(title_requested.insert(id).second)title::PushAsync(id);
+    const auto* r=title::GetAsync(id);
+    if(!r||(r->status!=title::NacpLoadStatus::Loaded&&r->status!=title::NacpLoadStatus::Error))return 0;
+    int h=0;
+    if(r->status==title::NacpLoadStatus::Loaded&&!r->icon.empty()){auto img=ImageLoadIcon(r->icon);if(!img.data.empty())h=nvgCreateImageRGBA(App::GetVg(),img.w,img.h,0,img.data.data());}
+    sug_iconos[id]=h;return h;
+}
+static std::string HaceCuanto(u32 minutos){
+    const u32 d=minutos/(60*24);
+    if(d==0)return "hoy";
+    if(d==1)return "ayer";
+    if(d<14)return "hace "+std::to_string(d)+" días";
+    if(d<60)return "hace "+std::to_string(d/7)+" semanas";
+    return "hace "+std::to_string(d/30)+(d/30==1?" mes":" meses");
+}
+void Menu::AbrirLiberar(){
+    if(App::IsApplet()){Report(nexus::Unavailable,"Open Nexus Manager in full-memory mode (hold R while starting a game), not through Album.");return;}
+    const auto sg=CalcularSugerencia();if(sg.caso!=1)return;
+    const auto p=GetPolledData();
+    const auto nombre=[this](u64 id){
+        if(title_service_ready)if(const auto* r=title::Get(id);r&&r->lang.name[0])return std::string(r->lang.name);
+        return NombreSug(id);
+    };
+    const auto juego=[this](u64 id)->const SugJuego*{for(const auto& j:sug_juegos)if(j.id==id)return &j;return nullptr;};
+    std::vector<nexusapp::FilaLiberar> filas;
+    for(const u64 id:sg.ids)if(const auto* j=juego(id))
+        filas.push_back({id,nombre(id),!sug_pdm_ok?"Uno de los más pesados de la SD":j->minutos_ok?"No lo abres "+HaceCuanto(j->minutos):"No lo abriste en las últimas 2 semanas",j->sd,true,true});
+    // Los demás juegos de la SD, de mayor a menor, por si quieres sumar alguno.
+    std::vector<const SugJuego*> otros;
+    for(const auto& j:sug_juegos)if(j.sd&&!j.fuera&&std::find(sg.ids.begin(),sg.ids.end(),j.id)==sg.ids.end())otros.push_back(&j);
+    std::sort(otros.begin(),otros.end(),[](const SugJuego* a,const SugJuego* b){return a->sd>b->sd;});
+    if(otros.size()>6)otros.resize(6);
+    for(const auto* j:otros){
+        std::string motivo;bool movible=true;
+        if(j->id==sug_jugando){motivo="Lo estás jugando  ·  ciérralo para moverlo";movible=false;}
+        else if(sug_rechazados.contains(j->id))motivo="Pediste no proponerlo  ·  puedes marcarlo";
+        else if(j->minutos_ok&&j->minutos<14u*24*60)motivo="Lo abriste "+HaceCuanto(j->minutos)+"  ·  no se propone, pero puedes marcarlo";
+        else motivo="También puedes moverlo";
+        filas.push_back({j->id,nombre(j->id),motivo,j->sd,false,movible});
+    }
+    nexusapp::DisplayLiberarSd(std::move(filas),p.sd_free,p.usb_free,[this](std::vector<u64> ids,std::vector<u64> rechazados){
+        for(const u64 id:rechazados)sug_rechazados.insert(id);
+        for(const u64 id:ids)sug_rechazados.erase(id);
+        if(FILE* f=std::fopen(kNoSugerir,"wb")){for(const u64 id:sug_rechazados)std::fprintf(f,"%016lX\n",id);std::fclose(f);}
+        MoverVarios(std::move(ids));
+    });
+}
+void Menu::MoverVarios(std::vector<u64> ids){
+    if(ids.empty())return;
+    DetenerDetalles();
+    struct Estado{size_t hechos{};u64 bytes{};std::string fallo,nombre_fallo;int viaja{-1};};
+    auto e=std::make_shared<Estado>();
+    std::vector<std::string> nombres;for(const u64 id:ids)nombres.push_back(NombreSug(id));
+    const s64 sd_antes=GetPolledData().sd_free;
+    App::Push<ProgressBox>(0,"Moviendo juegos al USB",nombres.front(),[ids,nombres,e](ProgressBox* p)->Result{
+        for(size_t i=0;i<ids.size();++i){
+            R_TRY(p->ShouldExitResult());
+            char t[200];std::snprintf(t,sizeof(t),"Moviendo %zu de %zu  ·  %s",i+1,ids.size(),nombres[i].c_str());
+            p->NewTransfer(t);
+            // Cada juego se vuelve a revisar justo antes de moverlo: la lista de Inicio no es prueba.
+            nexusapp::Game g;nexusapp::TransferReport rep;
+            Result rc=nexusapp::InspectGame(p,ids[i],g);
+            if(R_SUCCEEDED(rc)&&(g.faltan||!g.location_checked||!g.bytes[size_t(Target::Sd)]))rc=nexus::Invalid;
+            if(R_SUCCEEDED(rc))rc=nexusapp::TransferGame(p,ids[i],Target::Sd,Target::Usb,true,rep);
+            if(R_FAILED(rc)){e->nombre_fallo=nombres[i];e->fallo=rep.Message();return rc;}
+            ++e->hechos;e->bytes+=g.bytes[size_t(Target::Sd)];
+            if(const auto b=nexusapp::RefreshHomeBadgeFor(ids[i]);R_FAILED(b))nexus::Log("home-badge-after-move",b,ids[i]);
+        }
+        // Como al mover uno: su permiso se guarda en el USB para que viaje a otra consola.
+        if(PrepararAlMover()&&!App::IsApplet()){
+            p->NewTransfer("Preparando para otra consola");
+            nexusapp::UsbImportScan scan;nexusapp::UsbTicketPreparePlan plan;nexusapp::UsbTicketPrepareResult res;
+            Result r=nexusapp::ScanUsbImports(p,scan);
+            if(R_SUCCEEDED(r)&&scan.complete)r=nexusapp::PlanUsbTicketPreparation(p,scan,plan);
+            if(R_SUCCEEDED(r)&&plan.complete&&plan.tickets_to_save)r=nexusapp::PrepareUsbTickets(p,plan,res);
+            e->viaja=R_SUCCEEDED(r)?1:0;
+            if(R_FAILED(r))nexus::Log("preparar-al-mover",r,0);
+        }
+        return 0;
+    },[this,e,total=ids.size(),sd_antes](Result rc){
+        refresh_pending=true;sug_listo=false;sug_intentada=false;
+        const double gb=1024.0*1024*1024;
+        if(R_FAILED(rc)){
+            std::string t;
+            if(e->hechos){char b[160];std::snprintf(b,sizeof(b),"Se movieron %zu de %zu juegos (%.1f GB liberados en la SD). ",e->hechos,total,double(e->bytes)/gb);t=b;}
+            if(!e->nombre_fallo.empty())t+=e->nombre_fallo+" no se movió y sigue completo en la SD.";
+            else t+="Se detuvo antes de seguir con el próximo juego.";
+            if(!e->fallo.empty())t+="\n\n"+e->fallo;
+            Report(rc,t);return;
+        }
+        char f[64];std::snprintf(f,sizeof(f),"Liberaste %.1f GB",double(e->bytes)/gb);
+        char d[300];std::snprintf(d,sizeof(d),"La SD pasó de %.1f a %.1f GB libres. %s desde el HOME, con el USB conectado.",
+            double(sd_antes)/gb,double(sd_antes+s64(e->bytes))/gb,total==1?"El juego se abre igual":"Los juegos se abren igual");
+        App::Push<PantallaListo>(true,f,d,e->viaja==1?(total==1?"También quedó listo para llevarlo a otra consola.":"También quedaron listos para llevarlos a otra consola."):"");
+    });
 }
 void Menu::RecogerDetalles(){
     std::vector<nexusapp::Game> listos;
@@ -547,7 +750,7 @@ void Menu::SetupActions(){
         // Y: refrescar el menú HOME (marcas USB e íconos). El tema está en Ayuda y opciones.
         // Y sigue a la franja de abajo: agregar lo que trae el USB, limpiar restos o, si no hay aviso, actualizar el HOME.
         if(page==Page::Home)SetAction(Button::Y,por_agregar?Action{[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}}:
-            RestosUsb()?Action{[this]{LimpiarRestos();}}:Action{"Actualizar HOME",[this]{RefreshBadges();}});
+            RestosUsb()?Action{[this]{LimpiarRestos();}}:sug_caso==1?Action{[this]{AbrirLiberar();}}:Action{"Actualizar HOME",[this]{RefreshBadges();}});
     }
 }
 void Menu::TogglePackage(){
@@ -1238,6 +1441,20 @@ void Menu::Update(Controller* c,TouchInfo* touch){
         RecogerDetalles();
         if(page!=Page::Installed || det_hechos>=det_ids.size())DetenerDetalles();
     }
+    // Sugerencia de Inicio: se revisa en segundo plano mientras se ve Inicio.
+    if(sug_running&&sug_listo_hilo){
+        threadWaitForExit(&sug_thread);threadClose(&sug_thread);sug_running=false;
+        mutexLock(&sug_mutex);sug_juegos=std::move(sug_out);mutexUnlock(&sug_mutex);
+        sug_listo=true;
+        if(!title_service_ready&&R_SUCCEEDED(title::Init()))title_service_ready=true;
+    }
+    {   // Al volver a conectar el USB se revisa de nuevo (cambia qué juegos están fuera de la SD).
+        const auto usb=GetPolledData().usb_state;
+        if(usb==1&&sug_usb_antes==2){DetenerSugerencia();sug_intentada=false;}
+        sug_usb_antes=usb;
+    }
+    if(page==Page::Home&&HasFocus()&&!sug_intentada&&!sug_running)IniciarSugerencia();
+    if(page==Page::Home){const int c=CalcularSugerencia().caso;if(c!=sug_caso){sug_caso=c;actions_dirty=true;}}
     // Los restos se conocen a medida que se revisa cada juego: Y cambia cuando aparecen o se van.
     {const bool hay=RestosUsb()>0;if(hay!=habia_restos){habia_restos=hay;actions_dirty=true;}}
     if(actions_dirty)SetupActions();
@@ -1383,6 +1600,53 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             BoundedLine(vg,{nx,540,1206-nx-200,56},19,fg,"de restos de movimientos cancelados en el USB · se borran sin tocar tus juegos");
             const auto boton=std::string(gfx::getButton(Button::Y))+"  Limpiar";
             nexusdialog::Button(vg,{1026,548,180,40},boton.c_str(),true);
+        }else if(const auto sg=CalcularSugerencia();sg.caso>=0){
+            // Maqueta «Inicio que te dice qué hacer»: una franja según el caso.
+            const double gb=1024.0*1024*1024;
+            char libres[32];std::snprintf(libres,sizeof(libres),"%.1f GB",double(p.sd_free)/gb);
+            if(sg.caso==1){
+                const Vec4 caja{54,532,1172,72};
+                const auto col=sg.por_usb?violet::Gold():violet::Accent();
+                violet::Shape(vg,caja,8);
+                auto f=col;f.a=0.14f;nvgFillColor(vg,f);nvgFill(vg);
+                nvgStrokeColor(vg,col);nvgStrokeWidth(vg,2);nvgStroke(vg);
+                float x=72;
+                for(size_t i=0;i<sg.ids.size();++i){const int img=IconoSug(sg.ids[i]);gfx::drawImage(vg,x+i*30,546,44,44,img>0?img:App::GetDefaultImage(),6);}
+                x+=float(sg.ids.size()-1)*30+44+18;
+                char cifra[32];std::snprintf(cifra,sizeof(cifra),"%.1f GB",double(sg.bytes)/gb);
+                violet::Title(vg,x,551,30,col,cifra);
+                x+=violet::TitleWidth(vg,30,cifra)+18;
+                const size_t n=sg.ids.size();
+                char l1[220];std::snprintf(l1,sizeof(l1),"Moviendo %s al USB pasas de %.1f a %.1f GB libres en la SD",
+                    n==1?"este juego":n==2?"estos 2 juegos":"estos 3 juegos",double(p.sd_free)/gb,double(p.sd_free+s64(sg.bytes))/gb);
+                std::string l2;
+                for(size_t i=0;i<n;++i)l2+=(i?(i+1==n?" y ":", "):"")+NombreSug(sg.ids[i]);
+                l2+=sg.por_usb?"  ·  es lo que cabe en el USB":!sug_pdm_ok?"  ·  los más pesados de la SD":n==1?"  ·  no lo abriste en las últimas 2 semanas":"  ·  no los abriste en las últimas 2 semanas";
+                const float w=1206-x-216;
+                BoundedLine(vg,{x,538,w,30},18,fg,l1);
+                BoundedLine(vg,{x,566,w,28},15,muted,l2);
+                const auto boton=std::string(gfx::getButton(Button::Y))+"  Ver y mover";
+                nexusdialog::Button(vg,{1006,548,200,40},boton.c_str(),true);
+            }else{
+                violet::Shape(vg,aviso,8);
+                const bool dorado=sg.caso!=0&&sg.caso!=3;
+                auto fondo=dorado?violet::Gold():violet::Accent();fondo.a=sg.caso==0?0.06f:0.10f;
+                nvgFillColor(vg,fondo);nvgFill(vg);
+                nvgStrokeColor(vg,dorado?violet::Gold():violet::Line());nvgStrokeWidth(vg,1);nvgStroke(vg);
+                if(sg.caso==0){
+                    violet::Title(vg,74,554,26,violet::Accent(),libres);
+                    const float nx=74+violet::TitleWidth(vg,26,libres)+16;
+                    BoundedLine(vg,{nx,540,700,56},19,fg,"libres en la SD  ·  todo en orden");
+                    BoundedLine(vg,{760,540,446,56},16,muted,std::string(gfx::getButton(Button::Y))+" actualiza los íconos del HOME",true);
+                }else{
+                    std::string t="Tu SD tiene "+std::string(libres)+" libres. ";
+                    if(sg.caso==2)t+="Conecta el USB y te digo qué juegos mover.";
+                    else if(sg.caso==3)t+="Revisando qué juegos conviene mover…";
+                    else if(sg.caso==4)t+="No hay juegos para proponer: los de la SD los abriste hace poco. Elige en Tus juegos.";
+                    else{char u[32];std::snprintf(u,sizeof(u),"%.1f GB",double(p.usb_free)/gb);t+="El USB tiene "+std::string(u)+" libres: no cabe ningún juego de la SD. Libera espacio en el USB.";}
+                    BoundedLine(vg,{74,540,1132,56},19,dorado?violet::Gold():muted,t);
+                }
+            }
         }else{
         violet::Shape(vg,aviso,8);
         auto fondo=sd_llena?violet::Gold():violet::Accent();fondo.a=0.10f;

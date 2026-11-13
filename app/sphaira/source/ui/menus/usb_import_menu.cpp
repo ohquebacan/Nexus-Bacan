@@ -86,6 +86,7 @@ public:
     void SetRowPill(size_t i,std::string pill,Tono tono,std::string resumen){if(i<rows.size()){rows[i].pill=std::move(pill);rows[i].tono=tono;rows[i].resumen=std::move(resumen);}}
     // Texto grande del panel de la derecha (por defecto, el resumen).
     void SetPanel(std::string text){panel=std::move(text);}
+    void SetNota(std::string text){note=std::move(text);}
     void SetPrimary(std::string label,std::function<void()> callback){
         primary_label=std::move(label);primary=std::move(callback);
         // El botón ya está dibujado en el panel: no se repite en la barra de abajo.
@@ -493,6 +494,57 @@ void DisplayUsbImport(){
     StopUsbLibraryStartupCheck();
     if(App::IsApplet()){App::Push<ui::OptionBox>("Open the Nexus Manager HOME app, or hold R while starting a game for full-memory mode, then scan USB again.","Back",[](auto){});return;}
     ScanAndPreview();
+}
+// Nexus Bacán, maqueta «Inicio que te dice qué hacer»: la revisión antes de mover
+// varios juegos de la SD al USB. A marca o desmarca, X mueve los marcados.
+void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,
+    std::function<void(std::vector<u64>,std::vector<u64>)> mover){
+    const double gb=1024.0*1024*1024;
+    auto datos=std::make_shared<std::vector<FilaLiberar>>(std::move(filas));
+    auto elegidos=std::make_shared<std::set<u64>>();
+    std::vector<ReviewRow> rows;
+    for(const auto& f:*datos){
+        if(f.propuesto)elegidos->insert(f.id);
+        char sz[32];std::snprintf(sz,sizeof(sz),"%.1f GB",double(f.bytes)/gb);
+        ReviewRow r{f.nombre,std::string(sz)+"  ·  "+f.motivo,"",f.propuesto?"SE MUEVE":"NO SE MUEVE",f.propuesto?Tono::Acento:Tono::Gris};
+        r.icono=f.id;rows.push_back(std::move(r));
+    }
+    auto menu=std::make_unique<ReviewMenu>("Liberar espacio en la SD","Te proponemos estos  ·  A marca o desmarca","",std::move(rows));
+    const auto textos=[datos,elegidos,sd_libre,usb_libre,gb](ReviewMenu* m){
+        u64 b=0;size_t n=0;for(const auto& f:*datos)if(elegidos->contains(f.id)){b+=f.bytes;++n;}
+        char p[64];std::snprintf(p,sizeof(p),"%.1f GB\nSE LIBERAN",double(b)/gb);m->SetPanel(p);
+        char t[420];std::snprintf(t,sizeof(t),"La SD pasa de %.1f a %.1f GB libres y el USB de %.1f a %.1f GB.\n\nSe copia cada juego, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven. Quedan listos para usarse también en tus otras consolas.",
+            double(sd_libre)/gb,double(sd_libre+s64(b))/gb,double(usb_libre)/gb,(double(usb_libre)-double(b))/gb);
+        m->SetNota(t);
+        m->SetPrimaryLabel(n==1?std::string("Mover 1 juego"):"Mover "+std::to_string(n)+" juegos");
+    };
+    for(size_t i=0;i<datos->size();++i){
+        const auto f=(*datos)[i];
+        if(!f.movible){menu->SetRowAction(i,[nombre=f.nombre]{App::Push<OptionBox>(nombre+" está abierto ahora\n\nCiérralo desde el menú HOME y vuelve a abrir Nexus Bacán para moverlo.","Entendido",[](auto){});});continue;}
+        menu->SetRowAction(i,[ptr=menu.get(),elegidos,i,id=f.id,textos]{
+            const bool si=!elegidos->contains(id);
+            if(si)elegidos->insert(id);else elegidos->erase(id);
+            ptr->SetRowPill(i,si?"SE MUEVE":"NO SE MUEVE",si?Tono::Acento:Tono::Gris,"");
+            textos(ptr);
+        });
+    }
+    menu->SetPrimary("",[ptr=menu.get(),datos,elegidos,usb_libre,gb,mover]{
+        std::vector<u64> ids,rechazados;u64 b=0;
+        for(const auto& f:*datos){
+            if(elegidos->contains(f.id)){ids.push_back(f.id);b+=f.bytes;}
+            else if(f.propuesto)rechazados.push_back(f.id);
+        }
+        if(ids.empty()){App::Push<OptionBox>("No hay ningún juego marcado. Marca con A los que quieras mover.","Entendido",[](auto){});return;}
+        // Se deja 1 GB de margen en el USB.
+        if(double(b)>double(usb_libre)-gb){
+            char t[200];std::snprintf(t,sizeof(t),"No cabe en el USB\n\nFaltan %.1f GB. Desmarca alguno y vuelve a intentar. No se cambió nada.",(double(b)-double(usb_libre)+gb)/gb);
+            App::Push<OptionBox>(t,"Entendido",[](auto){});return;
+        }
+        ptr->SetPop();
+        mover(std::move(ids),std::move(rechazados));
+    });
+    textos(menu.get());
+    App::Push(std::move(menu));
 }
 // Nexus Bacán: «Llevar el USB a otra consola», directo desde Ayuda y opciones.
 void DisplayUsbPrepare(){

@@ -23,6 +23,11 @@ void DisplayUsbPrepare();
 // mostrarlos en «Llevar el USB a otra consola».
 extern std::function<void()> g_ports_usb;
 extern std::function<std::vector<std::string>()> g_ports_en_usb;
+// Nexus Bacán, Inicio: «Liberar espacio en la SD». Filas propuestas ya marcadas;
+// X llama a `mover` con los marcados (en orden) y los propuestos que se desmarcaron.
+struct FilaLiberar{u64 id{};std::string nombre,motivo;u64 bytes{};bool propuesto{},movible{true};};
+void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,
+    std::function<void(std::vector<u64> mover,std::vector<u64> rechazados)> mover);
 bool PrepararAlMover();
 void FijarPrepararAlMover(bool si);
 }
