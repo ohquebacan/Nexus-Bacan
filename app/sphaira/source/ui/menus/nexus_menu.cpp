@@ -534,7 +534,7 @@ void Menu::SetupActions(){
         if(page!=Page::More)SetAction(Button::SELECT,Action{"Help & options",[this]{Updates();}});
         SetAction(Button::START,Action{"Exit",App::Exit});
         // Y: refrescar el menú HOME (marcas USB e íconos). El tema está en Ayuda y opciones.
-        if(page==Page::Home)SetAction(Button::Y,por_agregar?Action{"Agregar del USB",[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}}:Action{"Actualizar HOME",[this]{RefreshBadges();}});
+        if(page==Page::Home)SetAction(Button::Y,por_agregar?Action{[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}}:Action{"Actualizar HOME",[this]{RefreshBadges();}});
     }
 }
 void Menu::TogglePackage(){
@@ -737,7 +737,7 @@ void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,
             const std::string donde=target==Target::Usb?"en el USB":target==Target::Internal?"en la consola":"en la SD";
             App::Push<PantallaListo>(true,game.name+(move?" ya está ":" ya tiene una copia ")+donde,report->Message(),
                 std::string("Ábrelo desde el menú HOME como siempre. Tus partidas siguen en la consola.")+
-                (*viaja==1?" También quedó listo para llevarlo a otra consola.":*viaja==0?" No se pudo dejar listo para otra consola: hazlo en Tu USB › Llevar el USB a otra consola.":""));
+                (*viaja==1?" También quedó listo para llevarlo a otra consola.":*viaja==0?" Para llevarlo a otra consola, abre Tu USB › Llevar el USB a otra consola.":""));
         });
     });
 }
@@ -914,11 +914,7 @@ void Menu::Updates(){
         });
         g->Add<SidebarEntryCallback>("Agregar juegos del USB",[this]{OpenUsbRepair();},false,"Los que trae el USB de otra consola o de antes");
         g->Add<SidebarEntryCallback>("Agregar ports del USB",[this]{AgregarPortsDelUsb();},false,"Crea en esta consola el acceso de los ports del USB");
-        g->Add<SidebarEntryCallback>("Llevar el USB a otra consola",[]{nexusapp::DisplayUsbPrepare();},false,"Guarda en el USB el permiso de cada juego");
-        g->Add<SidebarEntryCallback>(PrepararAlMover()?"Preparar solos al mover: Sí":"Preparar solos al mover: No",[]{
-            FijarPrepararAlMover(!PrepararAlMover());
-            App::Push<OptionBox>(PrepararAlMover()?"Activado: cada juego que muevas al USB queda listo para llevarlo a otra consola.":"Desactivado: para llevar juegos a otra consola, usa «Llevar el USB a otra consola».","Entendido",[](auto){});
-        },true,"Al mover un juego al USB, guarda su permiso ahí mismo");
+        g->Add<SidebarEntryCallback>("Llevar el USB a otra consola",[]{nexusapp::DisplayUsbPrepare();},false,"Qué juegos del USB pueden usarse en otra consola");
         g->Add<SidebarEntryCallback>("Reparar la biblioteca del USB",[this]{RecoverUsbIndexes();});
         g->Add<SidebarEntryCallback>("Limpiar restos de movimientos cancelados",[this]{LimpiarRestos();});
         g->Add<SidebarEntryCallback>("Limpiar instalaciones a medias",[this]{CleanupTargets();});
@@ -1403,7 +1399,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         auto page_label="Página "+std::to_string(selected/view::PageSize+1)+" de "+std::to_string((vista.size()+view::PageSize-1)/view::PageSize);
         if(det_running)page_label="Revisando "+std::to_string(det_hechos.load())+" de "+std::to_string(det_ids.size())+"  ·  "+page_label;
         if(por_agregar){
-            const auto t=std::string("El USB trae ")+std::to_string(por_agregar)+(por_agregar==1?" juego":" juegos")+" · "+gfx::getButton(Button::Y)+" Agregar";
+            const auto t=std::string("El USB trae ")+std::to_string(por_agregar)+(por_agregar==1?" juego para agregar":" juegos para agregar");
             violet::Pill(vg,1226,130,t.c_str(),violet::Accent());
         }else Text(vg,1226,121,18,NVG_ALIGN_RIGHT|NVG_ALIGN_TOP,muted,page_label.c_str());
         // Dónde está cada juego, como píldora: SD en dorado, USB en el acento.

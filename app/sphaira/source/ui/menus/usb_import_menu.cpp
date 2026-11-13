@@ -24,9 +24,7 @@ namespace sphaira::nexusapp {
 std::function<void()> g_ports_usb;
 std::function<std::vector<std::string>()> g_ports_en_usb;
 // Preparar solos al mover al USB: activado salvo que exista este archivo.
-bool PrepararAlMover(){
-    FILE* f=std::fopen("sdmc:/config/nexusmanager/no-preparar-al-mover","rb");if(f){std::fclose(f);return false;}return true;
-}
+bool PrepararAlMover(){return true;}  // siempre: es lo que hace que un juego pueda viajar
 void FijarPrepararAlMover(bool si){
     if(si)std::remove("sdmc:/config/nexusmanager/no-preparar-al-mover");
     else if(FILE* f=std::fopen("sdmc:/config/nexusmanager/no-preparar-al-mover","wb"))std::fclose(f);
@@ -86,7 +84,8 @@ public:
     void SetPanel(std::string text){panel=std::move(text);}
     void SetPrimary(std::string label,std::function<void()> callback){
         primary_label=std::move(label);primary=std::move(callback);
-        SetAction(Button::X,Action{primary_label,[this]{if(Active()&&primary)primary();}});
+        // El botón ya está dibujado en el panel: no se repite en la barra de abajo.
+        SetAction(Button::X,Action{[this]{if(Active()&&primary)primary();}});
     }
     void SetSecondary(const std::string& label,std::function<void()> callback){SetAction(Button::Y,Action{label,[this,callback=std::move(callback)]{if(Active())callback();}});}
     void Update(Controller* controller,TouchInfo* touch) override{
@@ -281,66 +280,79 @@ void ResultDetails(std::shared_ptr<UsbImportResult> result,Result rc){
     else if(result->restart)menu->SetPrimary("Exit Manager",[]{App::Exit();});
     App::Push(std::move(menu));
 }
-void PreparationReport(std::shared_ptr<UsbTicketPrepareResult> result,Result rc){
-    const auto heading=R_FAILED(rc)?"Preparation stopped":"USB preparation complete";
-    const auto summary="Prepared: "+std::to_string(result->prepared)+"  /  Already prepared: "+std::to_string(result->already_prepared)+"  /  Need backup: "+std::to_string(result->needs_backup);
-    const auto note=R_FAILED(rc)?"Open the summary and outcomes before retrying.":"Next: boot the new SD card/system and scan this USB again.";
-    std::string detail=result->detail+"\n\n"+summary+"\nSkipped: "+std::to_string(result->skipped)+"\n\nGame files, saves and the current game list were not changed.";
-    if(R_FAILED(rc))detail+="\n\n"+Diagnostic(rc);
-    if(result->needs_backup)detail+="\n\nItems without usable permissions must be reinstalled from your original backup.";
-    if(!result->report_path.empty())detail+="\n\nSaved report:\n"+result->report_path;
-    std::vector<ReviewRow> rows{{"Summary and saved report",note,detail}};
-    for(size_t i=0;i<result->entries.size();++i)rows.push_back({view::OutcomeTitle(result->entries[i]),"Preparation outcome "+std::to_string(i+1),result->entries[i]});
-    App::Push<ReviewMenu>(heading,summary,note,std::move(rows));
-}
+// «Llevar el USB a otra consola»: sin pasos. Se revisa qué tiene el USB, se
+// copian solos los permisos que falten (lo que antes era «Preparar») y se
+// muestra un juego por fila con lo que puede viajar.
 void PrepareForAnotherCard(std::shared_ptr<UsbImportScan> scan){
-    auto plan=std::make_shared<UsbTicketPreparePlan>();
-    App::Push<ProgressBox>(0,"Check USB preparation","Reading permissions from this system; no changes",[scan,plan](ProgressBox* p){return PlanUsbTicketPreparation(p,*scan,*plan);},[plan](Result rc){
-        if(R_FAILED(rc)||!plan->complete){App::Push<OptionBox>(Failure("Preparation check could not finish.",plan->detail,rc,"No setup files were saved. Keep the original game backup and review the diagnostic before retrying."),"Back",[](auto){});return;}
-        std::vector<ReviewRow> rows{{"What preparation does","Use the original SD card/system where these games work",UsbTicketPreparePreview(*plan)+"\n\nPreparation copies only supported game-permission files. It does not copy games or saves. Games that cannot be prepared need your original backup."}};
-        // Arriba, el interruptor de la maqueta: preparar solos al mover.
-        {ReviewRow t{"Preparar solos los juegos que muevo al USB","Al mover un juego al USB, su permiso se guarda ahí mismo. Recomendado.","",PrepararAlMover()?"SÍ":"NO",PrepararAlMover()?Tono::Acento:Tono::Gris};
-         t.resumen="Con esto encendido, cada juego que mueves al USB queda listo para llevarlo a otra consola, sin pasar por aquí.\n\nA lo enciende o lo apaga.";rows.push_back(std::move(t));}
-        size_t viajan=0,total=0;
+    auto plan=std::make_shared<UsbTicketPreparePlan>();auto result=std::make_shared<UsbTicketPrepareResult>();
+    auto guardo=std::make_shared<Result>(0);
+    App::Push<ProgressBox>(0,"Llevar el USB a otra consola","Revisando qué puede viajar",[scan,plan,result,guardo](ProgressBox* p)->Result{
+        R_TRY(PlanUsbTicketPreparation(p,*scan,*plan));
+        // Los permisos que faltan se guardan ya: es lo único que hace falta para que viajen.
+        if(plan->complete&&plan->tickets_to_save)*guardo=PrepareUsbTickets(p,*plan,*result);
+        return 0;
+    },[plan,result,guardo](Result rc){
+        if(R_FAILED(rc)||!plan->complete){App::Push<OptionBox>(Failure("No se pudo revisar el USB.",plan->detail,rc,"No se cambió nada. Probablemente el USB se desconectó: conéctalo y vuelve a intentarlo."),"Volver",[](auto){});return;}
+        const bool guardado=R_SUCCEEDED(*guardo);
+        // Un juego por fila (juego, actualización y DLC juntos), con el peor estado.
+        struct Juego{std::string nombre;u64 id{};int estado=0;bool base{},act{},dlc{};};
+        // estado: 0 listo para viajar, 1 solo aquí, 2 incompleto
+        std::map<u64,Juego> juegos;std::vector<u64> orden;
         for(const auto& item:plan->titles){
-            const char* pill="INCOMPLETO";Tono tono=Tono::Gris;std::string resumen;
+            const u64 id=std::strtoull(item.identity.substr(0,16).c_str(),nullptr,16);
+            const u64 base=id&~0x1FFFULL;
+            auto [it,nuevo]=juegos.try_emplace(base);auto& g=it->second;if(nuevo){orden.push_back(base);g.id=base;}
+            const auto corte=item.name.rfind(" - ");
+            if(g.nombre.empty())g.nombre=corte==std::string::npos?item.name:item.name.substr(0,corte);
+            const std::string tipo=corte==std::string::npos?"":item.name.substr(corte+3);
+            if(tipo=="Base game")g.base=true;else if(tipo=="Update")g.act=true;else g.dlc=true;
+            int e=0;
             switch(item.status){
-                case UsbTicketPrepareStatus::Ready:pill="SE PUEDE PREPARAR";tono=Tono::Acento;resumen="Su permiso está en esta consola y se puede guardar en el USB. X «Preparar los que faltan» lo guarda.";++viajan;break;
-                case UsbTicketPrepareStatus::AlreadyPrepared:pill="LISTO PARA VIAJAR";tono=Tono::Acento;resumen="Ya está listo: en la otra consola aparece para agregar.";++viajan;break;
-                case UsbTicketPrepareStatus::NeedsBackup:pill="SOLO AQUÍ";tono=Tono::Dorado;resumen="Probablemente comprado en la eShop de esta consola: su permiso solo sirve aquí. En la otra consola hará falta su archivo original.";break;
-                case UsbTicketPrepareStatus::Incomplete:resumen="En el USB solo hay restos de un movimiento cancelado. Se quitan en Tu USB › Limpiar restos.";break;
+                case UsbTicketPrepareStatus::Ready:e=guardado?0:1;break;
+                case UsbTicketPrepareStatus::AlreadyPrepared:e=0;break;
+                case UsbTicketPrepareStatus::NeedsBackup:e=1;break;
+                case UsbTicketPrepareStatus::Incomplete:e=2;break;
             }
-            ++total;
-            ReviewRow fila{view::OutcomeTitle(item.name),UsbTicketPrepareStatusText(item.status),item.name+"\n"+UsbTicketPrepareStatusText(item.status)+"\n\n"+item.reason+"\n\n"+item.identity,pill,tono};
-            fila.resumen=resumen;rows.push_back(std::move(fila));
+            g.estado=std::max(g.estado,e);
+        }
+        std::vector<ReviewRow> rows;size_t viajan=0;
+        static const char* pill[]={"LISTO PARA VIAJAR","SOLO AQUÍ","INCOMPLETO"};
+        static const Tono tono[]={Tono::Acento,Tono::Dorado,Tono::Gris};
+        static const char* resumen[]={
+            "Listo: en la otra consola aparece para agregar. Conecta el USB ahí y elige Agregar.\n\nViajan el juego, su actualización y su DLC. Las partidas se quedan en cada consola.",
+            "Probablemente comprado en la eShop de esta consola: su permiso solo sirve aquí. En la otra consola hay que instalarlo desde su archivo original.",
+            "En el USB solo hay restos de un movimiento cancelado. Si el juego está completo en la SD, muévelo otra vez al USB. Los restos se quitan en Tu USB › Limpiar restos."};
+        for(const auto base:orden){
+            const auto& g=juegos[base];
+            std::string partes=g.base?"juego":"";
+            if(g.act)partes+=partes.empty()?"actualización":" + actualización";
+            if(g.dlc)partes+=partes.empty()?"DLC":" + DLC";
+            viajan+=g.estado==0;
+            ReviewRow fila{g.nombre,partes,"",pill[g.estado],tono[g.estado]};
+            fila.icono=base;fila.resumen=resumen[g.estado];rows.push_back(std::move(fila));
         }
         // Ports: su carpeta ya está en el USB; en la otra consola se les crea el acceso.
-        if(g_ports_en_usb)for(const auto& nombre:g_ports_en_usb()){++viajan;++total;rows.push_back({nombre+" - Port","Listo para viajar",nombre+"\nPort en el USB\n\nNo hace falta preparar nada: su carpeta ya está en el USB. En la otra consola, abre Juegos del USB › Ports del USB y se crea su acceso en el HOME. Sus partidas y ajustes viajan dentro de la carpeta.","LISTO PARA VIAJAR",Tono::Acento,{},0,"Su carpeta ya está en el USB con sus partidas y ajustes. En la otra consola: Juegos del USB › Ports del USB le crea el acceso."});}
-        auto menu=std::make_unique<ReviewMenu>("Llevar el USB a otra consola",std::to_string(plan->tickets_to_save)+(plan->tickets_to_save==1?" permiso por guardar":" permisos por guardar"),"Se guarda en el USB el permiso de cada juego. Los juegos y las partidas no se mueven. «Solo en esta consola»: en la otra hará falta su archivo original.",std::move(rows));
+        size_t total=orden.size();
+        if(g_ports_en_usb)for(const auto& nombre:g_ports_en_usb()){
+            ++viajan;++total;
+            ReviewRow fila{nombre,"port con su carpeta en el USB","","LISTO PARA VIAJAR",Tono::Acento};
+            fila.resumen="Su carpeta, sus partidas y ajustes ya están en el USB. En la otra consola: Juegos del USB › Ports del USB le crea el acceso en el HOME.";
+            rows.push_back(std::move(fila));
+        }
+        std::stable_sort(rows.begin(),rows.end(),[](const ReviewRow& a,const ReviewRow& b){return a.tono==Tono::Acento&&b.tono!=Tono::Acento;});
+        const std::string resumen_total=std::to_string(viajan)+" de "+std::to_string(total)+(viajan==1?" puede viajar":" pueden viajar");
+        auto menu=std::make_unique<ReviewMenu>("Llevar el USB a otra consola",resumen_total,
+            guardado?"Todo lo que dice LISTO PARA VIAJAR aparece en la otra consola para agregar: conecta el USB ahí, abre Nexus Bacán y elige Agregar.":
+            "No se pudieron guardar algunos permisos. Probablemente el USB se desconectó: vuelve a abrir esta pantalla para reintentar.",std::move(rows));
         menu->SetPanel(std::to_string(viajan)+" DE "+std::to_string(total)+"\nPUEDEN VIAJAR");
-        if(!plan->tickets_to_save)menu->SetEtiqueta("Listo para viajar",Tono::Acento);
-        menu->SetRowAction(0,[ptr=menu.get()]{
-            FijarPrepararAlMover(!PrepararAlMover());
-            ptr->SetRowPill(0,PrepararAlMover()?"SÍ":"NO",PrepararAlMover()?Tono::Acento:Tono::Gris,
-                "Con esto encendido, cada juego que mueves al USB queda listo para llevarlo a otra consola, sin pasar por aquí.\n\nA lo enciende o lo apaga.");
-        });
-        if(plan->tickets_to_save)menu->SetPrimary("Preparar los que faltan",[plan,ptr=menu.get()]{
-            auto consumed=std::make_shared<bool>();
-            App::Push<OptionBox>("Save "+std::to_string(plan->tickets_to_save)+" supported permission files on USB?\n\nUse the original SD card/system where the games work. Existing copies are kept. Game files, saves and current registrations are unchanged.\n\nKeep the USB connected until it finishes.","Cancel","Save on USB",0,[plan,ptr,consumed](auto choice){
-                if(*consumed)return;*consumed=true;
-                if(!choice||*choice!=1||ptr->ShouldPop())return;ptr->SetPop();auto result=std::make_shared<UsbTicketPrepareResult>();
-                App::Push<ProgressBox>(0,"Prepare USB","Saving supported game permissions",[plan,result](ProgressBox* p){return PrepareUsbTickets(p,*plan,*result);},[result](Result rc){
-                    if(R_FAILED(rc)&&result->detail.empty())result->detail="Preparation could not finish. Review the outcomes before retrying; some permission files may already have been saved.";
-                    PreparationReport(result,rc);
-                },ProgressBoxOption::None,nexus::safety::Operation::MayWrite);
-            });
-        });
+        if(viajan==total&&total)menu->SetEtiqueta("Todo listo para viajar",Tono::Acento);
+        else if(viajan)menu->SetEtiqueta(std::to_string(viajan)+" listos para viajar",Tono::Acento);
         App::Push(std::move(menu));
-    },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
+    },ProgressBoxOption::None,nexus::safety::Operation::MayWrite);
 }
 void PreparationHelp(std::shared_ptr<UsbImportScan> scan){
     // Maqueta «Un USB, varias consolas»: primero el dibujo de cómo funciona; X sigue.
-    App::Push<ui::PantallaVariasConsolas>("Revisar la preparación",[scan]{PrepareForAnotherCard(scan);});
+    App::Push<ui::PantallaVariasConsolas>("Ver qué puede viajar",[scan]{PrepareForAnotherCard(scan);});
 }
 void Preview(std::shared_ptr<UsbImportScan> scan){
     const auto plan=PlanUsbLibrary(*scan);

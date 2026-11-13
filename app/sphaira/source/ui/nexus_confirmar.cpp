@@ -14,13 +14,13 @@ ConfirmarMover::ConfirmarMover(std::string titulo, std::string subtitulo, Lado o
 , m_origen{std::move(origen)}, m_destino{std::move(destino)}, m_cabe{cabe}, m_confirmar{std::move(confirmar)} {
     SetPos(0, 0, 1280, 720);
     if (m_cabe) {
-        SetAction(Button::A, Action{m_accion, [this]{
+        SetAction(Button::A, Action{[this]{
             auto cb = m_confirmar;
             SetPop();
             if (cb) cb();
         }});
     }
-    SetAction(Button::B, Action{"Cancelar", [this]{ SetPop(); }});
+    SetAction(Button::B, Action{[this]{ SetPop(); }});
 }
 
 void ConfirmarMover::Draw(NVGcontext* vg, Theme* theme) {
@@ -89,7 +89,7 @@ void ConfirmarMover::Draw(NVGcontext* vg, Theme* theme) {
 PantallaListo::PantallaListo(bool ok, std::string frase, std::string detalle, std::string aviso)
 : m_ok{ok}, m_frase{std::move(frase)}, m_detalle{std::move(detalle)}, m_aviso{std::move(aviso)} {
     SetPos(0, 0, 1280, 720);
-    SetAction(Button::A, Action{"Aceptar", [this]{ SetPop(); }});
+    SetAction(Button::A, Action{[this]{ SetPop(); }});
     SetAction(Button::B, Action{[this]{ SetPop(); }});
 }
 
@@ -99,8 +99,8 @@ PantallaListo::PantallaListo(bool ok, std::string frase, std::string detalle, st
 : m_ok{ok}, m_frase{std::move(frase)}, m_detalle{std::move(detalle)}, m_aviso{std::move(aviso)},
   m_boton_a{std::move(boton_a)}, m_boton_b{std::move(boton_b)} {
     SetPos(0, 0, 1280, 720);
-    SetAction(Button::A, Action{m_boton_a, [this, accion_a]{ SetPop(); if (accion_a) accion_a(); }});
-    SetAction(Button::B, Action{m_boton_b, [this, accion_b]{ SetPop(); if (accion_b) accion_b(); }});
+    SetAction(Button::A, Action{[this, accion_a]{ SetPop(); if (accion_a) accion_a(); }});
+    SetAction(Button::B, Action{[this, accion_b]{ SetPop(); if (accion_b) accion_b(); }});
 }
 
 void PantallaListo::Draw(NVGcontext* vg, Theme* theme) {
@@ -182,9 +182,9 @@ void Flecha(NVGcontext* vg, float x0, float x1, float y, const NVGcolor& c) {
 PantallaVariasConsolas::PantallaVariasConsolas(std::string seguir, std::function<void()> accion)
 : m_seguir{std::move(seguir)} {
     SetPos(0, 0, 1280, 720);
-    SetAction(Button::A, Action{"Entendido", [this]{ SetPop(); }});
+    SetAction(Button::A, Action{[this]{ SetPop(); }});
     SetAction(Button::B, Action{[this]{ SetPop(); }});
-    if (!m_seguir.empty() && accion) SetAction(Button::X, Action{m_seguir, [this, accion]{ SetPop(); accion(); }});
+    if (!m_seguir.empty() && accion) SetAction(Button::X, Action{[this, accion]{ SetPop(); accion(); }});
 }
 
 void PantallaVariasConsolas::Draw(NVGcontext* vg, Theme* theme) {
