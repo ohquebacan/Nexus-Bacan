@@ -370,7 +370,7 @@ void Menu::Refresh(){
             if(homebrew && usb && folder=="/")files.insert(files.begin(),{"Run USB diagnostics","",0,false});
 #endif
         },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
-    } else if(page==Page::Cleanup) CleanupTargets();
+    } else if(page==Page::Cleanup) Reparar();
 }
 void Menu::ChooseInstall(const nexusapp::Item& item){
     const nexus::batch::Entry entry{item.name,item.path,item.size};
@@ -923,12 +923,9 @@ void Menu::Updates(){
         g->Add<SidebarEntryCallback>("Agregar juegos del USB",[this]{OpenUsbRepair();},false,"Los que trae el USB de otra consola o de antes");
         g->Add<SidebarEntryCallback>("Agregar ports del USB",[this]{AgregarPortsDelUsb();},false,"Crea en esta consola el acceso de los ports del USB");
         g->Add<SidebarEntryCallback>("Llevar el USB a otra consola",[]{nexusapp::DisplayUsbPrepare();},false,"Qué juegos del USB pueden usarse en otra consola");
-        g->Add<SidebarEntryCallback>("Reparar la biblioteca del USB",[this]{RecoverUsbIndexes();});
-        g->Add<SidebarEntryCallback>("Limpiar restos de movimientos cancelados",[this]{LimpiarRestos();});
-        g->Add<SidebarEntryCallback>("Limpiar instalaciones a medias",[this]{CleanupTargets();});
-        g->Add<SidebarEntryCallback>("Retomar instalaciones del USB cortadas",[this]{ResumeInstalls();});
+        g->Add<SidebarEntryCallback>("Reparar",[this]{Reparar();},false,"Revisa qué quedó a medias y te dice qué arreglar");
         App::Push(std::move(g));
-    },false,"Conexión, biblioteca, restos y otra consola");
+    },false,"Conexión, reparar y otra consola");
     options->Add<SidebarEntryCallback>("Íconos del menú HOME",[this]{
         auto g=std::make_unique<Sidebar>("Íconos del menú HOME","La marca USB en los juegos",Sidebar::Side::RIGHT);
         g->Add<SidebarEntryCallback>("Mostrar la marca USB",[this]{
@@ -950,17 +947,20 @@ void Menu::Updates(){
     options->Add<SidebarEntryCallback>("Ayuda",[this]{
         auto g=std::make_unique<Sidebar>("Ayuda","Cómo se usa y versión",Sidebar::Side::RIGHT);
         g->Add<SidebarEntryCallback>("Cómo usar Nexus Bacán",[]{
-            App::Push<OptionBox>("Cómo se usa\n\nTus juegos: X mueve el juego elegido, A abre más opciones, L/R cambian el filtro e izquierda/derecha la página.\n\nInstalar: busca un NSP, NSZ, XCI o XCZ en la SD o el USB y elige dónde instalarlo. El archivo original se queda.\n\nArchivos: copia, corta, pega o borra en la SD y el USB. X abre las acciones.\n\nMás: pasar a la PC, cartuchos, homebrew, respaldos, mods y ayuda.\n\nB vuelve y + sale. No desconectes nada durante un traspaso.","Cerrar",[](auto){});
+            App::Push<OptionBox>("Cómo se usa\n\nInicio: la franja de abajo te avisa lo que haga falta y Y lo hace: agregar los juegos que trae el USB, limpiar restos o actualizar los íconos del HOME.\n\nTus juegos: X mueve el juego elegido y A abre más opciones. L y R cambian el filtro: Juegos (con los ports), SD, USB y Apps (herramientas).\n\nAgregar juegos del USB: A marca o desmarca cada juego; solo se agregan los marcados.\n\nInstalar: busca un NSP, NSZ, XCI o XCZ en la SD o el USB y elige dónde instalarlo. El archivo original se queda.\n\nArchivos: copia, corta, pega o borra en la SD y el USB. X abre las acciones.\n\nMás: pasar a la PC, cartuchos, homebrew, respaldos, mods y ayuda.\n\nB vuelve y + sale. No desconectes nada durante un traspaso.","Cerrar",[](auto){});
         });
         g->Add<SidebarEntryCallback>("Un USB, varias consolas",[]{App::Push<PantallaVariasConsolas>();});
         g->Add<SidebarEntryCallback>("Cómo mover un juego",[]{
-            App::Push<OptionBox>("Mover un juego al USB\n\n1. Entra a Tus juegos. Con L y R eliges el filtro; «SD» muestra lo que puedes pasar.\n2. Elige el juego y pulsa X. Primero se revisa dónde está.\n3. Mira el espacio antes y después y pulsa A para moverlo.\n\nSe copia, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven.\n\nPara otro destino o para quedarte con las dos copias, pulsa A en el juego.\n\nB detiene el traspaso: espera a que termine lo que se está escribiendo antes de sacar nada.","Cerrar",[](auto){});
+            App::Push<OptionBox>("Mover un juego al USB\n\n1. Entra a Tus juegos. Con L y R eliges el filtro; «SD» muestra lo que puedes pasar. Los ports se mueven igual.\n2. Elige el juego y pulsa X. Primero se revisa dónde está.\n3. Mira el espacio antes y después y pulsa A para moverlo.\n\nSe copia, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven. Al terminar, el juego queda listo para usarse también en tus otras consolas.\n\nPara otro destino o para quedarte con las dos copias, pulsa A en el juego.\n\nB detiene el traspaso: espera a que termine lo que se está escribiendo antes de sacar nada.","Cerrar",[](auto){});
+        });
+        g->Add<SidebarEntryCallback>("Si algo deja de abrir",[]{
+            App::Push<OptionBox>("Si algo deja de abrir\n\n1. Abre un juego de la memoria de la consola. Si abre y los de la SD no, probablemente es la SD: revísala en la PC y, si puede ser falsa, pruébala con h2testw o F3.\n2. Si solo fallan los del USB, desconéctalo, vuelve a conectarlo y entra a Tu USB → Revisar la conexión. Un disco duro necesita su propia fuente de corriente.\n3. Si se queda en el logo de Nintendo, arranca sin el USB. Si así arranca, probablemente es el disco; si no, la SD o el pack.\n\nLa lista de qué juego está en el USB se guarda en la SD: si la SD falla, los del USB tampoco abren.\n\nPara pedir ayuda: OQB Updater → Nexus USB → Diagnóstico para soporte.","Cerrar",[](auto){});
         });
         g->Add<SidebarEntryCallback>("Acerca de Nexus Bacán",[]{
-            App::Push<OptionBox>(VersionBacan()+", de OH! QUÉ BACÁN\n\nBasado en Nexus Manager "+nexus::updates::Version+" de TR4UNEXUS y en Sphaira (GPL). El código está publicado.\n\nSe actualiza con OQB Updater: la app no busca actualizaciones por su cuenta y no cambia tu firmware ni tus ajustes.","Cerrar",[](auto){});
+            App::Push<OptionBox>(VersionBacan()+", de OH! QUÉ BACÁN\n\nBasado en Nexus Manager "+nexus::updates::Version+" de TR4UNEXUS y en Sphaira (GPL).\n\nSe actualiza con OQB Updater: la app no busca actualizaciones por su cuenta y no cambia tu firmware ni tus ajustes.","Cerrar",[](auto){});
         });
         App::Push(std::move(g));
-    },false,"Cómo se usa, cómo mover un juego y versión");
+    },false,"Cómo se usa, mover un juego, si algo no abre y versión");
     App::Push(std::move(options));
 }
 void Menu::CheckForUpdates(){
@@ -1082,6 +1082,46 @@ static void ShowRecoveryResult(std::shared_ptr<nexusapp::RecoveryPlan> plan,Resu
             else if(!ultima)ShowRecoveryResult(plan,result,page+1);
             else if(plan->published)App::Exit();
         });
+}
+// Nexus Bacán: «Reparar» junta lo que antes eran cuatro opciones. Primero solo lee
+// (restos, instalaciones cortadas, instalaciones a medias) y ofrece únicamente
+// lo que encontró; la biblioteca del USB siempre se puede reparar.
+void Menu::Reparar(){
+    DetenerDetalles();
+    struct Hallazgos{std::vector<nexusapp::RestoUsb> restos;std::vector<nexusapp::InstallReceipt> cortadas;std::vector<nexusapp::Placeholder> medias;};
+    auto h=std::make_shared<Hallazgos>();
+    App::Push<ProgressBox>(0,"Revisando qué hace falta reparar","Solo se lee; todavía no se cambia nada",[h](ProgressBox* p)->Result{
+        if(R_FAILED(nexusapp::BuscarRestosUsb(p,h->restos)))h->restos.clear();
+        R_TRY(p->ShouldExitResult());
+        if(R_FAILED(nexusapp::PendingInstalls(h->cortadas)))h->cortadas.clear();
+        for(auto t:{Target::Sd,Target::Internal,Target::Usb}){
+            R_TRY(p->ShouldExitResult());
+            std::vector<nexusapp::Placeholder> v;
+            if(R_SUCCEEDED(nexusapp::ScanPlaceholders(p,t,v)))h->medias.insert(h->medias.end(),v.begin(),v.end());
+        }
+        return 0;
+    },[this,h](Result rc){
+        if(R_FAILED(rc))return;
+        const bool algo=!h->restos.empty()||!h->cortadas.empty()||!h->medias.empty();
+        auto s=std::make_unique<Sidebar>("Reparar",algo?"Esto es lo que encontré":"No quedó nada a medias",Sidebar::Side::RIGHT);
+        char t[96];
+        if(!h->restos.empty()){
+            u64 b=0;for(const auto& r:h->restos)b+=r.size;
+            std::snprintf(t,sizeof(t),"%.1f GB de movimientos cancelados",double(b)/(1024.0*1024*1024));
+            s->Add<SidebarEntryCallback>("Limpiar restos del USB",[this]{LimpiarRestos();},false,t);
+        }
+        if(!h->cortadas.empty()){
+            std::snprintf(t,sizeof(t),h->cortadas.size()==1?"%zu instalación se cortó":"%zu instalaciones se cortaron",h->cortadas.size());
+            s->Add<SidebarEntryCallback>("Retomar instalaciones cortadas",[this]{ResumeInstalls();},false,t);
+        }
+        if(!h->medias.empty()){
+            s64 b=0;for(const auto& m:h->medias)b+=m.size;
+            std::snprintf(t,sizeof(t),"%zu archivos · %.1f GB",h->medias.size(),double(b)/(1024.0*1024*1024));
+            s->Add<SidebarEntryCallback>("Limpiar instalaciones a medias",[this,h]{placeholders=h->medias;page=Page::Cleanup;selected=0;actions_dirty=true;},false,t);
+        }
+        s->Add<SidebarEntryCallback>("Reparar la biblioteca del USB",[this]{RecoverUsbIndexes();},false,"Si un juego del USB no aparece o no abre");
+        App::Push(std::move(s));
+    },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
 }
 void Menu::ResumeInstalls(){
     auto rows=std::make_shared<std::vector<nexusapp::InstallReceipt>>();

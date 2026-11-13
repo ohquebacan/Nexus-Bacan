@@ -116,6 +116,7 @@ private:
     void ShowUpdatePrompt(const nexus::updates::Release&);
     void RecoverUsbIndexes(u64 only_application=0);
     void ResumeInstalls();
+    void Reparar();
     void Report(Result,const std::string&);
     size_t Count() const;
 };
