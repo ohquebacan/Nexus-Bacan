@@ -112,7 +112,7 @@ Result SaveReport(const UsbTicketPrepareResult& result,std::string& path){
 }
 }
 
-const char* UsbTicketPrepareStatusText(UsbTicketPrepareStatus status){switch(status){case UsbTicketPrepareStatus::Ready:return "Ready to prepare";case UsbTicketPrepareStatus::AlreadyPrepared:return "Already prepared";case UsbTicketPrepareStatus::NeedsBackup:return "Needs original backup";case UsbTicketPrepareStatus::Incomplete:return "Skipped";}return "Skipped";}
+const char* UsbTicketPrepareStatusText(UsbTicketPrepareStatus status){switch(status){case UsbTicketPrepareStatus::Ready:return "Ready to prepare";case UsbTicketPrepareStatus::AlreadyPrepared:return "Already prepared";case UsbTicketPrepareStatus::NeedsBackup:return "Needs original backup";case UsbTicketPrepareStatus::Incomplete:return "Incomplete on USB";}return "Incomplete on USB";}
 std::string UsbTicketPreparePreview(const UsbTicketPreparePlan& plan){
     size_t ready{},already{},backup{},skipped{};
     for(const auto& row:plan.titles)switch(row.status){case UsbTicketPrepareStatus::Ready:++ready;break;case UsbTicketPrepareStatus::AlreadyPrepared:++already;break;case UsbTicketPrepareStatus::NeedsBackup:++backup;break;case UsbTicketPrepareStatus::Incomplete:++skipped;break;}

@@ -34,6 +34,8 @@
 #include "nexus/recovery_ui.hpp"
 #include "nexus/usb_health.hpp"
 #include "nexus/usb_import.hpp"
+#include "nexus/usb_import_scan.hpp"
+#include "nexus/usb_ticket_prepare.hpp"
 #include "nexus/usb_library_startup.hpp"
 #include "utils/devoptab.hpp"
 #include "nexus/badge_pixels.hpp"
@@ -109,6 +111,14 @@ static bool Protegido(const nexusapp::Game& game,std::string* motivo=nullptr){
 // Los juegos tienen ID 0100...; los ports y apps empaquetados como juego suelen
 // usar otros (05...). Desde el USB Atmosphère solo resuelve el ícono y el
 // programa de IDs de juego: con otro ID el menú HOME se queda cargando.
+// Preparar solo al mover al USB: activado salvo que exista este archivo.
+static bool PrepararAlMover(){
+    FILE* f=std::fopen("sdmc:/config/nexusmanager/no-preparar-al-mover","rb");if(f){std::fclose(f);return false;}return true;
+}
+static void FijarPrepararAlMover(bool si){
+    if(si)std::remove("sdmc:/config/nexusmanager/no-preparar-al-mover");
+    else if(FILE* f=std::fopen("sdmc:/config/nexusmanager/no-preparar-al-mover","wb"))std::fclose(f);
+}
 static bool IdDeJuego(u64 id){
     // Prueba: con este archivo en la SD se pueden mover igual, para diagnosticar.
     static const bool prueba=[]{FILE* f=std::fopen("sdmc:/config/nexusmanager/probar-ports-usb","rb");if(f)std::fclose(f);return f!=nullptr;}();
@@ -654,14 +664,11 @@ void Menu::ShowGameActions(const nexusapp::Game& game){
         App::Push(std::move(sources));
     });
     sidebar->Add<SidebarEntryCallback>("Check and repair",[this,game]{RecoverUsbIndexes(game.id);});
-    if(game.homebrew_path.empty())sidebar->Add<SidebarEntryCallback>("Quitar el aviso «!» de dañado",[this,game]{
-        App::Push<ProgressBox>(0,"Revisando los datos",game.name,[id=game.id](ProgressBox* p){return nexusapp::VerificarJuego(p,id);},[this,game](Result rc){
-            refresh_pending=true;
-            if(R_SUCCEEDED(rc)){App::Push<PantallaListo>(true,"Datos revisados",game.name+": no se encontraron datos dañados. La consola le quita la marca «!».","Si la marca sigue en el HOME, abre otra vez el menú HOME o reinicia.");return;}
-            if(rc==Result_TransferCancelled)return;
-            Report(rc,"La revisión encontró un problema o no pudo terminar. Probablemente falta o no coincide algún archivo del juego (o el USB no estaba conectado). Usa «Check and repair»; si sigue igual, reinstálalo desde el archivo original.");
-        });
-    },false,"Lo mismo que «Revisar datos dañados» de la Configuración");
+    // La revisión desde la app confirma los archivos pero la consola no le quita la «!»;
+    // la revisión oficial sí (probado con Scarface, 13-nov-2026): se explica el camino.
+    if(game.homebrew_path.empty())sidebar->Add<SidebarEntryCallback>("Quitar el aviso «!» de dañado",[]{
+        App::Push<OptionBox>("Quitar el aviso «!»\n\nLa consola marca un juego con «!» cuando no pudo abrirlo (por ejemplo, si el USB no estaba conectado o no estaba listo). Se quita con la revisión de la propia consola:\n\n1. Con el USB conectado, abre el juego desde el menú HOME.\n2. Cuando ofrezca revisar los datos, elige Revisar.\n\nTambién: Configuración › Administración de datos › Administrar software › el juego › Revisar si hay datos dañados.","Entendido",[](auto){});
+    },false,"Cómo se quita con la revisión de la consola");
     if(!game.forwarder_path.empty())sidebar->Add<SidebarEntryCallback>("Forwarder information",[game]{
         App::Push<OptionBox>("HOME-menu forwarder\n\n"+game.forwarder_path+"\n\nMove/Copy game transfers the full port folder, including every file and subfolder, and creates a shortcut for SD or USB. Known separate data folders are included automatically.","Back","OK",0,[](auto){});
     });
@@ -703,18 +710,32 @@ void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,
         "Se copian el juego, su actualización y su DLC. Quedan las dos copias. Tus partidas no se tocan.";
     App::Push<ConfirmarMover>(std::string(move?"MOVER ":"COPIAR ")+hacia(target),sub,o,d,aviso,move?"Mover":"Copiar",cabe,[this,game,source,target,route,move,hacia]{
         auto report=std::make_shared<nexusapp::TransferReport>();
-        App::Push<ProgressBox>(0,std::string(move?"Moviendo ":"Copiando ")+hacia(target),game.name,[game,source,target,move,report](ProgressBox* p){
+        auto viaja=std::make_shared<int>(-1);  // -1 no se intentó, 0 no quedó listo, 1 listo para otra consola
+        App::Push<ProgressBox>(0,std::string(move?"Moviendo ":"Copiando ")+hacia(target),game.name,[game,source,target,move,report,viaja](ProgressBox* p){
             const auto rc=nexusapp::TransferGame(p,game.id,source,target,move,*report);
             // El icono del HOME con la insignia USB, sin esperar a reiniciar (es cosmético: si falla, no cambia el resultado).
             if(R_SUCCEEDED(rc)){const auto b=nexusapp::RefreshHomeBadgeFor(game.id);if(R_FAILED(b))nexus::Log("home-badge-after-move",b,game.id);}
+            // Maqueta «Un USB, varias consolas»: al llegar al USB, su permiso se guarda
+            // ahí mismo para que otra consola lo pueda agregar. Si falla, el
+            // movimiento ya terminó bien y se puede preparar después a mano.
+            if(R_SUCCEEDED(rc)&&target==Target::Usb&&PrepararAlMover()&&!App::IsApplet()){
+                p->NewTransfer("Preparando para otra consola");
+                nexusapp::UsbImportScan scan;nexusapp::UsbTicketPreparePlan plan;nexusapp::UsbTicketPrepareResult res;
+                Result r=nexusapp::ScanUsbImports(p,scan);
+                if(R_SUCCEEDED(r)&&scan.complete)r=nexusapp::PlanUsbTicketPreparation(p,scan,plan);
+                if(R_SUCCEEDED(r)&&plan.complete&&plan.tickets_to_save)r=nexusapp::PrepareUsbTickets(p,plan,res);
+                *viaja=R_SUCCEEDED(r)?1:0;
+                if(R_FAILED(r))nexus::Log("preparar-al-mover",r,game.id);
+            }
             return rc;
-        },[this,route,report,game,target,move](Result rc){
+        },[this,route,report,game,target,move,viaja](Result rc){
             refresh_pending=true;
             const auto text=route+"\n\n"+report->Message();
             if(R_FAILED(rc)){Report(rc,text);return;}
             const std::string donde=target==Target::Usb?"en el USB":target==Target::Internal?"en la consola":"en la SD";
             App::Push<PantallaListo>(true,game.name+(move?" ya está ":" ya tiene una copia ")+donde,report->Message(),
-                "Ábrelo desde el menú HOME como siempre. Tus partidas siguen en la consola.");
+                std::string("Ábrelo desde el menú HOME como siempre. Tus partidas siguen en la consola.")+
+                (*viaja==1?" También quedó listo para llevarlo a otra consola.":*viaja==0?" No se pudo dejar listo para otra consola: hazlo en Tu USB › Llevar el USB a otra consola.":""));
         });
     });
 }
@@ -831,6 +852,10 @@ void Menu::Updates(){
         });
         g->Add<SidebarEntryCallback>("Agregar juegos del USB",[this]{OpenUsbRepair();},false,"Los que trae el USB de otra consola o de antes");
         g->Add<SidebarEntryCallback>("Llevar el USB a otra consola",[]{nexusapp::DisplayUsbPrepare();},false,"Guarda en el USB el permiso de cada juego");
+        g->Add<SidebarEntryCallback>(PrepararAlMover()?"Preparar solos al mover: Sí":"Preparar solos al mover: No",[]{
+            FijarPrepararAlMover(!PrepararAlMover());
+            App::Push<OptionBox>(PrepararAlMover()?"Activado: cada juego que muevas al USB queda listo para llevarlo a otra consola.":"Desactivado: para llevar juegos a otra consola, usa «Llevar el USB a otra consola».","Entendido",[](auto){});
+        },true,"Al mover un juego al USB, guarda su permiso ahí mismo");
         g->Add<SidebarEntryCallback>("Reparar la biblioteca del USB",[this]{RecoverUsbIndexes();});
         g->Add<SidebarEntryCallback>("Limpiar restos de movimientos cancelados",[this]{LimpiarRestos();});
         g->Add<SidebarEntryCallback>("Limpiar instalaciones a medias",[this]{CleanupTargets();});
