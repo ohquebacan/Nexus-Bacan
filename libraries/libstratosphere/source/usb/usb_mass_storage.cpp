@@ -930,6 +930,27 @@ namespace ams::usb::mass_storage {
         const auto result=m_transport==Transport::Uas
             ? ExecuteCommandUasOnce(command,sizeof(command),DataDirection::None,nullptr,0,&transferred,deadline)
             : ExecuteCommandOnce(command,sizeof(command),DataDirection::None,nullptr,0,&transferred,deadline);
+        // OQB: muchas memorias USB no implementan SYNCHRONIZE CACHE porque no tienen
+        // caché de escritura volátil. Solo si el propio dispositivo responde
+        // ILLEGAL REQUEST + «comando no válido» (ASC 0x20) o «campo no válido»
+        // (ASC 0x24) se toma como «no hay nada que vaciar». Cualquier otro rechazo
+        // sigue siendo un fallo y el USB no se da por expulsado.
+        if (m_transport == Transport::Bot && usb::ResultScsiCommandFailed::Includes(result)) {
+            std::memset(m_data_buffer, 0, 18);
+            u8 sense_command[6]{}; sense_command[0] = ScsiRequestSense; sense_command[4] = 18;
+            u32 sense_size = 0;
+            const auto sense_result = ExecuteCommandOnce(sense_command, sizeof(sense_command), DataDirection::In, m_data_buffer, 18,
+                std::addressof(sense_size), impl::UsbNowNs() + 3000000000ULL);
+            RecordCommandResult(ScsiRequestSense, sense_result);
+            const u8 response = m_data_buffer[0] & 0x7F;
+            if (R_SUCCEEDED(sense_result) && sense_size >= 14 && (response == 0x70 || response == 0x71)
+                && (m_data_buffer[2] & 0x0F) == 0x05 && (m_data_buffer[12] == 0x20 || m_data_buffer[12] == 0x24)) {
+                completion_timer.Finish(ResultSuccess().GetValue());
+                RecordCommandResult(command[0], ResultSuccess());
+                m_unsynchronized_writes = false;
+                R_SUCCEED();
+            }
+        }
         const Result completion_result = R_SUCCEEDED(result) && transferred != 0 ? usb::ResultTransactionError() : result;
         completion_timer.Finish(completion_result.GetValue());
         RecordCommandResult(command[0],result);
