@@ -52,6 +52,13 @@ namespace ams::ncm {
                 Result EnsureInitializedLocked() {
                     R_SUCCEED_IF(m_initialized && serviceIsActive(std::addressof(m_service)));
 
+                    /* OQB: GetServiceHandle espera sin límite a que el servicio exista.
+                     * Si ams:usb no está registrado (USB apagado o sin arrancar), no
+                     * esperar: NCM atiende a Loader y lo dejaría colgado al abrir
+                     * cualquier app de la SD. */
+                    bool has_service = false;
+                    R_TRY(sm::HasService(std::addressof(has_service), sm::ServiceName::Encode(usb::content::ServiceName)));
+                    R_UNLESS(has_service, usb::ResultNotInitialized());
                     os::NativeHandle handle;
                     R_TRY(sm::GetServiceHandle(std::addressof(handle), sm::ServiceName::Encode(usb::content::ServiceName)));
                     serviceCreate(std::addressof(m_service), handle);

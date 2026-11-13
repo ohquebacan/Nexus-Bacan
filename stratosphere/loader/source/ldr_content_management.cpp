@@ -187,6 +187,15 @@ namespace ams::ldr {
                 return false;
             }
 
+            /* OQB: si el servicio USB no existe, no preguntar nada: NCM esperaría
+             * sin límite por ams:usb y la app quedaría en negro. */
+            {
+                bool has_usb_service = false;
+                if (R_FAILED(sm::HasService(std::addressof(has_usb_service), sm::ServiceName::Encode(usb::content::ServiceName))) || !has_usb_service) {
+                    return false;
+                }
+            }
+
             /* Initialize the remote NCM client only after a user-storage title
              * has passed the durable USB-map gate. Ordinary system startup and
              * unmapped applications therefore remain entirely stock. */
