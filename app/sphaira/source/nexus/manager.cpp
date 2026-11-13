@@ -816,7 +816,8 @@ Result InspectGame(ui::ProgressBox* p,u64 application,Game& game){
 Result InspectGameQuiet(u64 application,Game& game){
     R_UNLESS(application,Invalid);
     std::vector<Game> found;
-    R_TRY(ScanGameDetails(nullptr,found,application,false));
+    // También sincroniza la insignia USB del HOME (solo escribe si cambió).
+    R_TRY(ScanGameDetails(nullptr,found,application,true));
     R_UNLESS(found.size()==1 && found[0].id==application,Invalid);
     game=std::move(found[0]);
     return 0;
