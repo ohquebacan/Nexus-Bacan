@@ -954,6 +954,11 @@ void Menu::BorrarDelUsb(const nexusapp::Game& game){
                 App::Push<PantallaListo>(false,game.name,d,"Tus partidas no se tocaron.");
                 return;
             }
+            if(!out->borrados&&out->en_uso){
+                // Se quitó del HOME pero no se pudo liberar nada: decirlo, no «listo».
+                App::Push<PantallaListo>(false,game.name,"Salió del menú HOME, pero sus archivos siguen en el USB porque otro juego los usa. Si crees que no es así, prueba Ayuda y opciones › Tu USB › Reparar.","Tus partidas no se tocaron.");
+                return;
+            }
             std::string d=game.name+" ya no está en el USB ni en el menú HOME.";
             if(out->en_uso)d+=" Quedaron "+std::to_string(out->en_uso)+(out->en_uso==1?" archivo que usa":" archivos que usa")+" otro juego.";
             App::Push<PantallaListo>(true,f,d,"Tus partidas siguen en la consola.");

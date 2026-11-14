@@ -684,12 +684,37 @@ Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
     }
     R_UNLESS(encontrado,Invalid);
     if(p)p->SetActionName("Borrando del USB");
+    /* Los archivos que sigue usando algún juego instalado (en la SD, el USB o la
+       consola). La tabla de ubicaciones no sirve para esto: al quitar un juego
+       del sistema sus entradas pueden quedar, y con ellas no se borraba nada. */
+    std::set<std::string> instalados;
+    {
+        Storage sd,nand;
+        for(auto* st:{&sd,&nand}){
+            if(R_FAILED(st->Open(st==&sd?Target::Usb:Target::Internal)))continue;
+            s32 total{},count{};
+            if(R_FAILED(ncmContentMetaDatabaseList(&st->db,&total,&count,nullptr,0,NcmContentMetaType_Unknown,0,0,UINT64_MAX,NcmContentInstallType_Unknown)))continue;
+            if(total<=0)continue;
+            R_UNLESS(total<=65536,Invalid);
+            std::vector<NcmContentMetaKey> keys(total);
+            R_TRY(ncmContentMetaDatabaseList(&st->db,&total,&count,keys.data(),keys.size(),NcmContentMetaType_Unknown,0,0,UINT64_MAX,NcmContentInstallType_Unknown));
+            for(s32 k=0;k<count;++k){
+                NcmContentInfo infos[64];
+                for(s32 off=0;;){
+                    s32 escritos{};
+                    if(R_FAILED(ncmContentMetaDatabaseListContentInfo(&st->db,&escritos,infos,64,&keys[k],off))||escritos<=0)break;
+                    for(s32 j=0;j<escritos;++j)instalados.insert(HexId(&infos[j].content_id));
+                    off+=escritos;if(escritos<64)break;
+                }
+            }
+        }
+    }
+    Storage usb;R_TRY(usb.Open(Target::Usb,false));
     size_t n=0;
     for(const auto& [id,info]:mios){
         if(p){R_TRY(p->ShouldExitResult());p->UpdateTransfer(++n,mios.size());}
-        // Lo comparte otro juego del USB, o la tabla dice que está en uso: nunca.
-        nexus::recovery::Id rid{};std::memcpy(rid.data(),&info.content_id,16);
-        if(ajenos.count(id) || rutas.content.count(rid)){++out.en_uso;continue;}
+        // Lo comparte otro juego del USB o lo usa un juego instalado: nunca.
+        if(ajenos.count(id) || instalados.count(id)){++out.en_uso;continue;}
         u64 size{};ncmContentInfoSizeToU64(&info,&size);
         const auto ruta=CanonicalUsbContentPath(info.content_id);
         R_TRY(nexus::CheckUsbMutationAllowed());
@@ -698,7 +723,15 @@ Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
         if(st==MAKERESULT(140,205))continue;   // ya no está
         R_TRY(st);
         R_UNLESS(!fisico.directory && fisico.size==size,Invalid);
-        R_TRY(c.DeleteRegistered(scan.generation,ruta,size));
+        nexus::recovery::Id rid{};std::memcpy(rid.data(),&info.content_id,16);
+        if(rutas.content.count(rid)){
+            /* Sigue en la tabla de ubicaciones (quedó de cuando el juego estaba):
+               el borrado de NCM va al USB por esa misma entrada, borra el archivo
+               y la quita de la tabla, así no queda una ruta a un archivo que ya no está. */
+            R_TRY(ncmContentStorageDelete(&usb.cs,&info.content_id));
+        }else{
+            R_TRY(c.DeleteRegistered(scan.generation,ruta,size));
+        }
         ++out.borrados;out.bytes+=size;
     }
     nexus::Log("usb-family-deleted",0,app);
