@@ -17,6 +17,7 @@ struct UsbImportTitle {
     // Nexus Bacán: la consola tiene este mismo elemento en la SD o la consola, en
     // otra versión (por ejemplo, un USB que viene de otra consola).
     bool otra_version{};u32 version_en_consola{};
+    bool app_en_consola{};   // la consola tiene registrado este juego (cualquier parte, en cualquier lugar)
 };
 struct UsbImportScan {
     u64 generation{};

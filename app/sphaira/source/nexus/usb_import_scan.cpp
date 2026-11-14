@@ -653,6 +653,7 @@ Result ScanUsbImports(ui::ProgressBox* progress,UsbImportScan& scan,u64 expected
         }
         row.name=names?SafeName(title::GetCachedTitleName(row.record.application_id)):std::string{};if(row.name.empty())row.name=TitleId(row.record.application_id);
         s.stage="checking content, permissions and registrations";R_TRY(Classify(s,row));
+        {const std::vector<ncm::ContentStorageRecord>* registros{};if(R_SUCCEEDED(s.AppRecords(row.record.application_id,registros)))row.app_en_consola=!registros->empty();}
         references+=row.record.content.size();stored_meta+=row.record.installed_meta.size();
         if(references>MaxReferences||stored_meta>MaxStoredMeta){scan.detail="This drive's metadata exceeds the safe scan limit. No registrations were changed.";return nexus::Invalid;}
         scan.titles.push_back(std::move(row));if(progress)progress->UpdateTransfer(i+1,metas.size());

@@ -262,26 +262,69 @@ view::Preview CountPreview(const UsbImportScan& scan,const UsbLibraryPlan& plan)
     // already-healthy USB siblings can be included with the member needing repair.
     return view::Build(items,&plan.selected);
 }
+// Nexus Bacán: el detalle de cada elemento, en español. La revisión del USB
+// escribe sus motivos en inglés (los tests los comparan); aquí se muestran traducidos.
 const char* FriendlyStatus(UsbImportStatus status,bool selected){
-    switch(status){case UsbImportStatus::Ready:return selected?"Ready to repair":"Not selected";
-        case UsbImportStatus::AlreadyRegistered:return selected?"Included in family repair":"Already on this system";
-        case UsbImportStatus::Incomplete:return "Needs checking";
-        case UsbImportStatus::TicketMissing:return "Needs game permissions";}
-    return "Needs checking";
+    switch(status){case UsbImportStatus::Ready:return selected?"lista para reparar":"sin elegir";
+        case UsbImportStatus::AlreadyRegistered:return selected?"se incluye para reparar el grupo":"ya está en esta consola";
+        case UsbImportStatus::Incomplete:return "hay que revisarlo";
+        case UsbImportStatus::TicketMissing:return "le falta su permiso";}
+    return "hay que revisarlo";
 }
-std::string ItemDetails(const UsbImportTitle& item,bool selected,const std::string& family_reason){
+static const char* TipoEs(view::Kind k){
+    switch(k){case view::Kind::Game:return "Juego";case view::Kind::Update:return "Actualización";case view::Kind::AddOn:return "DLC";
+        case view::Kind::AddOnUpdate:return "Actualización de DLC";default:return "Otro contenido";}
+}
+static std::string VersionEs(u32 v){return v?"v"+std::to_string(v>>16)+" ("+std::to_string(v)+")":"v0";}
+static std::string MotivoEs(const UsbImportTitle& item){
+    if(item.otra_version)
+        return "Esta consola tiene la "+VersionEs(item.version_en_consola)+" de esto y el USB trae la "+VersionEs(item.record.key.version)+
+            ". La del USB se queda en el USB; para usarla aquí, instálala con Instalar.";
+    static const std::pair<const char*,const char*> tabla[]={
+        {"A different version or unsupported storage location is already registered for this item. Use the installer to update it; this repair will not downgrade or move it.","Ya hay registrada otra versión de esto, o en un lugar que no es compatible. Para cambiarla, usa Instalar: la reparación no baja de versión ni lo mueve."},
+        {"More than one native storage record claims this item. Resolve the existing installation before repairing its USB family.","Hay más de un registro en la SD o la consola para esto. Arregla esa instalación antes de reparar el grupo del USB."},
+        {"This exact item is registered on native SD/internal storage with its required files and permissions. It will be preserved; no USB routing or native content will be changed.","Esto ya está registrado en la SD o la consola, con sus archivos y permisos. Se queda así; no se cambia nada."},
+        {"This item has a native SD/internal installation that is incomplete, conflicting, or missing current-system permissions. Use the installer or Move to USB; USB family repair will not repoint native content.","Esto está instalado en la SD o la consola, pero incompleto, en conflicto o sin su permiso. Usa Instalar o Mover al USB; la reparación del USB no cambia lo que está en la SD o la consola."},
+        {"A newer version is already registered in this system. This older USB version will not be published or used to repair the family.","Esta consola ya tiene una versión más nueva. Esta versión del USB, más vieja, no se usa."},
+        {"The existing USB routing entries conflict with this game's content or exceed the safe index limit. Restore the correct backup or resolve the existing installation before repairing this family.","Las rutas del USB no coinciden con el contenido de este juego o pasan el límite seguro. Restaura el respaldo correcto o arregla la instalación antes de reparar."},
+        {"The current system's metadata exceeds the recovery journal's safe size limit. Use the installer for this title.","Los datos de este juego en la consola pasan el tamaño seguro para repararlo. Usa Instalar."},
+        {"This title and version are already registered with different content. Reinstall from your original backup to resolve the conflict.","Esta misma versión ya está registrada con otro contenido. Reinstálalo desde tu respaldo original."},
+        {"Content metadata, HOME records, USB routing and current-system permissions are present. This item can be verified with any other member of its game family that needs repair.","Están sus datos, su registro en el HOME, su ruta al USB y su permiso. Se comprueba junto con el resto de su grupo si algo necesita reparación."},
+        {"Registration and permissions are present, but the HOME USB icon cache is missing or damaged. The whole USB game family will be verified before refreshing it.","Están su registro y su permiso, pero falta o está dañado su ícono del HOME. Se comprueba todo el grupo antes de rehacerlo."},
+        {"This system has a game-family registration that was not found as a complete record on this USB drive. Restore its missing files from your original backup before repairing the family.","Esta consola tiene registrado algo de este grupo que no está completo en el USB. Restaura lo que falta desde tu respaldo original antes de reparar."},
+        {"This family member is already complete on native SD/internal storage with current-system permissions. Its content, records and routing will be preserved.","Esta parte del grupo ya está completa en la SD o la consola, con su permiso. Se queda como está."},
+        {"The native family member is missing current-system permissions. Restore it using the original installer/backup before repairing the USB family.","A esta parte del grupo en la SD o la consola le falta su permiso. Restáurala con tu instalador o respaldo original antes de reparar."},
+        {"The base game is missing from the scanned USB family and has no verified native installation. Restore the base game from your original backup first.","Falta el juego base en el USB y tampoco está en la SD o la consola. Restaura primero el juego base desde tu respaldo original."},
+        {"The base game is not registered in this system, and its latest copy on this drive is not ready to import. Install or repair the base game first.","El juego base no está en esta consola y su copia del USB todavía no se puede agregar. Instala o repara primero el juego base."},
+        {"The metadata file changed or is unreadable. Scan the drive again.","Su archivo de datos cambió o no se puede leer. Revisa el USB otra vez."},
+        {"This metadata is unsupported, too large for recovery, or contains an inconsistent NCA reference.","Sus datos no son compatibles, son demasiado grandes o apuntan a un archivo que no coincide."},
+        {"More than one metadata NCA claims this title and version. Reinstall from your original backup to resolve the conflict.","Hay más de un archivo de datos para esta misma versión. Reinstálalo desde tu respaldo original."},
+        {"Ticket missing: reinstall from your original backup. This system has no ticket and no usable ticket was saved on this USB drive.","Le falta su permiso: reinstálalo desde tu respaldo original. Esta consola no lo tiene y el USB no guarda uno que sirva."},
+        {"Ticket missing: the saved ticket is invalid or belongs to another console. Reinstall from your original backup.","Le falta su permiso: el que trae el USB no sirve o es de otra consola. Reinstálalo desde tu respaldo original."},
+    };
+    for(const auto& [en,es]:tabla)if(item.reason==en)return es;
+    static const std::string falta="Missing, wrong-size or unreadable content: ";
+    if(item.reason.rfind(falta,0)==0)return "Falta un archivo, no tiene el tamaño correcto o no se puede leer: "+item.reason.substr(falta.size());
+    return item.reason;
+}
+// `familia` vacío: el grupo no tiene un motivo que mostrar (por ejemplo, ya está en esta consola).
+std::string ItemDetails(const UsbImportTitle& item,bool selected,const std::string& familia){
     char id[32]{};snprintf(id,sizeof(id),"%016llX",static_cast<unsigned long long>(item.record.key.id));
-    std::string text=item.name+"\n"+view::KindName(Kind(item.record.key.type))+" / "+FriendlyStatus(item.status,selected)+"\n\n";
-    switch(item.status){
-        case UsbImportStatus::Ready:text+=selected?"Ready to verify and repair with this game's USB updates and DLC. The existing USB files will be reused.":family_reason.empty()?"This item is not part of the current repair plan. A newer version or a native registration can take priority.":"This item is ready individually, but its whole game family must pass the checks before any member is repaired.";break;
-        case UsbImportStatus::AlreadyRegistered:text+=selected?"This USB item is already healthy. It is included so the base game, updates and DLC stay together while this family is repaired.":"This item is already registered on this system. Its current registration will be kept.";break;
-        case UsbImportStatus::Incomplete:text+="This item cannot be added safely yet. Read the check below before retrying.";break;
-        case UsbImportStatus::TicketMissing:text+="The files are present, but this system needs their game permissions. On the original SD card/system where the game works, use Prepare USB. If that system is unavailable or preparation cannot provide the permission, reinstall from your original backup.";break;
-    }
-    if(!family_reason.empty())text+="\n\nGame family not selected: "+family_reason;
-    if(!item.reason.empty())text+="\n\nCheck: "+item.reason;
-    text+="\n\nTitle ID: "+std::string(id)+"\nVersion: "+std::to_string(item.record.key.version);
-    if(!item.meta_path.empty())text+="\nMetadata file: "+item.meta_path;
+    const char* estado=item.otra_version?"otra versión que la de esta consola":FriendlyStatus(item.status,selected);
+    std::string text=item.name+"\n"+TipoEs(Kind(item.record.key.type))+" · "+estado;
+    const auto motivo=MotivoEs(item);
+    // Si el motivo ya lo explica (ya está en la consola, otra versión), no se repite arriba.
+    const bool solo_motivo=!motivo.empty()&&(item.otra_version||(item.status==UsbImportStatus::AlreadyRegistered&&!selected));
+    if(!solo_motivo){text+="\n\n";switch(item.status){
+        case UsbImportStatus::Ready:text+=selected?"Listo para comprobar y reparar junto con las actualizaciones y el DLC de este juego en el USB. Se reutilizan los archivos que ya están en el USB.":familia.empty()?"No entra en esta reparación: puede tener prioridad una versión más nueva o lo que ya está en la SD o la consola.":"Por sí solo está listo, pero todo su grupo tiene que pasar la revisión antes de reparar cualquier parte.";break;
+        case UsbImportStatus::AlreadyRegistered:text+=selected?"Esto del USB ya está bien. Se incluye para que el juego, sus actualizaciones y su DLC se reparen juntos.":"Esto ya está registrado en esta consola. Su registro actual se queda.";break;
+        case UsbImportStatus::Incomplete:text+="Todavía no se puede agregar sin riesgo. Lee el motivo de abajo antes de volver a intentar.";break;
+        case UsbImportStatus::TicketMissing:text+="Los archivos están, pero a esta consola le falta su permiso. En la consola donde el juego funciona, usa Llevar el USB a otra consola. Si no tienes esa consola, reinstálalo desde tu respaldo original.";break;
+    }}
+    if(!familia.empty())text+="\n\nNo se repara el grupo: "+familia;
+    if(!motivo.empty())text+="\n\n"+motivo;
+    text+="\n\nID: "+std::string(id)+"\nVersión: "+VersionEs(item.record.key.version);
+    if(!item.meta_path.empty())text+="\nArchivo de datos: "+item.meta_path;
     return text;
 }
 void ResultPage(std::shared_ptr<UsbImportResult> result,Result rc);
@@ -414,7 +457,8 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     // Nexus Bacán (maqueta 6): una fila por juego, con su estado en una etiqueta.
     struct Familia{std::string nombre;int estado=4;bool juego{},act{},dlc{};std::string detalle;
         // También en esta consola: lo que no está registrado es solo otra versión de lo que la consola ya tiene.
-        bool en_consola{},solo_versiones{true},tambien{};u32 v_usb{},v_consola{};bool hay_version{};};
+        bool en_consola{},solo_versiones{true},tambien{};u32 v_usb{},v_consola{};bool hay_version{};
+        bool app_en_consola{};std::vector<size_t> indices;};
     // estado: 0 listo, 1 falta permiso, 2 revisar, 3 ya está, 4 sin definir
     std::map<u64,Familia> familias;std::vector<u64> orden;
     for(const auto index:counts.order){
@@ -437,13 +481,19 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         else if(item.status==UsbImportStatus::Incomplete&&item.otra_version){
             if(!f.hay_version||k==view::Kind::Update){f.v_usb=item.record.key.version;f.v_consola=item.version_en_consola;f.hay_version=true;}
         }else if(item.status!=UsbImportStatus::AlreadyRegistered)f.solo_versiones=false;
+        f.indices.push_back(index);f.app_en_consola|=item.app_en_consola;
         if(!f.detalle.empty())f.detalle+="\n\n";
         f.detalle+=ItemDetails(item,counts.selected[index],reason);
     }
     // El juego está en la SD (o la consola) y también en el USB, con otra versión: un USB
     // de otra consola, o una copia sin borrar y después una actualización. Es normal: aquí
     // se juega desde la SD o la consola. No falta nada ni hay que borrar.
-    for(auto& [app,f]:familias)if(f.estado==2&&f.en_consola&&f.solo_versiones&&f.hay_version){f.tambien=true;f.estado=3;}
+    for(auto& [app,f]:familias)if(f.estado==2&&f.en_consola&&f.solo_versiones&&f.hay_version){
+        f.tambien=true;f.estado=3;
+        // Sin «No se repara el grupo»: no hay nada que reparar.
+        f.detalle.clear();
+        for(const auto i:f.indices){if(!f.detalle.empty())f.detalle+="\n\n";f.detalle+=ItemDetails(scan->titles[i],counts.selected[i],{});}
+    }
     size_t n[4]{};
     for(const auto app:orden)++n[std::min(familias[app].estado,3)];
     std::stable_sort(orden.begin(),orden.end(),[&](u64 a,u64 b){return familias[a].estado<familias[b].estado;});
@@ -475,7 +525,9 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
             fila.resumen=std::string("Esta consola ya tiene este juego y se juega desde aquí. La copia del USB puede venir de otra consola o de copiar sin borrar: está bien así y no se toca.\n\n")+v+
                 " Si quieres esa versión aquí, instálala con Instalar.\n\nY: detalles.";
         }
-        if(e<=2)fila.borrar=app;   // no está en esta consola: se puede borrar del USB
+        // Solo lo que esta consola no tiene: si lo tiene, el borrado lo rechaza (sus archivos
+        // pueden estar en uso), así que ni se ofrece.
+        if(e<=2&&!f.app_en_consola)fila.borrar=app;
         if(e==0)agregables.push_back({rows.size(),app});
         rows.push_back(std::move(fila));
     }
