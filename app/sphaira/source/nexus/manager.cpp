@@ -755,7 +755,12 @@ Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
 Result BorrarCopiaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
     int paso=0;const Result rc=BorrarFamiliaUsbPasos(p,app,out,paso,true);
     if(R_FAILED(rc)){nexus::Log("usb-copy-fail",rc,paso);nexus::Log("usb-copy-fail-borrados",rc,out.borrados);}
-    else nexus::Log("usb-copy-deleted",0,out.borrados);
+    else{
+        nexus::Log("usb-copy-deleted",0,out.borrados);
+        // El programa ya no está en el USB: la insignia USB del HOME se quita ahora
+        // (solo cosmético; si falla, se corrige la próxima vez que se revise el juego).
+        const auto b=RefreshHomeBadgeFor(app);if(R_FAILED(b))nexus::Log("usb-copy-badge",b,app);
+    }
     return rc;
 }
 
