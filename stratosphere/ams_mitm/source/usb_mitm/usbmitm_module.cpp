@@ -1514,8 +1514,12 @@ namespace ams::mitm::usb_storage {
         Result EnsureUsbStarted();
         Result CheckImageScanGeneration(u64 expected_generation);
 
-        Result OpenUsbNcaReader(std::shared_ptr<fssystem::NcaReader> *out, const char *mounted_path, bool apply_external_key, bool already_started = false, bool require_signed = false) {
+        // Nexus Bacán: `origen` is the caller's line (filled in by the compiler);
+        // the file lease taken below carries it, to find readers that stay open.
+        Result OpenUsbNcaReader(std::shared_ptr<fssystem::NcaReader> *out, const char *mounted_path, bool apply_external_key, bool already_started = false, bool require_signed = false, u32 origen = __builtin_LINE()) {
             R_UNLESS(out != nullptr && mounted_path != nullptr, usb::ResultInvalidParameter());
+            usb::storage::SetEjectLeaseHint(origen);
+            ON_SCOPE_EXIT { usb::storage::SetEjectLeaseHint(0); };
             if (!already_started) { R_TRY(EnsureUsbStarted()); }
 
             const size_t prefix_length = std::strlen(UsbContentMountPrefix);

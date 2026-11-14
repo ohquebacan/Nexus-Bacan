@@ -2103,6 +2103,14 @@ namespace ams::usb::storage {
         constinit os::SdkMutex g_lease_tag_mutex;
         struct LeaseTag { const void *lease; char tag[80]; };
         constinit LeaseTag g_lease_tags[24]{};
+        constinit const void *g_hint_thread = nullptr;
+        constinit u32 g_hint_line = 0;
+    }
+
+    void SetEjectLeaseHint(u32 line) {
+        std::scoped_lock lk(g_lease_tag_mutex);
+        g_hint_thread = line ? static_cast<const void *>(os::GetCurrentThread()) : nullptr;
+        g_hint_line = line;
     }
 
     void NoteEjectLease(const void *lease, const char *tag) {
@@ -2110,7 +2118,11 @@ namespace ams::usb::storage {
         for (auto &e : g_lease_tags) {
             if (e.lease == nullptr) {
                 e.lease = lease;
-                util::Strlcpy(e.tag, tag ? tag : "?", sizeof(e.tag));
+                if (g_hint_line && g_hint_thread == static_cast<const void *>(os::GetCurrentThread())) {
+                    util::SNPrintf(e.tag, sizeof(e.tag), "%s@L%u", tag ? tag : "?", g_hint_line);
+                } else {
+                    util::Strlcpy(e.tag, tag ? tag : "?", sizeof(e.tag));
+                }
                 return;
             }
         }

@@ -231,6 +231,10 @@ namespace ams::usb::storage {
     void NoteEjectLease(const void *lease, const char *tag);
     void ForgetEjectLease(const void *lease);
     size_t DescribeEjectLeases(char *out, size_t size);
+    /* Optional source line for leases taken next on this thread ("@L1234" in
+     * the tag), so a lease that outlives its game points at the code that
+     * opened it. 0 clears it. */
+    void SetEjectLeaseHint(u32 line);
 
     class EjectLease {
         NON_COPYABLE(EjectLease);
