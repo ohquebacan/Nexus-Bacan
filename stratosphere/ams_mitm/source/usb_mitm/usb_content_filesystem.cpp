@@ -143,7 +143,7 @@ namespace ams::mitm::usb_storage {
 
         Result DeleteUsbDirectoryContents(usb::storage::Service *service, const char *path, u64 generation) {
             usb::storage::EjectLease operation;
-            R_TRY(operation.Acquire(service,generation));
+            R_TRY(operation.Acquire(service,generation,"delete-dir"));
             while (true) {
                 usb::volume::DirectoryEntryInfo entry{};
                 size_t count = 0;
@@ -176,7 +176,7 @@ namespace ams::mitm::usb_storage {
                 char m_path[fs::EntryNameLengthMax + 1]{};
 
             public:
-                Result AcquireLease() { R_RETURN(m_eject_lease.Acquire(m_service,m_media_generation)); }
+                Result AcquireLease() { char t[80]; util::SNPrintf(t,sizeof(t),"cfile:%s",m_path); R_RETURN(m_eject_lease.Acquire(m_service,m_media_generation,t)); }
                 UsbContentFile(usb::storage::Service *service, const fs::Path &path,
                                fs::OpenMode mode, u64 generation)
                     : m_service(service), m_mode(mode), m_media_generation(generation) {
@@ -302,7 +302,7 @@ namespace ams::mitm::usb_storage {
                 }
 
                 Result Initialize(const fs::Path &path) {
-                    R_TRY(m_eject_lease.Acquire(m_service,m_media_generation));
+                    {char t[80]; util::SNPrintf(t,sizeof(t),"cdir:%s",path.GetString()); R_TRY(m_eject_lease.Acquire(m_service,m_media_generation,t));}
                     R_TRY(CopyPath(m_path, sizeof(m_path), path));
                     m_root = IsRootPath(path);
 

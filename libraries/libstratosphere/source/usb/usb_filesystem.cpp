@@ -33,7 +33,7 @@ namespace ams::usb::filesystem {
                 char m_path[fs::EntryNameLengthMax + 1]{};
 
             public:
-                Result AcquireLease() { R_RETURN(m_service->AcquireEjectLease(&m_eject_lease,m_media_generation)); }
+                Result AcquireLease() { char t[80]; util::SNPrintf(t,sizeof(t),"file:%s",m_path); R_RETURN(m_service->AcquireEjectLease(&m_eject_lease,m_media_generation,t)); }
                 ReadOnlyFile(Service *service, const fs::Path &path, u64 media_generation) : m_service(service), m_media_generation(media_generation) {
                     AMS_ASSERT(m_service != nullptr);
                     const size_t length = path.GetLength();
@@ -124,7 +124,7 @@ namespace ams::usb::filesystem {
                 char m_path[fs::EntryNameLengthMax + 1]{};
 
             public:
-                Result AcquireLease() { R_RETURN(m_service->AcquireEjectLease(&m_eject_lease,m_media_generation)); }
+                Result AcquireLease() { char t[80]; util::SNPrintf(t,sizeof(t),"dir:%s",m_path); R_RETURN(m_service->AcquireEjectLease(&m_eject_lease,m_media_generation,t)); }
                 ReadOnlyDirectory(Service *service, const fs::Path &path, fs::OpenDirectoryMode mode, u64 media_generation) : m_service(service), m_mode(mode), m_media_generation(media_generation) {
                     AMS_ASSERT(m_service != nullptr);
                     const size_t length = path.GetLength();
@@ -275,10 +275,10 @@ namespace ams::usb::filesystem {
 
     }
 
-    Result Service::AcquireEjectLease(storage::EjectLease *lease,u64 generation) {
+    Result Service::AcquireEjectLease(storage::EjectLease *lease,u64 generation,const char *tag) {
         std::scoped_lock lk(m_mutex);
         R_UNLESS(m_mounted && m_storage && lease,usb::ResultNotInitialized());
-        R_RETURN(lease->Acquire(m_storage,generation));
+        R_RETURN(lease->Acquire(m_storage,generation,tag));
     }
 
     Service::~Service() {

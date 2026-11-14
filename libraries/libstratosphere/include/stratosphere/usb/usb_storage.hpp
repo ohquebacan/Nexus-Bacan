@@ -225,6 +225,13 @@ namespace ams::usb::storage {
             void Disconnect();
     };
 
+    /* Nexus Bacán: who holds each eject lease ("file:/path", "nro:/path",
+     * "game:0100..."), so a refused eject can say what keeps the USB busy.
+     * Diagnostic only: a full table never blocks a lease. */
+    void NoteEjectLease(const void *lease, const char *tag);
+    void ForgetEjectLease(const void *lease);
+    size_t DescribeEjectLeases(char *out, size_t size);
+
     class EjectLease {
         NON_COPYABLE(EjectLease);
         NON_MOVEABLE(EjectLease);
@@ -233,10 +240,12 @@ namespace ams::usb::storage {
     public:
         EjectLease() = default;
         ~EjectLease() { Reset(); }
-        void Reset() { if(service) service->ReleaseEjectLease(generation);service=nullptr;generation=0; }
-        Result Acquire(Service *owner, u64 gen) {
+        void Reset() { if(service){ForgetEjectLease(this);service->ReleaseEjectLease(generation);}service=nullptr;generation=0; }
+        Result Acquire(Service *owner, u64 gen, const char *tag = nullptr) {
             R_UNLESS(!service && owner, usb::ResultInvalidParameter());
-            R_TRY(owner->AcquireEjectLease(gen)); service=owner; generation=gen; R_SUCCEED();
+            R_TRY(owner->AcquireEjectLease(gen)); service=owner; generation=gen;
+            NoteEjectLease(this, tag ? tag : "?");
+            R_SUCCEED();
         }
     };
 

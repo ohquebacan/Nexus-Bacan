@@ -2096,3 +2096,44 @@ namespace ams::usb::storage {
 }
 
 #endif
+
+namespace ams::usb::storage {
+
+    namespace {
+        constinit os::SdkMutex g_lease_tag_mutex;
+        struct LeaseTag { const void *lease; char tag[80]; };
+        constinit LeaseTag g_lease_tags[24]{};
+    }
+
+    void NoteEjectLease(const void *lease, const char *tag) {
+        std::scoped_lock lk(g_lease_tag_mutex);
+        for (auto &e : g_lease_tags) {
+            if (e.lease == nullptr) {
+                e.lease = lease;
+                util::Strlcpy(e.tag, tag ? tag : "?", sizeof(e.tag));
+                return;
+            }
+        }
+    }
+
+    void ForgetEjectLease(const void *lease) {
+        std::scoped_lock lk(g_lease_tag_mutex);
+        for (auto &e : g_lease_tags) if (e.lease == lease) { e = {}; return; }
+    }
+
+    size_t DescribeEjectLeases(char *out, size_t size) {
+        if (out == nullptr || size == 0) return 0;
+        out[0] = '\0';
+        std::scoped_lock lk(g_lease_tag_mutex);
+        size_t n = 0, used = 0;
+        for (const auto &e : g_lease_tags) {
+            if (e.lease == nullptr) continue;
+            ++n;
+            const int w = util::SNPrintf(out + used, size - used, used ? ",%s" : "%s", e.tag);
+            if (w <= 0 || static_cast<size_t>(w) >= size - used) break;
+            used += static_cast<size_t>(w);
+        }
+        return n;
+    }
+
+}

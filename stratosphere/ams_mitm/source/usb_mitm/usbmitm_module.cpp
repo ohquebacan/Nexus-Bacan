@@ -378,7 +378,8 @@ namespace ams::mitm::usb_storage {
                 if (entry.pin_id == 0) {
                     auto lease=std::make_shared<usb::storage::EjectLease>();
                     R_UNLESS(lease,ams::fs::ResultAllocationMemoryFailed());
-                    R_TRY(lease->Acquire(&g_storage_service,snapshot->generation));
+                    char tag[40];util::SNPrintf(tag,sizeof(tag),"game:%016llX",static_cast<unsigned long long>(binding.program_id));
+                    R_TRY(lease->Acquire(&g_storage_service,snapshot->generation,tag));
                     entry = {binding.pin_id, binding.process_id, snapshot, std::move(lease)};
                     R_SUCCEED();
                 }

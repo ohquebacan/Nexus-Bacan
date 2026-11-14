@@ -33,7 +33,7 @@ class File final:public fs::fsa::IFile,public fs::impl::Newable {
     usb::storage::EjectLease m_eject_lease;
     BoundPath m_path;fs::OpenMode m_mode;
 public:
-    Result AcquireLease() {R_RETURN(m_eject_lease.Acquire(m_path.Service(),m_path.lease.generation));}
+    Result AcquireLease() {char t[80];util::SNPrintf(t,sizeof(t),"vsdfile:%s",m_path.path);R_RETURN(m_eject_lease.Acquire(m_path.Service(),m_path.lease.generation,t));}
     File(const BoundPath &path,fs::OpenMode mode):m_path(path),m_mode(mode){}
 private:
     Result DoRead(size_t *out,s64 offset,void *data,size_t size,const fs::ReadOption &option) override {
@@ -78,7 +78,7 @@ class Directory final:public fs::fsa::IDirectory,public fs::impl::Newable {
             (m_mode&fs::OpenDirectoryMode_Directory)!=0,(m_mode&fs::OpenDirectoryMode_File)!=0,count,m_path.lease.generation)));
     }
 public:
-    Result AcquireLease() {R_RETURN(m_eject_lease.Acquire(m_path.Service(),m_path.lease.generation));}
+    Result AcquireLease() {char t[80];util::SNPrintf(t,sizeof(t),"vsddir:%s",m_path.path);R_RETURN(m_eject_lease.Acquire(m_path.Service(),m_path.lease.generation,t));}
     Directory(const BoundPath &path,fs::OpenDirectoryMode mode):m_path(path),m_mode(mode){}
     sf::cmif::DomainObjectId GetDomainObjectId() const override {AMS_ABORT();}
 private:
