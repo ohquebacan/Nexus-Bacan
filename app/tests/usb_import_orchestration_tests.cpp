@@ -29,7 +29,7 @@ struct UsbImportScan {u64 generation{7};std::vector<UsbImportTitle> titles;bool 
 struct UsbLibrarySummary {size_t affected_games{},repairable_games{},blocked_games{},missing_ticket_games{},selected_items{};};
 struct UsbLibraryPlan {UsbLibrarySummary summary;std::vector<bool> selected;std::vector<std::string> family_reason;};
 // PRODUCTION_PLAN
-struct UsbImportResult {std::vector<std::string> entries;size_t imported{},skipped{};Result result{};bool restart{},pending{},rolled_back{};std::string detail,report_path;};
+struct UsbImportResult {std::vector<std::string> entries;size_t imported{},skipped{},failed{};Result result{};bool restart{},pending{},rolled_back{};std::string detail,report_path;};
 struct World {
     std::vector<std::string> trace;
     std::map<std::string,unsigned> calls;

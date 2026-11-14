@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "nexus/usb_import.hpp"
+#include "nexus/manager.hpp"
 #include "nexus/usb_library_startup.hpp"
 #include "nexus/usb_ticket_prepare.hpp"
 #include "nexus/progress_safety.hpp"
@@ -45,6 +46,7 @@ struct ReviewRow {std::string title,subtitle,detail;std::string pill{};Tono tono
     u64 icono{};          // juego cuyo ícono se muestra a la izquierda (0 = sin ícono)
     std::string resumen{}; // texto del panel derecho cuando esta fila está elegida
     int check{-1};         // casilla a la izquierda (maqueta): -1 sin casilla, 0 sin marcar, 1 marcada
+    u64 borrar{};          // juego que se puede borrar del USB desde Detalles (0 = no)
 };
 void DrawLine(NVGcontext* vg,float x,float y,float size,const NVGcolor& colour,const std::string& text,float width){
     nvgFontSize(vg,size);
@@ -83,7 +85,34 @@ public:
     void SetRowAction(size_t i,std::function<void()> accion){if(i<rows.size())rows[i].accion=std::move(accion);}
     void SetPrimaryLabel(std::string label){primary_label=std::move(label);}
     // Y abre el detalle de la fila aunque A haga otra cosa (marcar/desmarcar).
-    void SetDetallesEnY(){SetAction(Button::Y,Action{"Detalles",[this]{if(Active()&&selected<rows.size()&&!rows[selected].detail.empty())App::Push<OptionBox>(rows[selected].detail,"Volver",[](auto){});}});}
+    void SetDetallesEnY(){SetAction(Button::Y,Action{"Detalles",[this]{
+        if(!Active()||selected>=rows.size()||rows[selected].detail.empty())return;
+        const auto& r=rows[selected];
+        if(!r.borrar){App::Push<OptionBox>(r.detail,"Volver",[](auto){});return;}
+        App::Push<OptionBox>(r.detail,"Volver","Borrar del USB",0,[this,app=r.borrar,nombre=r.title](auto c){if(c&&*c==1)ConfirmarBorrado(app,nombre);});
+    }});}
+    // Nexus Bacán: un juego que esta consola no tiene (por ejemplo, borrado desde
+    // HOME) sigue ocupando el USB. Esto borra sus archivos.
+    void ConfirmarBorrado(u64 app,std::string nombre){
+        App::Push<OptionBox>("¿Borrar "+nombre+" del USB?\n\nSe borran sus archivos: el juego, sus actualizaciones y DLC. Esta consola no lo tiene, así que el menú HOME no cambia.\n\nTus partidas no se borran.",
+            "Cancelar","Borrar",0,[this,app,nombre](auto c){
+            if(!c||*c!=1)return;
+            auto out=std::make_shared<BorradoUsb>();
+            App::Push<ProgressBox>(0,"Borrando del USB",nombre,[app,out](ProgressBox* p){return BorrarFamiliaUsb(p,app,*out);},
+            [this,nombre,out](Result rc){
+                SetPop();   // la lista ya no vale: se vuelve a revisar al abrirla
+                char f[96];std::snprintf(f,sizeof(f),"Liberaste %.1f GB en el USB",double(out->bytes)/(1024.0*1024*1024));
+                if(R_FAILED(rc)){
+                    std::string d=out->borrados?std::string(f)+", pero no se terminó. ":"No se borró nada del USB. ";
+                    d+="Probablemente el USB se desconectó o el juego volvió a esta consola. Abre otra vez Juegos del USB y prueba de nuevo.";
+                    App::Push<ui::PantallaListo>(false,nombre,d,"Tus partidas no se tocaron.");return;
+                }
+                std::string d=nombre+" ya no está en el USB.";
+                if(out->en_uso)d+=" Quedaron "+std::to_string(out->en_uso)+(out->en_uso==1?" archivo que usa":" archivos que usa")+" otro juego.";
+                App::Push<ui::PantallaListo>(true,f,d,"Tus partidas siguen en la consola.");
+            });
+        });
+    }
     void SetBoton(Button b,const std::string& label,std::function<void()> fn){SetAction(b,Action{label,[this,fn=std::move(fn)]{if(Active())fn();}});}
     void SetRowCheck(size_t i,bool si){if(i<rows.size())rows[i].check=si?1:0;}
     void SetRowPill(size_t i,std::string pill,Tono tono,std::string resumen){if(i<rows.size()){rows[i].pill=std::move(pill);rows[i].tono=tono;rows[i].resumen=std::move(resumen);}}
@@ -275,10 +304,11 @@ void ResultPage(std::shared_ptr<UsbImportResult> result,Result rc){
     if(R_SUCCEEDED(rc)&&!result->pending&&!result->rolled_back&&result->imported){
         // Maqueta: LISTO, qué se agregó, y Reiniciar ahora / Después.
         std::string frase=std::to_string(result->imported)+(result->imported==1?" elemento agregado":" elementos agregados")+" a esta consola";
-        std::string detalle="Ya están en el menú HOME con la marca USB. Reinicia una vez para que se puedan abrir.";
-        if(result->skipped)detalle+="\n"+std::to_string(result->skipped)+(result->skipped==1?" no se agregó: está en Detalles.":" no se agregaron: están en Detalles.");
+        std::string detalle="Ya están en el menú HOME con la marca USB. Si alguno no abre, reinicia la consola una vez.";
+        // Solo lo que se intentó y falló: lo que no se marcó o ya estaba no cuenta.
+        if(result->failed)detalle+="\n"+std::to_string(result->failed)+(result->failed==1?" no se pudo agregar: está en Detalles.":" no se pudieron agregar: están en Detalles.");
         App::Push<ui::PantallaListo>(true,frase,detalle,"No se copió ni se borró ningún juego ni partida.","Reiniciar ahora",[]{if(R_SUCCEEDED(spsmInitialize()))spsmShutdown(true);},
-            result->skipped?"Ver detalles":"Después",result->skipped?std::function<void()>([result,rc]{ResultDetails(result,rc);}):nullptr);
+            result->failed?"Ver detalles":"Después",result->failed?std::function<void()>([result,rc]{ResultDetails(result,rc);}):nullptr);
         return;
     }
     ResultDetails(result,rc);
@@ -286,7 +316,7 @@ void ResultPage(std::shared_ptr<UsbImportResult> result,Result rc){
 void ResultDetails(std::shared_ptr<UsbImportResult> result,Result rc){
     const auto heading=result->pending?"Recovery needed":result->rolled_back?"Previous registration restored":R_FAILED(rc)?"Adding games stopped":"USB import complete";
     const auto summary="Added: "+std::to_string(result->imported)+" items  /  Not added: "+std::to_string(result->skipped)+" items";
-    const auto note=result->pending?"Keep the backups. Restore them before installing or moving anything.":result->restart?"Fully restart the Switch before playing or making more changes.":"Choose a result below to see exactly what happened.";
+    const auto note=result->pending?"Keep the backups. Restore them before installing or moving anything.":result->restart?"Si alguno no abre, reinicia la consola una vez.":"Choose a result below to see exactly what happened.";
     std::string detail=result->detail;
     if(R_FAILED(rc))detail+="\n\n"+Diagnostic(rc);
     detail+="\n\n"+summary;
@@ -418,9 +448,9 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         static const char* sub[]={"se agrega sin copiar nada y se juega desde el USB","probablemente comprado en la eShop de otra consola: A para ver qué hacer","falta algo en el USB: A para ver qué","ya aparece en esta consola"};
         static const Tono tono[]={Tono::Acento,Tono::Dorado,Tono::Dorado,Tono::Gris};
         static const char* resumen[]={
-            "Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.",
-            "Probablemente se compró en la eShop de otra consola: su permiso está atado a esa consola. Instálalo aquí desde su archivo original.\n\nY muestra el detalle.",
-            "Falta algo de este juego en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: Ayuda y opciones › Tu USB › Limpiar restos.\n\nY muestra qué falta.",
+            "Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.\n\nY: detalles, o borrarlo del USB.",
+            "Probablemente se compró en la eShop de otra consola: su permiso está atado a esa consola. Instálalo aquí desde su archivo original.\n\nY muestra el detalle o lo borra del USB.",
+            "Falta algo de este juego en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: Ayuda y opciones › Tu USB › Limpiar restos.\n\nY muestra qué falta o lo borra del USB.",
             "Ya está en esta consola. No hace falta hacer nada."};
         const int e=std::min(f.estado,3);
         // Lo que no se reconoce no es un juego que se pueda agregar: va solo al informe técnico (R).
@@ -428,6 +458,7 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         ReviewRow fila{f.nombre,(partes.empty()?std::string():partes+"  ·  ")+sub[e],f.detalle,pill[e],tono[e]};
         fila.icono=app;
         fila.resumen=resumen[e];
+        if(e<=2)fila.borrar=app;   // no está en esta consola: se puede borrar del USB
         if(e==0)agregables.push_back({rows.size(),app});
         rows.push_back(std::move(fila));
     }
@@ -443,7 +474,7 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     }else{
         char t[160];std::snprintf(t,sizeof(t),"%zu se pueden agregar  ·  %zu no  ·  %zu ya están",n[0],n[1]+n[2],n[3]);summary=t;
         if(n[0]){panel=std::to_string(n[0])+(n[0]==1?" SE PUEDE\nAGREGAR":" SE PUEDEN\nAGREGAR");
-            note="Se registran en esta consola con el permiso que viene en el USB. No se copia nada: siguen en el USB. Al terminar se reinicia una vez. Tus partidas de esta consola no cambian.";}
+            note="Se registran en esta consola con el permiso que viene en el USB. No se copia nada: siguen en el USB. Tus partidas de esta consola no cambian.";}
         else if(n[1]+n[2]){panel=std::to_string(n[1]+n[2])+" POR REVISAR";
             note="Tienen algo incompleto en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: puedes borrar esos restos en Ayuda y opciones > Limpiar restos.";
             if(n[1])note+=" Los que dicen NECESITA SU ARCHIVO: en la consola donde funcionan, usa Y Llevar a otra consola; si no se puede, instálalos desde su archivo original.";}
@@ -479,7 +510,7 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         auto excluir=std::make_shared<std::set<u64>>();for(const auto app:*todos)if(!elegidos->contains(app))excluir->insert(app);
         const size_t families=elegidos->size();
         auto consumed=std::make_shared<bool>();
-        App::Push<OptionBox>("¿Agregar "+std::to_string(families)+(families==1?" juego al HOME?\n\n":" juegos al HOME?\n\n")+"Primero se comprueban los archivos del USB y se respaldan los registros de esta consola. No se copia ni se borra ningún juego ni partida. Lo que no esté completo se salta y aparece en el reporte.\n\nNo saques la SD ni el USB. Al terminar, reinicia la consola una vez.","Cancelar","Agregar",0,[scan,ptr,consumed,excluir](auto choice){
+        App::Push<OptionBox>("¿Agregar "+std::to_string(families)+(families==1?" juego al HOME?\n\n":" juegos al HOME?\n\n")+"Primero se comprueban los archivos del USB y se respaldan los registros de esta consola. No se copia ni se borra ningún juego ni partida. Lo que no esté completo se salta y aparece en el reporte.\n\nNo saques la SD ni el USB. Si al terminar alguno no abre, reinicia la consola una vez.","Cancelar","Agregar",0,[scan,ptr,consumed,excluir](auto choice){
             if(*consumed)return;*consumed=true;
             if(!choice||*choice!=1||ptr->ShouldPop())return;ptr->SetPop();auto result=std::make_shared<UsbImportResult>();
             App::Push<ProgressBox>(0,"Add games to HOME","Verifying and registering existing files",[scan,result,excluir](ProgressBox* p){return ImportUsbLibrary(p,*scan,*result,excluir.get());},[result](Result rc){

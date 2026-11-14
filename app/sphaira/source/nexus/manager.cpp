@@ -11,6 +11,7 @@
 #include "nexus/overall_transfer.hpp"
 #include "nexus/installed_move_core.hpp"
 #include "nexus/startup_trace.hpp"
+#include "nexus/usb_import_scan.hpp"
 #include "yati/nx/nca.hpp"
 #include "yati/nx/crypto.hpp"
 #include "yati/yati.hpp"
@@ -657,6 +658,64 @@ Result BorrarRestosUsb(ui::ProgressBox* p,const std::vector<RestoUsb>& restos,si
     }
     for(const auto app:apps)ns::InvalidateApplicationControlCache(app);
     R_SUCCEED();
+}
+
+Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
+    out={};
+    R_TRY(nexus::CheckUsbMutationAllowed());
+    {   // La consola no puede tener el juego: si lo tiene, sus archivos están en uso.
+        R_TRY(ns::Initialize());ON_SCOPE_EXIT(ns::Exit());
+        std::vector<ncm::ContentStorageRecord> registrados;
+        R_UNLESS(R_FAILED(ns::GetApplicationRecords(app,registrados)) || registrados.empty(),Invalid);
+    }
+    UsbImportScan scan;R_TRY(ScanUsbImports(p,scan,0,nullptr,false));
+    R_UNLESS(scan.complete,Invalid);
+    // Sin la tabla de ubicaciones no se puede saber qué está en uso: no se borra nada.
+    nexus::repair::Indexes rutas;R_UNLESS(CargarRutasUsb(rutas),Invalid);
+    std::map<std::string,NcmContentInfo> mios;std::set<std::string> ajenos;bool encontrado=false;
+    for(const auto& row:scan.titles){
+        if(!row.record.key.id)continue;
+        const bool mio=row.record.application_id==app;
+        if(mio){R_UNLESS(row.status!=UsbImportStatus::AlreadyRegistered,Invalid);encontrado=true;}
+        for(const auto& c:row.record.content){
+            const auto id=HexId(&c.info.content_id);
+            if(mio)mios.emplace(id,c.info);else ajenos.insert(id);
+        }
+    }
+    R_UNLESS(encontrado,Invalid);
+    if(p)p->SetActionName("Borrando del USB");
+    size_t n=0;
+    for(const auto& [id,info]:mios){
+        if(p){R_TRY(p->ShouldExitResult());p->UpdateTransfer(++n,mios.size());}
+        // Lo comparte otro juego del USB, o la tabla dice que está en uso: nunca.
+        nexus::recovery::Id rid{};std::memcpy(rid.data(),&info.content_id,16);
+        if(ajenos.count(id) || rutas.content.count(rid)){++out.en_uso;continue;}
+        u64 size{};ncmContentInfoSizeToU64(&info,&size);
+        const auto ruta=CanonicalUsbContentPath(info.content_id);
+        R_TRY(nexus::CheckUsbMutationAllowed());
+        nexus::Client c;R_TRY(c.Check(scan.generation));
+        nexus::Info fisico{};const auto st=c.Stat(scan.generation,ruta,fisico);
+        if(st==MAKERESULT(140,205))continue;   // ya no está
+        R_TRY(st);
+        R_UNLESS(!fisico.directory && fisico.size==size,Invalid);
+        R_TRY(c.DeleteRegistered(scan.generation,ruta,size));
+        ++out.borrados;out.bytes+=size;
+    }
+    nexus::Log("usb-family-deleted",0,app);
+    R_SUCCEED();
+}
+
+Result BorrarJuegoUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
+    out={};
+    R_TRY(nexus::CheckUsbMutationAllowed());
+    {   // Lo mismo que HOME › Borrar programa: quita el juego del registro y del
+        // HOME (también lo que tenga en la SD o la consola). Las partidas quedan.
+        if(p)p->SetActionName("Quitando el juego de esta consola");
+        R_TRY(ns::Initialize());ON_SCOPE_EXIT(ns::Exit());
+        R_TRY(nsDeleteApplicationCompletely(app));
+        ns::InvalidateApplicationControlCache(app);
+    }
+    return BorrarFamiliaUsb(p,app,out);
 }
 
 static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 only_application,bool update_badges) {

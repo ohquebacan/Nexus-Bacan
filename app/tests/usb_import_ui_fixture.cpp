@@ -150,7 +150,7 @@ UsbLibraryPlan PlanUsbLibrary(const UsbImportScan& scan){
     for(const auto& row:scan.titles){const bool selected=row.status==UsbImportStatus::Ready&&row.record.key.version==newest[{row.record.key.id,row.record.key.type}];plan.selected.push_back(selected);plan.family_reason.emplace_back();if(selected){++plan.summary.selected_items;ready[row.record.application_id]=true;}if(row.status!=UsbImportStatus::AlreadyRegistered)affected[row.record.application_id]=true;}
     plan.summary.affected_games=affected.size();plan.summary.repairable_games=ready.size();plan.summary.blocked_games=affected.size()-ready.size();return plan;
 }
-struct UsbImportResult{std::vector<std::string> entries;size_t imported{},skipped{};bool restart{},pending{},rolled_back{};std::string detail,report_path;};
+struct UsbImportResult{std::vector<std::string> entries;size_t imported{},skipped{},failed{};bool restart{},pending{},rolled_back{};std::string detail,report_path;};
 static bool pending_flag{};static Result pending_rc{},scan_rc{},import_rc{},restore_rc{};
 static unsigned pending_checks{},scans{},imports{},restores{},mutations{};
 static UsbImportScan prepared_scan;static UsbImportResult import_result,restore_result;

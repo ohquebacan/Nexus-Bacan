@@ -9,6 +9,7 @@ namespace sphaira::nexusapp {
 struct UsbImportResult {
     std::vector<std::string> entries;
     size_t imported{},skipped{};
+    size_t failed{};   // de lo skipped, lo que se intentó y no se pudo (no lo desmarcado ni lo que ya estaba)
     Result result{};
     bool restart{},pending{},rolled_back{};
     std::string detail,report_path;

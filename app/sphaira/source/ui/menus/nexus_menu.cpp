@@ -932,6 +932,34 @@ void Menu::GameActions(bool primary_move){
         if(primary_move)MoveGameOptions(*checked,true,true);else ShowGameActions(*checked);
     },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
 }
+void Menu::BorrarDelUsb(const nexusapp::Game& game){
+    const u64 usb=game.bytes[size_t(Target::Usb)];
+    const u64 otros=game.bytes[size_t(Target::Sd)]+game.bytes[size_t(Target::Internal)];
+    std::string texto="¿Borrar "+game.name+"?\n\nSe borran del USB el juego, sus actualizaciones y DLC ("+utils::formatSizeStorage(usb)+
+        "), y desaparece del menú HOME.";
+    if(otros)texto+=" Lo que tiene en "+std::string(game.bytes[size_t(Target::Sd)]?"la SD":"la consola")+" ("+utils::formatSizeStorage(otros)+") también se borra.";
+    texto+="\n\nTus partidas no se borran: si lo vuelves a instalar, sigues donde ibas.";
+    App::Push<OptionBox>(texto,"Cancelar","Borrar",0,[this,game,usb](auto choice){
+        if(!choice||*choice!=1)return;
+        auto out=std::make_shared<nexusapp::BorradoUsb>();
+        App::Push<ProgressBox>(0,"Borrando del USB",game.name,[game,out](ProgressBox* p){
+            return nexusapp::BorrarJuegoUsb(p,game.id,*out);
+        },[this,game,out](Result rc){
+            refresh_pending=true;sug_listo=false;sug_intentada=false;
+            const double gb=1024.0*1024*1024;
+            char f[96];std::snprintf(f,sizeof(f),"Liberaste %.1f GB en el USB",double(out->bytes)/gb);
+            if(R_FAILED(rc)){
+                std::string d=out->borrados?std::string(f)+", pero no se terminó. ":"No se borró nada del USB. ";
+                d+="Probablemente el USB se desconectó o la consola todavía tiene el juego registrado. Prueba Ayuda y opciones › Tu USB › Reparar y vuelve a intentarlo.";
+                App::Push<PantallaListo>(false,game.name,d,"Tus partidas no se tocaron.");
+                return;
+            }
+            std::string d=game.name+" ya no está en el USB ni en el menú HOME.";
+            if(out->en_uso)d+=" Quedaron "+std::to_string(out->en_uso)+(out->en_uso==1?" archivo que usa":" archivos que usa")+" otro juego.";
+            App::Push<PantallaListo>(true,f,d,"Tus partidas siguen en la consola.");
+        });
+    });
+}
 void Menu::ShowGameActions(const nexusapp::Game& game){
     auto sidebar=std::make_unique<Sidebar>(game.name,StorageLabel(game),Sidebar::Side::RIGHT);
     sidebar->Add<SidebarEntryCallback>(PrimaryLabel(game),[this,game]{MoveGameOptions(game,true,true);});
@@ -967,6 +995,9 @@ void Menu::ShowGameActions(const nexusapp::Game& game){
         App::Push(std::move(sources));
     });
     sidebar->Add<SidebarEntryCallback>("Check and repair",[this,game]{RecoverUsbIndexes(game.id);});
+    // Nexus Bacán: HOME › Borrar programa deja los archivos en el USB; esto los borra de verdad.
+    if(game.bytes[size_t(Target::Usb)])sidebar->Add<SidebarEntryCallback>("Borrar del USB",[this,game]{BorrarDelUsb(game);},false,
+        "Libera "+utils::formatSizeStorage(game.bytes[size_t(Target::Usb)])+" en el USB. Tus partidas no se borran.");
     if(!game.forwarder_path.empty())sidebar->Add<SidebarEntryCallback>("Forwarder information",[game]{
         App::Push<OptionBox>("HOME-menu forwarder\n\n"+game.forwarder_path+"\n\nMove/Copy game transfers the full port folder, including every file and subfolder, and creates a shortcut for SD or USB. Known separate data folders are included automatically.","Back","OK",0,[](auto){});
     });

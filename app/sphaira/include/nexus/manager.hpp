@@ -52,6 +52,15 @@ Result RefreshHomeBadgeFor(u64 application);
 struct RestoUsb { u64 app{}; NcmContentId id{}; u64 size{}; std::string ruta; u64 generation{}; };
 Result BuscarRestosUsb(ui::ProgressBox* p,std::vector<RestoUsb>& restos);
 Result BorrarRestosUsb(ui::ProgressBox* p,const std::vector<RestoUsb>& restos,size_t& borrados,u64& bytes);
+// Nexus Bacán: borrar un juego del USB. HOME › Borrar programa solo lo quita del
+// registro (los archivos siguen en el USB y Nexus ofrece volver a agregarlo).
+// BorrarFamiliaUsb borra del USB los archivos de un juego que esta consola ya no
+// tiene (juego, actualizaciones y DLC), salvo los que use otro juego o la tabla
+// de ubicaciones. BorrarJuegoUsb hace primero lo mismo que HOME (las partidas
+// no se tocan) y después eso. `en_uso`: archivos que se dejaron por estar en uso.
+struct BorradoUsb { size_t borrados{}, en_uso{}; u64 bytes{}; };
+Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 application,BorradoUsb& out);
+Result BorrarJuegoUsb(ui::ProgressBox* p,u64 application,BorradoUsb& out);
 Result RefreshHomeBadges(ui::ProgressBox* progress);
 Result CopyGame(ui::ProgressBox* progress, u64 app_id, Target source,Target destination,CopyReport* report=nullptr);
 Result RemoveVerifiedSource(ui::ProgressBox* progress, u64 app_id, Target source,Target destination,RemovalReport& report);

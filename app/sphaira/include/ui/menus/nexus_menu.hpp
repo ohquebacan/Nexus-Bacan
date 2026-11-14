@@ -135,6 +135,7 @@ private:
     void BatchResultDetails();
     void GameActions(bool primary_move=false);
     void ShowGameActions(const nexusapp::Game&);
+    void BorrarDelUsb(const nexusapp::Game& game);
     void MoveGameOptions(const nexusapp::Game&,bool move,bool primary=false);
     void BeginTransfer(const nexusapp::Game&,nexus::Target source,nexus::Target target,bool move);
     void MoreOptions();

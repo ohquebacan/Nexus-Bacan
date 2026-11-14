@@ -340,7 +340,7 @@ Result ImportUsbLibrary(ui::ProgressBox* p,const UsbImportScan& scan,UsbImportRe
             const bool failed=R_FAILED(d.rc);
             const auto reason=failed?core::FailureDetail(d.step,d.rc):
                 std::string("The existing state does not allow import while ")+d.step+". Check this title's existing installation before trying again.";
-            for(const auto* row:rows){handled.insert(row);++out.skipped;out.entries.push_back("Not added: "+Label(*row)+" - "+reason+" No registration changes were made for this game.");}
+            for(const auto* row:rows){handled.insert(row);++out.skipped;++out.failed;out.entries.push_back("Not added: "+Label(*row)+" - "+reason+" No registration changes were made for this game.");}
             if(failed){out.detail=reason;final=d.rc;break;}
             continue;
         }
@@ -348,7 +348,7 @@ Result ImportUsbLibrary(ui::ProgressBox* p,const UsbImportScan& scan,UsbImportRe
         // update must not leave a partially imported base game behind.
         d.step="verifying existing USB content hashes";
         for(const auto* row:rows){final=yati::VerifyExistingUsbRecord(p,scan.generation,row->record);if(R_FAILED(final))break;}
-        if(R_FAILED(final)){for(const auto* row:rows){handled.insert(row);++out.skipped;out.entries.push_back("Not imported: "+Label(*row)+" - verification failed or the scan was cancelled; no registration for this game.");}break;}
+        if(R_FAILED(final)){for(const auto* row:rows){handled.insert(row);++out.skipped;++out.failed;out.entries.push_back("Not imported: "+Label(*row)+" - verification failed or the scan was cancelled; no registration for this game.");}break;}
         if(!d.Directory("/atmosphere")||!d.Directory(nexus::repair::Folder)||!Activate(d,j)){
             // Rename may have succeeded before an SD commit error. Check the
             // marker rather than assuming failure means nothing was activated.
@@ -374,7 +374,7 @@ Result ImportUsbLibrary(ui::ProgressBox* p,const UsbImportScan& scan,UsbImportRe
             d.progress=nullptr;d.generation=0;Image marker;
             const bool checked=d.Read(core::Pending,marker);
             if(checked&&marker.exists){out.rolled_back=core::Restore(d,j);out.pending=!out.rolled_back;}else out.pending=true;
-            for(const auto* row:rows){handled.insert(row);++out.skipped;out.entries.push_back("Import stopped: "+Label(*row)+(out.rolled_back?" - previous registration restored.":" - recovery needs checking before further changes."));}
+            for(const auto* row:rows){handled.insert(row);++out.skipped;++out.failed;out.entries.push_back("Import stopped: "+Label(*row)+(out.rolled_back?" - previous registration restored.":" - recovery needs checking before further changes."));}
             break;
         }
         out.pending=false;out.imported+=rows.size();
@@ -387,7 +387,7 @@ Result ImportUsbLibrary(ui::ProgressBox* p,const UsbImportScan& scan,UsbImportRe
         if(R_SUCCEEDED(badge)){Game game;game.id=application;game.badge_state=1;badge=UpdateHomeBadge(game);if(R_SUCCEEDED(badge))badge=FinishHomeRefresh(application);}
         if(R_FAILED(badge))out.entries.push_back("HOME icon refresh pending for "+std::to_string(application)+". Use Refresh HOME USB icons after restarting.");
     }
-    for(const auto& row:scan.titles)if(!handled.contains(&row)){++out.skipped;out.entries.push_back("Not attempted: "+Label(row)+" - import stopped before this title completed. Scan again after recovery/restart.");}
+    for(const auto& row:scan.titles)if(!handled.contains(&row)){++out.skipped;++out.failed;out.entries.push_back("Not attempted: "+Label(row)+" - import stopped before this title completed. Scan again after recovery/restart.");}
     const auto failure_context=out.detail;
     if(out.pending)out.detail="Repair stopped. Open Installed games > Repair USB games > Restore backup before installing or moving anything. Keep all backup folders.";
     else if(R_FAILED(final))out.detail=out.rolled_back?"Import stopped; the current game's original registration was restored. Earlier completed imports are kept. Fully restart the Switch.":"Import stopped. Review the report before trying again.";
