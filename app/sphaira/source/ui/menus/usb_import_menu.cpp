@@ -47,6 +47,8 @@ struct ReviewRow {std::string title,subtitle,detail;std::string pill{};Tono tono
     std::string resumen{}; // texto del panel derecho cuando esta fila está elegida
     int check{-1};         // casilla a la izquierda (maqueta): -1 sin casilla, 0 sin marcar, 1 marcada
     u64 borrar{};          // juego que se puede borrar del USB desde Detalles (0 = no)
+    u64 borrar_copia{};    // juego que esta consola también tiene: solo se borra la copia del USB
+    u64 bytes_copia{};     // lo que ocupan sus archivos en el USB (como máximo se libera esto)
 };
 void DrawLine(NVGcontext* vg,float x,float y,float size,const NVGcolor& colour,const std::string& text,float width){
     nvgFontSize(vg,size);
@@ -88,6 +90,10 @@ public:
     void SetDetallesEnY(){SetAction(Button::Y,Action{"Detalles",[this]{
         if(!Active()||selected>=rows.size()||rows[selected].detail.empty())return;
         const auto& r=rows[selected];
+        if(r.borrar_copia){
+            App::Push<OptionBox>(r.detail,"Volver","Borrar copia del USB",0,[this,app=r.borrar_copia,nombre=r.title,bytes=r.bytes_copia](auto c){if(c&&*c==1)ConfirmarBorradoCopia(app,nombre,bytes);});
+            return;
+        }
         if(!r.borrar){App::Push<OptionBox>(r.detail,"Volver",[](auto){});return;}
         App::Push<OptionBox>(r.detail,"Volver","Borrar del USB",0,[this,app=r.borrar,nombre=r.title](auto c){if(c&&*c==1)ConfirmarBorrado(app,nombre);});
     }});}
@@ -110,6 +116,32 @@ public:
                 std::string d=nombre+" ya no está en el USB.";
                 if(out->en_uso)d+=" Quedaron "+std::to_string(out->en_uso)+(out->en_uso==1?" archivo que usa":" archivos que usa")+" otro juego.";
                 App::Push<ui::PantallaListo>(true,f,d,"Tus partidas siguen en la consola.");
+            });
+        });
+    }
+    // Nexus Bacán: el juego también está en esta consola (copiado sin borrar, o un USB
+    // de otra consola). Se borra solo la copia del USB; la consola sigue igual.
+    void ConfirmarBorradoCopia(u64 app,std::string nombre,u64 bytes){
+        char t[48];std::snprintf(t,sizeof(t),"%.1f GB",double(bytes)/(1024.0*1024*1024));
+        App::Push<OptionBox>("¿Borrar la copia del USB de "+nombre+"?\n\nSe borran del USB sus archivos (hasta "+t+"). El juego sigue en esta consola y se juega igual que ahora.\n\nSi usabas esta copia en otra consola, allá ya no va a estar. Tus partidas no se borran.",
+            "Cancelar","Borrar",0,[this,app,nombre](auto c){
+            if(!c||*c!=1)return;
+            auto out=std::make_shared<BorradoUsb>();
+            App::Push<ProgressBox>(0,"Borrando la copia del USB",nombre,[app,out](ProgressBox* p){return BorrarCopiaUsb(p,app,*out);},
+            [this,nombre,out](Result rc){
+                SetPop();   // la lista ya no vale: se vuelve a revisar al abrirla
+                char f[96];std::snprintf(f,sizeof(f),"Liberaste %.1f GB en el USB",double(out->bytes)/(1024.0*1024*1024));
+                std::string quedan;
+                if(out->en_uso)quedan=" Quedaron "+std::to_string(out->en_uso)+(out->en_uso==1?" archivo que esta consola lee del USB o que usa otro juego del USB.":" archivos que esta consola lee del USB o que usa otro juego del USB.");
+                if(R_FAILED(rc)){
+                    std::string d=out->borrados?std::string(f)+", pero no se terminó. ":"No se borró nada del USB. ";
+                    d+="Probablemente el USB se desconectó. Abre otra vez Juegos del USB y prueba de nuevo.";
+                    App::Push<ui::PantallaListo>(false,nombre,d,"El juego sigue en esta consola.");return;
+                }
+                if(!out->borrados){
+                    App::Push<ui::PantallaListo>(false,nombre,"No se borró nada:"+(quedan.empty()?std::string(" ya no quedaban archivos suyos en el USB."):quedan),"El juego sigue en esta consola.");return;
+                }
+                App::Push<ui::PantallaListo>(true,f,"La copia del USB de "+nombre+" ya no está."+quedan,"El juego sigue en esta consola.");
             });
         });
     }
@@ -458,7 +490,7 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     struct Familia{std::string nombre;int estado=4;bool juego{},act{},dlc{};std::string detalle;
         // También en esta consola: lo que no está registrado es solo otra versión de lo que la consola ya tiene.
         bool en_consola{},solo_versiones{true},tambien{};u32 v_usb{},v_consola{};bool hay_version{};
-        bool app_en_consola{};std::vector<size_t> indices;};
+        bool app_en_consola{};std::vector<size_t> indices;std::map<std::string,u64> archivos;};
     // estado: 0 listo, 1 falta permiso, 2 revisar, 3 ya está, 4 sin definir
     std::map<u64,Familia> familias;std::vector<u64> orden;
     for(const auto index:counts.order){
@@ -482,6 +514,7 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
             if(!f.hay_version||k==view::Kind::Update){f.v_usb=item.record.key.version;f.v_consola=item.version_en_consola;f.hay_version=true;}
         }else if(item.status!=UsbImportStatus::AlreadyRegistered)f.solo_versiones=false;
         f.indices.push_back(index);f.app_en_consola|=item.app_en_consola;
+        for(const auto& c:item.record.content){u64 sz{};ncmContentInfoSizeToU64(&c.info,&sz);f.archivos[HexId(&c.info.content_id)]=sz;}
         if(!f.detalle.empty())f.detalle+="\n\n";
         f.detalle+=ItemDetails(item,counts.selected[index],reason);
     }
@@ -523,7 +556,12 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
             std::snprintf(v,sizeof(v),"El USB trae la versión v%u y esta consola tiene la v%u.",unsigned(f.v_usb>>16),unsigned(f.v_consola>>16));
             fila.subtitle=(partes.empty()?std::string():partes+"  ·  ")+"también en esta consola, con otra versión";
             fila.resumen=std::string("Esta consola ya tiene este juego y se juega desde aquí. La copia del USB puede venir de otra consola o de copiar sin borrar: está bien así y no se toca.\n\n")+v+
-                " Si quieres esa versión aquí, instálala con Instalar.\n\nY: detalles.";
+                " Si quieres esa versión aquí, instálala con Instalar.\n\nY: detalles o borrar la copia del USB.";
+        }
+        // Lo que esta consola tiene en la SD o la consola: se puede borrar solo la copia del USB.
+        if(e==3&&f.en_consola){
+            fila.borrar_copia=app;for(const auto& [id,sz]:f.archivos)fila.bytes_copia+=sz;
+            if(!f.tambien)fila.resumen+="\n\nY: detalles o borrar la copia del USB.";
         }
         // Solo lo que esta consola no tiene: si lo tiene, el borrado lo rechaza (sus archivos
         // pueden estar en uso), así que ni se ofrece.

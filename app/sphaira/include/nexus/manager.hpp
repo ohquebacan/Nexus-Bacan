@@ -60,6 +60,9 @@ Result BorrarRestosUsb(ui::ProgressBox* p,const std::vector<RestoUsb>& restos,si
 // no se tocan) y después eso. `en_uso`: archivos que se dejaron por estar en uso.
 struct BorradoUsb { size_t borrados{}, en_uso{}; u64 bytes{}; };
 Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 application,BorradoUsb& out);
+// Borra solo la copia del USB de un juego que esta consola también tiene. Se queda
+// todo archivo que la consola lee del USB o que comparte otro juego del USB.
+Result BorrarCopiaUsb(ui::ProgressBox* p,u64 application,BorradoUsb& out);
 Result BorrarJuegoUsb(ui::ProgressBox* p,u64 application,BorradoUsb& out);
 Result RefreshHomeBadges(ui::ProgressBox* progress);
 Result CopyGame(ui::ProgressBox* progress, u64 app_id, Target source,Target destination,CopyReport* report=nullptr);

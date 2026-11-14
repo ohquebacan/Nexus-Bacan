@@ -660,11 +660,14 @@ Result BorrarRestosUsb(ui::ProgressBox* p,const std::vector<RestoUsb>& restos,si
     R_SUCCEED();
 }
 
-static Result BorrarFamiliaUsbPasos(ui::ProgressBox* p,u64 app,BorradoUsb& out,int& paso){
+/* `copia`: borrar solo la copia del USB de un juego que esta consola también tiene
+   (por ejemplo, copiado sin borrar o traído de otra consola). Entonces la consola sí
+   puede tener el juego, y se conserva cada archivo que lee del USB. */
+static Result BorrarFamiliaUsbPasos(ui::ProgressBox* p,u64 app,BorradoUsb& out,int& paso,bool copia){
     out={};paso=1;
     R_TRY(nexus::CheckUsbMutationAllowed());
     paso=2;
-    {   // La consola no puede tener el juego: si lo tiene, sus archivos están en uso.
+    if(!copia){   // La consola no puede tener el juego: si lo tiene, sus archivos están en uso.
         R_TRY(ns::Initialize());ON_SCOPE_EXIT(ns::Exit());
         std::vector<ncm::ContentStorageRecord> registrados;
         R_UNLESS(R_FAILED(ns::GetApplicationRecords(app,registrados)) || registrados.empty(),Invalid);
@@ -677,7 +680,7 @@ static Result BorrarFamiliaUsbPasos(ui::ProgressBox* p,u64 app,BorradoUsb& out,i
     for(const auto& row:scan.titles){
         if(!row.record.key.id)continue;
         const bool mio=row.record.application_id==app;
-        if(mio){R_UNLESS(row.status!=UsbImportStatus::AlreadyRegistered,Invalid);encontrado=true;}
+        if(mio){R_UNLESS(copia||row.status!=UsbImportStatus::AlreadyRegistered,Invalid);encontrado=true;}
         for(const auto& c:row.record.content){
             const auto id=HexId(&c.info.content_id);
             if(mio)mios.emplace(id,c.info);else ajenos.insert(id);
@@ -717,7 +720,11 @@ static Result BorrarFamiliaUsbPasos(ui::ProgressBox* p,u64 app,BorradoUsb& out,i
     for(const auto& [id,info]:orden){
         if(p){R_TRY(p->ShouldExitResult());p->UpdateTransfer(++n,mios.size());}
         // Lo comparte otro juego del USB o lo usa un juego instalado: nunca.
-        if(ajenos.count(id) || instalados.count(id)){++out.en_uso;continue;}
+        // Con `copia`, lo instalado solo cuenta si se lee del USB: Atmosphère lee del USB
+        // únicamente lo que está en la tabla de ubicaciones; lo demás lo lee de la SD.
+        nexus::recovery::Id rid{};std::memcpy(rid.data(),&info.content_id,16);
+        const bool usado=copia?(instalados.count(id)&&rutas.content.count(rid)):instalados.count(id)>0;
+        if(ajenos.count(id) || usado){++out.en_uso;continue;}
         u64 size{};ncmContentInfoSizeToU64(&info,&size);
         const auto ruta=CanonicalUsbContentPath(info.content_id);
         R_TRY(nexus::CheckUsbMutationAllowed());
@@ -741,8 +748,14 @@ static Result BorrarFamiliaUsbPasos(ui::ProgressBox* p,u64 app,BorradoUsb& out,i
 
 // Nexus Bacán: si el borrado falla, el log dice en qué paso (usb-family-fail, value=paso).
 Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
-    int paso=0;const Result rc=BorrarFamiliaUsbPasos(p,app,out,paso);
+    int paso=0;const Result rc=BorrarFamiliaUsbPasos(p,app,out,paso,false);
     if(R_FAILED(rc)){nexus::Log("usb-family-fail",rc,paso);nexus::Log("usb-family-fail-borrados",rc,out.borrados);}
+    return rc;
+}
+Result BorrarCopiaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
+    int paso=0;const Result rc=BorrarFamiliaUsbPasos(p,app,out,paso,true);
+    if(R_FAILED(rc)){nexus::Log("usb-copy-fail",rc,paso);nexus::Log("usb-copy-fail-borrados",rc,out.borrados);}
+    else nexus::Log("usb-copy-deleted",0,out.borrados);
     return rc;
 }
 
