@@ -1,4 +1,5 @@
 /* SPDX-License-Identifier: GPL-2.0-or-later */
+#include "fs_session_stats.hpp"
 #include "usb_startup_timing.hpp"
 #include "usb_homebrew_service.hpp"
 #include "usbmitm_module.hpp"
@@ -31,18 +32,26 @@ struct SaveStatus {
 /* Private, non-domain native-SD sessions: never use the virtual filesystem
  * or ams_mitm's shared single-slot libnx FS session pool for report writing. */
 class StartupReportFileSystem {
+    // OQB: private connection converted to its OWN domain, so report files do
+    // not each cost fs a new session (fs aborts with 2011-0102 when it runs out).
+    Service root{};
     FsFileSystem sd{};
     Result Initialize() {
         R_SUCCEED_IF(serviceIsActive(&sd.s));
+        Reset();
         os::NativeHandle handle{};
         R_TRY(sm::GetServiceHandle(&handle,sm::ServiceName::Encode("fsp-srv")));
-        Service root{};serviceCreate(&root,handle);
-        ON_SCOPE_EXIT { serviceClose(&root); };
+        serviceCreate(&root,handle);
+        fs_sessions::diag_private.Up();
+        auto guard=SCOPE_GUARD { Reset(); };
         const u64 placeholder=0;
         R_TRY(serviceDispatchIn(&root,1,placeholder,.in_send_pid=true));
+        R_TRY(serviceConvertToDomain(&root));
         // Identical raw command18, routed through the existing linker hook
         // so all file handles remain attributed to diagnostic physical SD.
-        R_RETURN(fsOpenSdCardFileSystemFwd(&root,&sd));
+        R_TRY(fsOpenSdCardFileSystemFwd(&root,&sd));
+        guard.Cancel();
+        R_SUCCEED();
     }
     Result ExistingMatches(bool *found,const char *path,const char *data,size_t size) {
         *found=false;
@@ -65,7 +74,12 @@ class StartupReportFileSystem {
         *found=true;R_SUCCEED();
     }
 public:
-    void Reset() { if(serviceIsActive(&sd.s))fsFsClose(&sd);sd={}; }
+    void Reset() {
+        if(serviceIsActive(&sd.s))fsFsClose(&sd);
+        sd={};
+        if(serviceIsActive(&root)){serviceClose(&root);fs_sessions::diag_private.Down();}
+        root={};
+    }
     ~StartupReportFileSystem(){Reset();}
     u32 CreateExclusive(const char *path,size_t size) { return fsFsCreateFile(&sd,path,static_cast<s64>(size),0); }
     u32 WriteFlushed(const char *path,const char *data,size_t size) {

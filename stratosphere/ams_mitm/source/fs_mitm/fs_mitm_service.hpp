@@ -14,6 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #pragma once
+#include "../usb_mitm/fs_session_stats.hpp"
 #include <stratosphere.hpp>
 #include <stratosphere/fssrv/fssrv_interface_adapters.hpp>
 #include "fsmitm_external_key.hpp"
@@ -59,6 +60,9 @@ namespace ams::mitm::fs {
     };
 
     class FsMitmService  : public sf::MitmServiceImplBase {
+        private:
+            /* OQB: cuenta las sesiones de fs interceptadas (ver fs_session_stats.hpp). */
+            usb_storage::fs_sessions::ClientCounter m_oqb_session_counter;
         private:
             FsForwardTraceState m_forward_trace{};
         public:

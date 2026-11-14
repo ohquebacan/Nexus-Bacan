@@ -1,3 +1,4 @@
+#include "fs_session_stats.hpp"
 #include "sd_io_hooks.hpp"
 /*
  * Copyright (c) Atmosphère-NX
@@ -4281,7 +4282,18 @@ namespace ams::mitm::usb_storage {
             base.data, patch.data,
             static_cast<unsigned long long>(job.pin ? job.pin->generation : 0), static_cast<long long>(job.offset),
             job.size, job.original, job.fresh.open, job.fresh.read);
-        return AppendPatchWitness(out, capacity, used);
+        int total = AppendPatchWitness(out, capacity, used);
+        if (total < 0 || static_cast<size_t>(total) >= capacity) return total;
+        int &used_total = total;
+        /* OQB: sesiones de fs que tiene ams_mitm (fs aborta si se agotan). */
+        const auto room = capacity - static_cast<size_t>(used_total);
+        const int count = util::SNPrintf(out + used_total, room,
+            "oqb_fs_mitm_clients=%u\noqb_fs_mitm_clients_max=%u\n"
+            "oqb_fs_diag_private=%u\noqb_fs_diag_private_max=%u\noqb_fs_diag_publishes=%llu\n",
+            fs_sessions::mitm_clients.now.load(), fs_sessions::mitm_clients.max.load(),
+            fs_sessions::diag_private.now.load(), fs_sessions::diag_private.max.load(),
+            static_cast<unsigned long long>(fs_sessions::diag_publishes.load()));
+        return count < 0 || static_cast<size_t>(count) >= room ? -1 : used_total + count;
     }
 
     bool HasUsbAddOnContent(ncm::ProgramId client, ncm::DataId data_id, u8 storage_id, u64 process_id) {
