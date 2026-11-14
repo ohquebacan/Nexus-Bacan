@@ -610,6 +610,18 @@ namespace ams::ldr {
         R_SUCCEED();
     }
 
+    bool ReleaseUsbExternalCode(ncm::ProgramId program_id) {
+        {
+            std::scoped_lock lk(g_usb_external_code_verification_mutex);
+            if (g_usb_external_code_verification.Find(program_id) == nullptr) {
+                return false;
+            }
+        }
+        fssystem::DestroyExternalCode(program_id);
+        ClearUsbExternalCodeVerification(program_id);
+        return true;
+    }
+
     void ClearUsbExternalCodeVerification(ncm::ProgramId program_id) {
         std::scoped_lock lk(g_usb_external_code_verification_mutex);
         g_usb_external_code_verification.Remove(program_id);

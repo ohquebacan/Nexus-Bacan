@@ -4945,9 +4945,12 @@ namespace ams::mitm::usb_storage {
         R_TRY(g_filesystem_service.GetMediaGeneration(std::addressof(snapshot->generation)));
         std::shared_ptr<ams::fs::IStorage> code_storage;
         g_runtime_code_attempts.fetch_add(1, std::memory_order_relaxed);
+        // Diagnóstico de Expulsar: «/cC0DEC0DEC0DEC0DE» = el código que se lleva el loader.
+        usb::storage::SetEjectLeaseClient(0xC0DEC0DEC0DEC0DEull);
         const Result result = OpenLaunchProgramStorage(std::addressof(code_storage),
             reinterpret_cast<ams::fs::CodeVerificationData *>(verification.GetPointer()),
             *snapshot, fssystem::NcaFsHeader::FsType::PartitionFs);
+        usb::storage::SetEjectLeaseClient(0);
         g_runtime_code_last_result.store(result.GetValue(), std::memory_order_relaxed);
         char detail[128]{};
         util::SNPrintf(detail, sizeof(detail), "R159 patch=%016llx v=%u addons=%u gen=%llu",

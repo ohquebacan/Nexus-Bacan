@@ -954,6 +954,13 @@ namespace ams::ldr {
             }
         }
 
+        /* Nexus Bacán: mounting the code for a USB game binds its code from the
+         * USB as external code, which keeps a file on the USB open. Only
+         * CreateProcess released it, so a GetProgramInfo without a later
+         * CreateProcess left it bound until reboot and the USB could never be
+         * ejected. CreateProcess binds it again when it needs it. */
+        static_cast<void>(ReleaseUsbExternalCode(loc.program_id));
+
         return GetProgramInfoFromMeta(out, std::addressof(meta));
     }
 
