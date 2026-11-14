@@ -660,18 +660,19 @@ Result BorrarRestosUsb(ui::ProgressBox* p,const std::vector<RestoUsb>& restos,si
     R_SUCCEED();
 }
 
-Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
-    out={};
+static Result BorrarFamiliaUsbPasos(ui::ProgressBox* p,u64 app,BorradoUsb& out,int& paso){
+    out={};paso=1;
     R_TRY(nexus::CheckUsbMutationAllowed());
+    paso=2;
     {   // La consola no puede tener el juego: si lo tiene, sus archivos están en uso.
         R_TRY(ns::Initialize());ON_SCOPE_EXIT(ns::Exit());
         std::vector<ncm::ContentStorageRecord> registrados;
         R_UNLESS(R_FAILED(ns::GetApplicationRecords(app,registrados)) || registrados.empty(),Invalid);
     }
-    UsbImportScan scan;R_TRY(ScanUsbImports(p,scan,0,nullptr,false));
+    paso=3;UsbImportScan scan;R_TRY(ScanUsbImports(p,scan,0,nullptr,false));
     R_UNLESS(scan.complete,Invalid);
     // Sin la tabla de ubicaciones no se puede saber qué está en uso: no se borra nada.
-    nexus::repair::Indexes rutas;R_UNLESS(CargarRutasUsb(rutas),Invalid);
+    paso=4;nexus::repair::Indexes rutas;R_UNLESS(CargarRutasUsb(rutas),Invalid);
     std::map<std::string,NcmContentInfo> mios;std::set<std::string> ajenos;bool encontrado=false;
     for(const auto& row:scan.titles){
         if(!row.record.key.id)continue;
@@ -682,12 +683,12 @@ Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
             if(mio)mios.emplace(id,c.info);else ajenos.insert(id);
         }
     }
-    R_UNLESS(encontrado,Invalid);
+    paso=5;R_UNLESS(encontrado,Invalid);
     if(p)p->SetActionName("Borrando del USB");
     /* Los archivos que sigue usando algún juego instalado (en la SD, el USB o la
        consola). La tabla de ubicaciones no sirve para esto: al quitar un juego
        del sistema sus entradas pueden quedar, y con ellas no se borraba nada. */
-    std::set<std::string> instalados;
+    paso=6;std::set<std::string> instalados;
     {
         Storage sd,nand;
         for(auto* st:{&sd,&nand}){
@@ -709,9 +710,11 @@ Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
             }
         }
     }
-    Storage usb;R_TRY(usb.Open(Target::Usb,false));
+    paso=7;
+    std::vector<std::pair<std::string,NcmContentInfo>> orden(mios.begin(),mios.end());
+    std::stable_partition(orden.begin(),orden.end(),[](const auto& e){return e.second.content_type!=NcmContentType_Meta;});
     size_t n=0;
-    for(const auto& [id,info]:mios){
+    for(const auto& [id,info]:orden){
         if(p){R_TRY(p->ShouldExitResult());p->UpdateTransfer(++n,mios.size());}
         // Lo comparte otro juego del USB o lo usa un juego instalado: nunca.
         if(ajenos.count(id) || instalados.count(id)){++out.en_uso;continue;}
@@ -721,21 +724,26 @@ Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
         nexus::Client c;R_TRY(c.Check(scan.generation));
         nexus::Info fisico{};const auto st=c.Stat(scan.generation,ruta,fisico);
         if(st==MAKERESULT(140,205))continue;   // ya no está
-        R_TRY(st);
+        paso=8;R_TRY(st);
+        paso=9;if(fisico.directory || fisico.size!=size){nexus::Log("usb-family-size",0,fisico.size);nexus::Log("usb-family-size-esperado",0,size);}
         R_UNLESS(!fisico.directory && fisico.size==size,Invalid);
-        nexus::recovery::Id rid{};std::memcpy(rid.data(),&info.content_id,16);
-        if(rutas.content.count(rid)){
-            /* Sigue en la tabla de ubicaciones (quedó de cuando el juego estaba):
-               el borrado de NCM va al USB por esa misma entrada, borra el archivo
-               y la quita de la tabla, así no queda una ruta a un archivo que ya no está. */
-            R_TRY(ncmContentStorageDelete(&usb.cs,&info.content_id));
-        }else{
-            R_TRY(c.DeleteRegistered(scan.generation,ruta,size));
-        }
+        /* Siempre el archivo físico del USB, como al mover un juego del USB a la SD.
+           El borrado de NCM no sirve aquí: responde «no encontrado» (0xA05) y, según
+           cómo enrute, podría elegir una copia de la SD. Si la tabla de ubicaciones
+           conserva la entrada, no estorba: si el juego vuelve a la SD, Atmosphère la
+           quita al registrarlo, y si vuelve al USB, vuelve a valer. */
+        paso=11;R_TRY(c.DeleteRegistered(scan.generation,ruta,size));
         ++out.borrados;out.bytes+=size;
     }
     nexus::Log("usb-family-deleted",0,app);
     R_SUCCEED();
+}
+
+// Nexus Bacán: si el borrado falla, el log dice en qué paso (usb-family-fail, value=paso).
+Result BorrarFamiliaUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
+    int paso=0;const Result rc=BorrarFamiliaUsbPasos(p,app,out,paso);
+    if(R_FAILED(rc)){nexus::Log("usb-family-fail",rc,paso);nexus::Log("usb-family-fail-borrados",rc,out.borrados);}
+    return rc;
 }
 
 Result BorrarJuegoUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
