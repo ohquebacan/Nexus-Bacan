@@ -65,7 +65,7 @@
 #include <stratosphere/usb/usb_launch_content.hpp>
 #include <stratosphere/usb/usb_eject_protocol.hpp>
 
-namespace ams::mitm::fs { size_t PurgeUnreferencedLayeredRomfsStorages(); }
+namespace ams::mitm::fs { size_t PurgeUnreferencedLayeredRomfsStorages(); size_t DescribeLayeredRomfsStorages(char *out, size_t size); }
 
 namespace ams::mitm::usb_storage {
 

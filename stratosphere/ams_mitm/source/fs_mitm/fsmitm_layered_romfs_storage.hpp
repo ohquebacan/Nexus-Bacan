@@ -58,6 +58,7 @@ namespace ams::mitm::fs {
     std::shared_ptr<ams::fs::IStorageForBatchRead> GetLayeredRomfsStorageForBatchRead(ncm::ProgramId program_id, ::FsStorageForBatchRead &data_storage, bool is_process_romfs);
     std::shared_ptr<ams::fs::IStorage> GetLayeredRomfsStorage(ncm::ProgramId program_id, std::shared_ptr<ams::fs::IStorage> data_storage, bool is_process_romfs, std::shared_ptr<ams::fs::IStorage> usb_mods);
     size_t PurgeUnreferencedLayeredRomfsStorages();
+    size_t DescribeLayeredRomfsStorages(char *out, size_t size);
 
     void FinalizeLayeredRomfsStorage(ncm::ProgramId program_id);
 

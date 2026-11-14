@@ -514,7 +514,10 @@ namespace ams::mitm::fs {
 
         const Result usb_result = [&]() -> Result {
             std::shared_ptr<ams::fs::IStorage> storage;
-            R_TRY(usb_storage::OpenUsbProgramRomFs(std::addressof(storage), program_id));
+            ams::usb::storage::SetEjectLeaseClient(m_client_info.program_id.value);
+            const Result romfs_result = usb_storage::OpenUsbProgramRomFs(std::addressof(storage), program_id);
+            ams::usb::storage::SetEjectLeaseClient(0);
+            R_TRY(romfs_result);
 
             std::shared_ptr<ams::fs::fsa::IFileSystem> program_fs;
             R_TRY(fssystem::GetFileSystemCreatorInterfaces()->rom_fs_creator->Create(
@@ -827,7 +830,9 @@ namespace ams::mitm::fs {
         R_UNLESS(usb_storage::HasCachedUsbProgramPath(program_id), stock_result);
 
         std::shared_ptr<ams::fs::IStorage> storage;
+        ams::usb::storage::SetEjectLeaseClient(m_client_info.program_id.value);
         Result usb_result = usb_storage::OpenUsbProgramRomFs(std::addressof(storage), program_id);
+        ams::usb::storage::SetEjectLeaseClient(0);
         if (R_SUCCEEDED(usb_result)) {
             usb_result = PublishUsbStorageForMitm(out, std::move(storage), m_forward_service, program_id, 201);
         }
@@ -849,7 +854,9 @@ namespace ams::mitm::fs {
         if (usb_storage::HasUsbProcessContent(m_client_info.process_id.value, m_client_info.program_id)) {
             std::shared_ptr<ams::fs::IStorage> storage;
             usb_storage::LaunchPin pin;
+            ams::usb::storage::SetEjectLeaseClient(m_client_info.program_id.value);
             const Result result = usb_storage::OpenPinnedProcessRomFs(&storage, usb_mods ? nullptr : &pin, m_client_info.process_id.value, m_client_info.program_id);
+            ams::usb::storage::SetEjectLeaseClient(0);
             usb_storage::RecordLaunchBoundaryTrace(usb::content::LoaderProbeStage::FsCurrentStorageResult, m_client_info.program_id, 0, result, nullptr, static_cast<u8>(ncm::StorageId::Host), static_cast<u8>(ncm::StorageId::Host));
             R_TRY(result);
             if (usb_mods) {
@@ -947,7 +954,10 @@ namespace ams::mitm::fs {
             && usb_storage::HasUsbProcessContent(m_client_info.process_id.value, program_id)) {
             std::shared_ptr<ams::fs::IStorage> storage;
             usb_storage::LaunchPin pin;
-            R_TRY(usb_storage::OpenPinnedProcessRomFs(&storage, usb_mods ? nullptr : &pin, m_client_info.process_id.value, program_id));
+            ams::usb::storage::SetEjectLeaseClient(m_client_info.program_id.value);
+            const Result pinned_result = usb_storage::OpenPinnedProcessRomFs(&storage, usb_mods ? nullptr : &pin, m_client_info.process_id.value, program_id);
+            ams::usb::storage::SetEjectLeaseClient(0);
+            R_TRY(pinned_result);
             if (usb_mods) {
                 R_TRY(usb_storage::SnapshotUsbModBase(&storage));
                 storage=GetLayeredRomfsStorage(program_id,std::move(storage),true,std::move(usb_mods));

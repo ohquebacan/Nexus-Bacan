@@ -18,8 +18,9 @@ constexpr u64 EjectWaitMs=15000;
 nexus_eject::Request g_eject_pending{};
 u64 g_eject_pending_since{};
 u32 g_eject_busy_reason{};u64 g_eject_busy_program{},g_eject_pruned_total{};
-char g_eject_busy_written[320]{};
-char g_eject_busy_holders[200]{};size_t g_eject_busy_holder_count{};
+char g_eject_busy_written[512]{};
+char g_eject_busy_holders[240]{};size_t g_eject_busy_holder_count{};
+char g_eject_busy_layers[160]{};
 
 bool UsbLaunchInUse() {
     // Do not use the diagnostic "last active title" atomic as ownership:
@@ -88,7 +89,8 @@ void ApplyEjectCommand() {
     if(g_eject_ack_result==usb::ResultResourceBusy().GetValue()) {
         g_eject_busy_reason=EjectBusyReason(&g_eject_busy_program);
         g_eject_busy_holder_count=usb::storage::DescribeEjectLeases(g_eject_busy_holders,sizeof(g_eject_busy_holders));
-    } else {g_eject_busy_reason=0;g_eject_busy_program=0;g_eject_busy_holder_count=0;g_eject_busy_holders[0]=0;}
+        static_cast<void>(ams::mitm::fs::DescribeLayeredRomfsStorages(g_eject_busy_layers,sizeof(g_eject_busy_layers)));
+    } else {g_eject_busy_reason=0;g_eject_busy_program=0;g_eject_busy_holder_count=0;g_eject_busy_holders[0]=0;g_eject_busy_layers[0]=0;}
 }
 
 void ApplyEjectCommandImpl() {
@@ -170,10 +172,12 @@ Result PublishEjectStatus() {
     R_TRY(ams::fs::RenameFile(from,to));
     // The busy reason changes only when an eject is decided: write it then.
     // holders= lists who holds each lease (file:/dir:/cfile:/vsdfile:/nro:/game:), comma separated.
-    char busy[320]{};
-    const int b=util::SNPrintf(busy,sizeof(busy),"reason=%u program=%016llX pruned=%llu holders=%u %s\n",g_eject_busy_reason,
+    // layers= cached RomFS layers as program:references (games with mods).
+    char busy[512]{};
+    const int b=util::SNPrintf(busy,sizeof(busy),"reason=%u program=%016llX pruned=%llu holders=%u %s layers=%s\n",g_eject_busy_reason,
         static_cast<unsigned long long>(g_eject_busy_program),static_cast<unsigned long long>(g_eject_pruned_total),
-        static_cast<unsigned>(g_eject_busy_holder_count),g_eject_busy_holders[0]?g_eject_busy_holders:"-");
+        static_cast<unsigned>(g_eject_busy_holder_count),g_eject_busy_holders[0]?g_eject_busy_holders:"-",
+        g_eject_busy_layers[0]?g_eject_busy_layers:"-");
     if(b>0 && static_cast<size_t>(b)<sizeof(busy) && std::strcmp(busy,g_eject_busy_written)) {
         static_cast<void>(mitm::fs::DeleteAtmosphereSdFile(EjectBusyPath));
         if(R_SUCCEEDED(mitm::fs::CreateAtmosphereSdFile(EjectBusyPath,0,ams::fs::CreateOption_None))) {

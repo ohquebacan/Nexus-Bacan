@@ -235,6 +235,8 @@ namespace ams::usb::storage {
      * the tag), so a lease that outlives its game points at the code that
      * opened it. 0 clears it. */
     void SetEjectLeaseHint(u32 line);
+    /* Program ID of the client this thread is serving ("/c0100..." in the tag). 0 clears it. */
+    void SetEjectLeaseClient(u64 program_id);
 
     class EjectLease {
         NON_COPYABLE(EjectLease);

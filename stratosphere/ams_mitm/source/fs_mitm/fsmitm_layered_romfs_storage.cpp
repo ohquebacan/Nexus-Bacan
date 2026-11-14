@@ -275,6 +275,22 @@ namespace ams::mitm::fs {
      * held after the game closed, until another game with mods launched, and
      * every eject was refused. Before an eject, drop the layers nobody is
      * using; they are rebuilt the next time they are opened. */
+    // "program:refs" de cada capa en caché, separadas por coma (diagnóstico de Expulsar).
+    size_t DescribeLayeredRomfsStorages(char *out, size_t size) {
+        if (out == nullptr || size == 0) return 0;
+        out[0] = '\0';
+        std::scoped_lock lk(g_storage_set_mutex);
+        size_t n = 0, used = 0;
+        for (const auto &holder : g_storage_set) {
+            ++n;
+            const int w = util::SNPrintf(out + used, size - used, used ? ",%016lX:%u" : "%016lX:%u",
+                holder.GetProgramId().value, holder.GetReferenceCount());
+            if (w <= 0 || static_cast<size_t>(w) >= size - used) break;
+            used += static_cast<size_t>(w);
+        }
+        return n;
+    }
+
     size_t PurgeUnreferencedLayeredRomfsStorages() {
         std::scoped_lock lk(g_storage_set_mutex);
         size_t purged = 0;
