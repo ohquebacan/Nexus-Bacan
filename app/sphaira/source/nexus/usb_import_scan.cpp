@@ -663,7 +663,7 @@ Result ScanUsbImports(ui::ProgressBox* progress,UsbImportScan& scan,u64 expected
             other.reason=row.reason="More than one metadata NCA claims this title and version. Reinstall from your original backup to resolve the conflict.";
         }
     }
-    s.stage="reconciling all registered game-family members";R_TRY(ReconcileFamilyMembers(s));R_TRY(CheckBaseGames(s));if(names){if(progress)progress->NewTransfer("Reading game names");R_TRY(ReadTitleNames(s));}R_TRY(s.Check());scan.complete=true;
+    s.stage="reconciling all registered game-family members";R_TRY(ReconcileFamilyMembers(s));R_TRY(CheckBaseGames(s));if(names){if(progress)progress->NewTransfer("Reading game names");R_TRY(ReadTitleNames(s));}R_TRY(s.Check());scan.complete=true;GuardarResumenUsb(scan,names);
     scan.detail="The scan read USB content directly. No game files, tickets, HOME records or SD routing indexes were changed. Import checks content hashes before registration. Optional delta fragments are not installed game content.";
     return 0;
     };

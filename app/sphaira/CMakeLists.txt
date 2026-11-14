@@ -94,6 +94,7 @@ add_executable(sphaira
     source/nexus/index_recovery.cpp
     source/nexus/usb_import.cpp
     source/nexus/usb_import_scan.cpp
+    source/nexus/usb_resumen.cpp
     source/nexus/usb_library_startup.cpp
     source/nexus/usb_ticket_store.cpp
     source/nexus/usb_ticket_prepare.cpp

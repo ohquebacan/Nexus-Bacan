@@ -129,6 +129,7 @@ struct Session{
 // PRODUCTION_MAKE_RECORD
 Result ReadCnmt(Session&,const File& file,const nca::Header&,Bytes& raw,std::string& reason){raw=world.cnmts.at(file.id);reason.clear();return 0;}
 Result ReadTitleNames(Session&){++world.name_reads;return 0;}
+void GuardarResumenUsb(const UsbImportScan&,bool){}  // el resumen para OQB Updater no se prueba aquí
 // PRODUCTION_SCAN
 unsigned cases{},checks{};
 #define REQUIRE(c) do{++checks;if(!(c)){std::cerr<<"Case "<<cases<<" line "<<__LINE__<<": "<<#c<<'\n';std::abort();}}while(false)

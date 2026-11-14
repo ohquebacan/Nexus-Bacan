@@ -42,4 +42,7 @@ Result ScanUsbImports(ui::ProgressBox*,UsbImportScan&,u64 expected_generation=0,
 std::string CanonicalUsbContentPath(const NcmContentId&);
 const char* UsbImportStatusText(UsbImportStatus);
 std::string UsbImportPreview(const UsbImportScan&);
+// Nexus Bacán: deja en /config/nexusmanager/usb-juegos.json qué juegos hay en el
+// USB (también los de otra consola) para que OQB Updater los muestre.
+void GuardarResumenUsb(const UsbImportScan&, bool con_nombres);
 }
