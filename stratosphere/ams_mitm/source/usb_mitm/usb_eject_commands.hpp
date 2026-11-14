@@ -102,6 +102,7 @@ void ApplyEjectCommandImpl() {
     }
     if(g_eject_pending.nonce) {
         static_cast<void>(PruneExitedProcessContents());
+        static_cast<void>(ams::mitm::fs::PurgeUnreferencedLayeredRomfsStorages());
         const bool launch=UsbLaunchInUse();
         if(launch || now-g_eject_pending_since>EjectWaitMs) {
             g_eject_ack=g_eject_pending.nonce;g_eject_ack_result=usb::ResultResourceBusy().GetValue();g_eject_pending={};
@@ -120,7 +121,11 @@ void ApplyEjectCommandImpl() {
     const auto deleted=mitm::fs::DeleteAtmosphereSdFile(EjectCommandPath);
     if(R_FAILED(deleted) || R_FAILED(size_rc) || R_FAILED(rc) || size!=sizeof(request) || read!=sizeof(request)) return;
     if(!nexus_eject::Valid(request,g_eject_boot,now) || request.nonce==g_eject_ack || request.nonce==g_eject_pending.nonce) return;
-    if(request.action==nexus_eject::Eject) static_cast<void>(PruneExitedProcessContents());
+    if(request.action==nexus_eject::Eject) {
+        static_cast<void>(PruneExitedProcessContents());
+        // A game with mods leaves its RomFS layer cached, with the USB file open.
+        static_cast<void>(ams::mitm::fs::PurgeUnreferencedLayeredRomfsStorages());
+    }
     if(request.action==nexus_eject::Eject && !UsbLaunchInUse() && ApplicationOrAlbumInUse()) {
         g_eject_pending=request;g_eject_pending_since=now;
         return;

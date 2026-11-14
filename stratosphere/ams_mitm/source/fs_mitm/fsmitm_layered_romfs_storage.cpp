@@ -270,6 +270,28 @@ namespace ams::mitm::fs {
         return GetLayeredRomfsStorage(program_id, std::make_shared<ReadOnlyStorageAdapter>(new RemoteStorage(data_storage)), is_process_romfs, nullptr);
     }
 
+    /* Nexus Bacán: a cached layer (a game with mods) keeps its base RomFS open,
+     * and for a USB game that base is a file on the USB: its eject lease stayed
+     * held after the game closed, until another game with mods launched, and
+     * every eject was refused. Before an eject, drop the layers nobody is
+     * using; they are rebuilt the next time they are opened. */
+    size_t PurgeUnreferencedLayeredRomfsStorages() {
+        std::scoped_lock lk(g_storage_set_mutex);
+        size_t purged = 0;
+        auto it = g_storage_set.begin();
+        while (it != g_storage_set.end()) {
+            if (it->GetReferenceCount() > 0) {
+                ++it;
+                continue;
+            }
+            auto *holder = std::addressof(*it);
+            it = g_storage_set.erase(it);
+            delete holder;
+            ++purged;
+        }
+        return purged;
+    }
+
     std::shared_ptr<ams::fs::IStorage> GetLayeredRomfsStorage(ncm::ProgramId program_id, std::shared_ptr<ams::fs::IStorage> data_storage, bool is_process_romfs, std::shared_ptr<ams::fs::IStorage> usb_mods) {
         /*Prepare to find or create a new storage. */
         LayeredRomfsStorageImpl *impl = nullptr;

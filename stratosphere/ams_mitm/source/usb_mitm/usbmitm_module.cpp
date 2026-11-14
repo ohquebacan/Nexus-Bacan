@@ -65,6 +65,8 @@
 #include <stratosphere/usb/usb_launch_content.hpp>
 #include <stratosphere/usb/usb_eject_protocol.hpp>
 
+namespace ams::mitm::fs { size_t PurgeUnreferencedLayeredRomfsStorages(); }
+
 namespace ams::mitm::usb_storage {
 
     /* Bound to the process by Loader. Copies of this pin keep exactly the
