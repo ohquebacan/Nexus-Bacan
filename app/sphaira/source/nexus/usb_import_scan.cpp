@@ -325,6 +325,9 @@ Result Classify(Session& s,UsbImportTitle& row){
     for(const auto& registered:*applications){
         if(registered.key.id!=record.key.id||registered.key.type!=record.key.type)continue;
         if(!SameKey(registered.key,record.key)||(registered.storage_id!=NcmStorageId_SdCard&&registered.storage_id!=NcmStorageId_BuiltInUser)){
+            if((registered.storage_id==NcmStorageId_SdCard||registered.storage_id==NcmStorageId_BuiltInUser)&&registered.key.version!=record.key.version){
+                row.otra_version=true;row.version_en_consola=registered.key.version;
+            }
             row.status=UsbImportStatus::Incomplete;
             row.reason="A different version or unsupported storage location is already registered for this item. Use the installer to update it; this repair will not downgrade or move it.";
             return 0;

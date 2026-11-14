@@ -1971,7 +1971,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         std::snprintf(faltan_txt,sizeof(faltan_txt),"Faltan %u archivos de este juego (%.1f GB): la consola lo tiene registrado, pero los archivos no están. No se puede mover así. Reinstálalo o bórralo desde Configuración > Gestión de datos.",
             unsigned(game.faltan),double(game.bytes_faltan)/(1024.0*1024*1024));
         char restos_txt[300];
-        std::snprintf(restos_txt,sizeof(restos_txt),"Quedaron %.1f GB en el USB de un movimiento cancelado; el juego sigue completo en la SD. Se borran con Ayuda y opciones > Limpiar restos.",double(game.restos[2])/(1024.0*1024*1024));
+        std::snprintf(restos_txt,sizeof(restos_txt),"Quedaron %.1f GB en el USB de un movimiento cancelado; el juego sigue completo en la SD. Se borran con Ayuda y opciones > Tu USB > Reparar.",double(game.restos[2])/(1024.0*1024*1024));
         const char* hint=!game.homebrew_path.empty()?"Open this app or create a HOME shortcut.":
             (game.restos[2] && !game.faltan && (game.bytes[0]||game.bytes[1]))?restos_txt:
             game.faltan?faltan_txt:

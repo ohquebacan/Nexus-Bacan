@@ -14,6 +14,9 @@ struct UsbImportTitle {
     std::vector<FsRightsId> required_tickets,archived_tickets;
     UsbImportRegistration registration{UsbImportRegistration::Unknown};
     bool missing_tickets{};
+    // Nexus Bacán: la consola tiene este mismo elemento en la SD o la consola, en
+    // otra versión (por ejemplo, un USB que viene de otra consola).
+    bool otra_version{};u32 version_en_consola{};
 };
 struct UsbImportScan {
     u64 generation{};

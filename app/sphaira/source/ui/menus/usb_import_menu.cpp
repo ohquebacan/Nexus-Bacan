@@ -372,7 +372,7 @@ void PrepareForAnotherCard(std::shared_ptr<UsbImportScan> scan){
         static const char* resumen[]={
             "Listo: en la otra consola aparece para agregar. Conecta el USB ahí y elige Agregar.\n\nViajan el juego, su actualización y su DLC. Las partidas se quedan en cada consola.",
             "Probablemente comprado en la eShop de esta consola: su permiso solo sirve aquí. En la otra consola hay que instalarlo desde su archivo original.",
-            "En el USB solo hay restos de un movimiento cancelado. Si el juego está completo en la SD, muévelo otra vez al USB. Los restos se quitan en Tu USB › Limpiar restos."};
+            "En el USB solo hay restos de un movimiento cancelado. Si el juego está completo en la SD, muévelo otra vez al USB. Los restos se quitan en Tu USB › Reparar."};
         for(const auto base:orden){
             const auto& g=juegos[base];
             std::string partes=g.base?"juego":"";
@@ -412,7 +412,9 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     std::string details="Games ready: "+std::to_string(plan.summary.repairable_games)+"  /  "+std::to_string(counts.ready)+" items to verify\n\nNeed checking: "+std::to_string(plan.summary.blocked_games)+"  /  "+view::ReadyBreakdown(counts)+"\n\nOther items: "+view::OtherBreakdown(counts)+"\n\nBase games, updates and DLC are checked and repaired together as game families. Healthy USB members are included when another member needs repair. A missing or unsafe member blocks that family's changes. Native registrations are kept and newer installed versions are not downgraded. DLC items include DLC updates.\n\nYour USB game files and saves stay in place.";
     if(!scan->detail.empty())details+="\n\nScan details:\n"+scan->detail;
     // Nexus Bacán (maqueta 6): una fila por juego, con su estado en una etiqueta.
-    struct Familia{std::string nombre;int estado=4;bool juego{},act{},dlc{};std::string detalle;};
+    struct Familia{std::string nombre;int estado=4;bool juego{},act{},dlc{};std::string detalle;
+        // También en esta consola: lo que no está registrado es solo otra versión de lo que la consola ya tiene.
+        bool en_consola{},solo_versiones{true},tambien{};u32 v_usb{},v_consola{};bool hay_version{};};
     // estado: 0 listo, 1 falta permiso, 2 revisar, 3 ya está, 4 sin definir
     std::map<u64,Familia> familias;std::vector<u64> orden;
     for(const auto index:counts.order){
@@ -431,9 +433,17 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         else if(item.status==UsbImportStatus::Ready&&counts.selected[index])e=0;
         else if(item.status==UsbImportStatus::Ready)e=2;
         f.estado=std::min(f.estado,e);
+        if(item.status==UsbImportStatus::AlreadyRegistered&&item.registration==UsbImportRegistration::Native)f.en_consola=true;
+        else if(item.status==UsbImportStatus::Incomplete&&item.otra_version){
+            if(!f.hay_version||k==view::Kind::Update){f.v_usb=item.record.key.version;f.v_consola=item.version_en_consola;f.hay_version=true;}
+        }else if(item.status!=UsbImportStatus::AlreadyRegistered)f.solo_versiones=false;
         if(!f.detalle.empty())f.detalle+="\n\n";
         f.detalle+=ItemDetails(item,counts.selected[index],reason);
     }
+    // El juego está en la SD (o la consola) y también en el USB, con otra versión: un USB
+    // de otra consola, o una copia sin borrar y después una actualización. Es normal: aquí
+    // se juega desde la SD o la consola. No falta nada ni hay que borrar.
+    for(auto& [app,f]:familias)if(f.estado==2&&f.en_consola&&f.solo_versiones&&f.hay_version){f.tambien=true;f.estado=3;}
     size_t n[4]{};
     for(const auto app:orden)++n[std::min(familias[app].estado,3)];
     std::stable_sort(orden.begin(),orden.end(),[&](u64 a,u64 b){return familias[a].estado<familias[b].estado;});
@@ -450,7 +460,7 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         static const char* resumen[]={
             "Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.\n\nY: detalles, o borrarlo del USB.",
             "Probablemente se compró en la eShop de otra consola: su permiso está atado a esa consola. Instálalo aquí desde su archivo original.\n\nY muestra el detalle o lo borra del USB.",
-            "Falta algo de este juego en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: Ayuda y opciones › Tu USB › Limpiar restos.\n\nY muestra qué falta o lo borra del USB.",
+            "Falta algo de este juego en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: Ayuda y opciones › Tu USB › Reparar.\n\nY muestra qué falta o lo borra del USB.",
             "Ya está en esta consola. No hace falta hacer nada."};
         const int e=std::min(f.estado,3);
         // Lo que no se reconoce no es un juego que se pueda agregar: va solo al informe técnico (R).
@@ -458,6 +468,13 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         ReviewRow fila{f.nombre,(partes.empty()?std::string():partes+"  ·  ")+sub[e],f.detalle,pill[e],tono[e]};
         fila.icono=app;
         fila.resumen=resumen[e];
+        if(f.tambien){
+            char v[200];
+            std::snprintf(v,sizeof(v),"El USB trae la versión v%u y esta consola tiene la v%u.",unsigned(f.v_usb>>16),unsigned(f.v_consola>>16));
+            fila.subtitle=(partes.empty()?std::string():partes+"  ·  ")+"también en esta consola, con otra versión";
+            fila.resumen=std::string("Esta consola ya tiene este juego y se juega desde aquí. La copia del USB puede venir de otra consola o de copiar sin borrar: está bien así y no se toca.\n\n")+v+
+                " Si quieres esa versión aquí, instálala con Instalar.\n\nY: detalles.";
+        }
         if(e<=2)fila.borrar=app;   // no está en esta consola: se puede borrar del USB
         if(e==0)agregables.push_back({rows.size(),app});
         rows.push_back(std::move(fila));
@@ -476,7 +493,7 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         if(n[0]){panel=std::to_string(n[0])+(n[0]==1?" SE PUEDE\nAGREGAR":" SE PUEDEN\nAGREGAR");
             note="Se registran en esta consola con el permiso que viene en el USB. No se copia nada: siguen en el USB. Tus partidas de esta consola no cambian.";}
         else if(n[1]+n[2]){panel=std::to_string(n[1]+n[2])+" POR REVISAR";
-            note="Tienen algo incompleto en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: puedes borrar esos restos en Ayuda y opciones > Limpiar restos.";
+            note="Tienen algo incompleto en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: puedes borrar esos restos en Ayuda y opciones > Tu USB > Reparar.";
             if(n[1])note+=" Los que dicen NECESITA SU ARCHIVO: en la consola donde funcionan, usa Y Llevar a otra consola; si no se puede, instálalos desde su archivo original.";}
         else{panel="TODO\nEN ORDEN";note="Todo lo que hay en el USB ya aparece en esta consola. No hace falta hacer nada.";}
     }
