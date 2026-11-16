@@ -635,6 +635,12 @@ namespace ams::fssystem {
 
                                         /* Check that we processed the correct amount of data. */
                                         AMS_ASSERT(buffer_offset == cur_read_size);
+
+                                        /* The loop above already moved entry_idx past every entry it consumed */
+                                        /* (always at least one). Step back so the outer loop's increment lands */
+                                        /* on the first entry of the next chunk instead of skipping it; otherwise */
+                                        /* a read split across pooled buffer chunks decompresses the wrong bytes. */
+                                        --entry_idx;
                                     } else {
                                         /* Account for the gap from the previous entry. */
                                         required_access_physical_offset += entries[entry_idx].gap_from_prev;
