@@ -161,6 +161,71 @@ namespace ams::ldr {
             return false;
         }
 
+        /* OQB: los parches de am, del navegador y del USB 3.0 son los de
+           Atmosphere oficial, con su mismo mecanismo: van atados al module_id
+           exacto de cada programa, asi que solo se aplican sobre el binario que
+           upstream verifico. El fork de borntohonk los convertia en patrones con
+           rangos de version; el de am quedo solo en 22.0.0 y en 22.1.0 el
+           homebrew del Album tumbaba al menu HOME (2144-0001). */
+        consteval u8 ParseNybble(char c) {
+            AMS_ASSUME(('0' <= c && c <= '9') || ('A' <= c && c <= 'F') || ('a' <= c && c <= 'f'));
+            if ('0' <= c && c <= '9') {
+                return c - '0' + 0x0;
+            } else if ('A' <= c && c <= 'F') {
+                return c - 'A' + 0xA;
+            } else /* if ('a' <= c && c <= 'f') */ {
+                return c - 'a' + 0xa;
+            }
+        }
+
+        consteval ro::ModuleId ParseModuleId(const char *str) {
+            /* Parse a static module id. */
+            ro::ModuleId module_id = {};
+
+            size_t ofs = 0;
+            while (str[0] != 0) {
+                AMS_ASSUME(ofs < sizeof(module_id));
+                AMS_ASSUME(str[1] != 0);
+
+                module_id.data[ofs] = (ParseNybble(str[0]) << 4) | (ParseNybble(str[1]) << 0);
+
+                str += 2;
+                ofs++;
+            }
+
+            return module_id;
+        }
+
+        struct EmbeddedPatchEntry {
+            uintptr_t offset;
+            const void * const data;
+            size_t size;
+        };
+
+        struct EmbeddedPatch {
+            ro::ModuleId module_id;
+            size_t num_entries;
+            const EmbeddedPatchEntry *entries;
+        };
+
+        #include "ldr_embedded_usb_patches.inc"
+        #include "ldr_embedded_am_patches.inc"
+        #include "ldr_embedded_web_patches.inc"
+
+        void ApplyEmbeddedPatchList(const EmbeddedPatch *patches, size_t num_patches, const ro::ModuleId &module_id, uintptr_t mapped_nso, size_t mapped_size) {
+            for (size_t p = 0; p < num_patches; ++p) {
+                const auto &patch = patches[p];
+                if (std::memcmp(std::addressof(patch.module_id), std::addressof(module_id), sizeof(module_id)) == 0) {
+                    for (size_t i = 0; i < patch.num_entries; ++i) {
+                        const auto &entry = patch.entries[i];
+                        if (entry.offset + entry.size <= mapped_size) {
+                            std::memcpy(reinterpret_cast<void *>(mapped_nso + entry.offset), entry.data, entry.size);
+                        }
+                    }
+                }
+            }
+        }
+
     }
 
     void ApplyProgramPatchesToModule(ncm::ProgramId program_id, PatchModuleType module_type, const u8 *module_id_data, uintptr_t mapped_nso, size_t mapped_size) {
@@ -194,6 +259,13 @@ namespace ams::ldr {
                 static_cast<void>(TryApplyPatternPatch(target.patterns[i], mapped_nso, mapped_size));
             }
         }
+
+        /* Parches oficiales (ver arriba), igual que ApplyEmbeddedPatchesToModule de upstream. */
+        if (IsUsb30ForceEnabled()) {
+            ApplyEmbeddedPatchList(Usb30ForceEnablePatches, util::size(Usb30ForceEnablePatches), module_id, mapped_nso, mapped_size);
+        }
+        ApplyEmbeddedPatchList(AmDisableTeardownPatches, util::size(AmDisableTeardownPatches), module_id, mapped_nso, mapped_size);
+        ApplyEmbeddedPatchList(WebMemoryPatches, util::size(WebMemoryPatches), module_id, mapped_nso, mapped_size);
     }
 
     /* Apply IPS patches. */

@@ -491,20 +491,13 @@ namespace ams::ldr::exefs {
 
     constexpr inline PatchTarget PatchTargets[] = {
         /* program_id, module_type, match_module_id, module_id, patterns, num_patterns, requires_usb30_force_enabled, disable_flag, min_version, max_version */
-        { ncm::SystemProgramId::Am,        ModuleType::Main, false, {}, AmPatterns,   util::size(AmPatterns),                     false, EmbeddedPatchDisableFlag_None, hos::Version_22_0_0, hos::Version_Max },
+        /* OQB: am, usb y los applets del navegador van con los parches oficiales
+           (ldr_embedded_*_patches.inc, aplicados en ldr_patcher.cpp). */
         { ncm::SystemProgramId::Ns,        ModuleType::Main, false, {}, NsPatterns,   util::size(NsPatterns),                     false, EmbeddedPatchDisableFlag_None, hos::Version_9_0_0,  hos::Version_Max },
-        { ncm::SystemProgramId::Usb,       ModuleType::Main, false, {}, UsbPatterns,  util::size(UsbPatterns),                    true,  EmbeddedPatchDisableFlag_None, hos::Version_9_0_0,  hos::Version_Max },
         { ncm::SystemProgramId::Es,        ModuleType::Main, false, {}, EsPatterns,   util::size(EsPatterns),                     false, EmbeddedPatchDisableFlag_Es,   hos::Version_2_0_0,  hos::Version_Max },
         { ncm::SystemProgramId::Nifm,      ModuleType::Main, false, {}, NifmPatterns, util::size(NifmPatterns),                   false, EmbeddedPatchDisableFlag_Nifm, hos::Version_Min,    hos::Version_Max },
         { ncm::SystemProgramId::Nim,       ModuleType::Main, false, {}, NimPatterns,  util::size(NimPatterns),                    false, EmbeddedPatchDisableFlag_Nim,  hos::Version_Min,    hos::Version_Max },
         /* these are applets */
-        { ncm::SystemAppletId::OfflineWeb,  ModuleType::Main, false, {}, WebOfflinePatterns,       util::size(WebOfflinePatterns),       false, EmbeddedPatchDisableFlag_None, hos::Version_20_0_0, hos::Version_Max    },
-        { ncm::SystemAppletId::SystemWeb,   ModuleType::Main, false, {}, WebSystemOpenPatterns,    util::size(WebSystemOpenPatterns),    false, EmbeddedPatchDisableFlag_None, hos::Version_22_0_0, hos::Version_Max    },
-        { ncm::SystemAppletId::OpenWeb,     ModuleType::Main, false, {}, WebSystemOpenPatterns,    util::size(WebSystemOpenPatterns),    false, EmbeddedPatchDisableFlag_None, hos::Version_22_0_0, hos::Version_Max    },
-        { ncm::SystemAppletId::Web,         ModuleType::Main, false, {}, WebLibraryAppletPatterns, util::size(WebLibraryAppletPatterns), false, EmbeddedPatchDisableFlag_None, hos::Version_20_0_0, hos::Version_21_2_0 },
-        { ncm::SystemAppletId::Shop,        ModuleType::Main, false, {}, WebLibraryAppletPatterns, util::size(WebLibraryAppletPatterns), false, EmbeddedPatchDisableFlag_None, hos::Version_20_0_0, hos::Version_21_2_0 },
-        { ncm::SystemAppletId::LoginShare,  ModuleType::Main, false, {}, WebLibraryAppletPatterns, util::size(WebLibraryAppletPatterns), false, EmbeddedPatchDisableFlag_None, hos::Version_20_0_0, hos::Version_21_2_0 },
-        { ncm::SystemAppletId::WifiWebAuth, ModuleType::Main, false, {}, WebLibraryAppletPatterns, util::size(WebLibraryAppletPatterns), false, EmbeddedPatchDisableFlag_None, hos::Version_20_0_0, hos::Version_21_2_0 },
 
     };
 
