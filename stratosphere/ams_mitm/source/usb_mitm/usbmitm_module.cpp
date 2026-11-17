@@ -118,7 +118,11 @@ namespace ams::mitm::usb_storage {
         std::atomic<u64> g_unsigned_usb_headers_accepted{0};
 
         constexpr bool EnableContentStatusMonitor = true;
-        constexpr TimeSpan ContentMonitorBootDelay = TimeSpan::FromSeconds(10);
+        /* OQB: era 10 s. Al terminar esta espera Nexus arranca su trabajo de USB, y
+         * con 10 s chocaba con el arranque del menu HOME: a veces la consola se
+         * quedaba en el logo (1 de cada 4-5 arranques). Con 40 s el HOME ya esta
+         * arriba: 30 de 30 arranques limpios en la prueba del 16-nov-2026. */
+        constexpr TimeSpan ContentMonitorBootDelay = TimeSpan::FromSeconds(40);
         constexpr size_t StatusBufferSize = 0xC000;
         constexpr size_t LoaderTraceBufferSize = 0x20000;
         constexpr size_t NcmLaunchTraceBufferSize = 0x8000;
@@ -5363,6 +5367,58 @@ namespace ams::mitm::usb_storage {
 
     namespace {
 
+        /* OQB: registro del arranque del hilo principal de Nexus. Cada paso
+         * queda en /atmosphere/logs/oqb_arranque_nexus.txt con la hora; el del
+         * arranque anterior queda como .anterior.txt. Si un arranque se queda
+         * en el logo, dice hasta donde llego Nexus. */
+        namespace oqb_arranque {
+            constexpr const char Path[] = "/logs/oqb_arranque_nexus.txt";
+            constexpr const char Previous[] = "/logs/oqb_arranque_nexus.anterior.txt";
+            constinit s64 g_offset = 0;
+            constinit bool g_open = false;
+
+            void Open() {
+                static_cast<void>(mitm::fs::CreateAtmosphereSdDirectory("/logs"));
+                static char previous[4096];
+                u64 read = 0;
+                {
+                    FsFile old{};
+                    if (R_SUCCEEDED(mitm::fs::OpenAtmosphereSdFile(std::addressof(old), Path, FsOpenMode_Read))) {
+                        if (R_FAILED(fsFileRead(std::addressof(old), 0, previous, sizeof(previous), FsReadOption_None, std::addressof(read)))) read = 0;
+                        fsFileClose(std::addressof(old));
+                    }
+                }
+                static_cast<void>(mitm::fs::DeleteAtmosphereSdFile(Previous));
+                if (read > 0 && R_SUCCEEDED(mitm::fs::CreateAtmosphereSdFile(Previous, 0, 0))) {
+                    FsFile out{};
+                    if (R_SUCCEEDED(mitm::fs::OpenAtmosphereSdFile(std::addressof(out), Previous, FsOpenMode_Write | FsOpenMode_Append))) {
+                        static_cast<void>(fsFileWrite(std::addressof(out), 0, previous, read, FsWriteOption_Flush));
+                        fsFileClose(std::addressof(out));
+                    }
+                }
+                static_cast<void>(mitm::fs::DeleteAtmosphereSdFile(Path));
+                g_open = R_SUCCEEDED(mitm::fs::CreateAtmosphereSdFile(Path, 0, 0));
+                g_offset = 0;
+            }
+
+            void Log(const char *fmt, ...) __attribute__((format(printf, 1, 2)));
+            void Log(const char *fmt, ...) {
+                if (!g_open) return;
+                char line[160];
+                const int head = util::SNPrintf(line, sizeof(line), "%8" PRId64 " ms  ", os::ConvertToTimeSpan(os::GetSystemTick()).GetMilliSeconds());
+                std::va_list vl;
+                va_start(vl, fmt);
+                const int body = util::VSNPrintf(line + head, sizeof(line) - head - 1, fmt, vl);
+                va_end(vl);
+                size_t len = std::min<size_t>(sizeof(line) - 2, static_cast<size_t>(head + std::max(body, 0)));
+                line[len++] = '\n';
+                FsFile f{};
+                if (R_FAILED(mitm::fs::OpenAtmosphereSdFile(std::addressof(f), Path, FsOpenMode_Write | FsOpenMode_Append))) return;
+                if (R_SUCCEEDED(fsFileWrite(std::addressof(f), g_offset, line, len, FsWriteOption_Flush))) g_offset += len;
+                fsFileClose(std::addressof(f));
+            }
+        }
+
         void LoaderTracePublisherThreadFunction(void *) {
             hang_capture::RegisterCurrentThread(hang_capture::Publisher);
             /* Sole trace writer, started after the existing post-boot delay.
@@ -5409,11 +5465,14 @@ namespace ams::mitm::usb_storage {
 
         /* Wait until the SD and settings overlay are ready. */
         mitm::WaitInitialized();
+        oqb_arranque::Open();
+        oqb_arranque::Log("nexus: SD y ajustes listos");
 
         /* The optional usb-content KIP is the sole ams:usb provider when
          * explicitly selected. Do not register a second provider or acquire
          * usb:hs from this process in that mode. */
         if (IsExternalProviderSelected()) {
+            oqb_arranque::Log("nexus: proveedor externo, no se usa este");
             return;
         }
 
@@ -5428,6 +5487,7 @@ namespace ams::mitm::usb_storage {
         const bool homebrew_enabled = !content_enabled && IsEnabled();
         const bool service_enabled = homebrew_enabled || content_enabled;
             static_cast<void>(PublishContentSettingBridge(content_enabled));
+        oqb_arranque::Log("nexus: contenido=%d homebrew=%d", content_enabled ? 1 : 0, homebrew_enabled ? 1 : 0);
 
         /* This milestone is opt-in and does not alter normal boot behavior. */
         if (!homebrew_enabled && !content_enabled) {
@@ -5444,8 +5504,10 @@ namespace ams::mitm::usb_storage {
 
         // Optional module thread only; retries PSC startup for a bounded time.
         // Permanent failure quarantines USB without aborting normal Horizon.
+        oqb_arranque::Log("nexus: registrando energia (PSC)");
         const Result power_result = system_power::Initialize();
         if (R_FAILED(power_result)) g_last_module_result = power_result.GetValue();
+        oqb_arranque::Log("  energia r=0x%08X", power_result.GetValue());
 
         if (service_enabled) {
             InitializeVirtualSdReaper(); // Before any service can retain an app process.
@@ -5460,6 +5522,7 @@ namespace ams::mitm::usb_storage {
                 return;
             }
             os::StartThread(std::addressof(g_homebrew_service_thread));
+            oqb_arranque::Log("nexus: servicio ams:usb abierto");
         }
 
         if (content_enabled) {
@@ -5467,23 +5530,36 @@ namespace ams::mitm::usb_storage {
              * sole worker after Horizon initialization; EnsureUsbStarted is
              * serialized with ams:usb's Start handler by g_start_mutex. */
             os::SleepThread(ContentMonitorBootDelay);
+            oqb_arranque::Log("nexus: fin de la espera inicial");
+            bool oqb_esperando = false;
             for (;;) {
-            if (system_power::HasFailed()) break;
+            if (system_power::HasFailed()) { oqb_arranque::Log("nexus: energia fallida, sigo sin USB"); break; }
             const system_power::BackgroundActivity startup_activity;
-            if (!startup_activity) { os::SleepThread(TimeSpan::FromMilliSeconds(100)); continue; }
+            if (!startup_activity) {
+                if (!oqb_esperando) { oqb_arranque::Log("nexus: actividad en pausa (reposo), esperando"); oqb_esperando = true; }
+                os::SleepThread(TimeSpan::FromMilliSeconds(100)); continue;
+            }
             // R126: deliberately do not start the old forced-fatal diagnostic.
             // The independent kernel recorder is explicitly armed over the LAN.
             SetMonitorPhase(impl::MonitorProgress::Starting);
-            const auto trace_thread_result = os::CreateThread(std::addressof(g_trace_publisher_thread),
+            /* OQB: el publicador del registro de lanzamientos se queda apagado.
+             * Al arrancar abre su propia conexion con fsp-srv desde ams_mitm
+             * (que es el mitm de fsp-srv) justo cuando arranca el HOME, y en
+             * las pruebas el arranque se trababa en ese instante. Es solo
+             * diagnostico. */
+            constexpr bool OqbLoaderTracePublisher = false;
+            const Result trace_thread_result = OqbLoaderTracePublisher ? Result(os::CreateThread(std::addressof(g_trace_publisher_thread),
                 LoaderTracePublisherThreadFunction, nullptr, g_trace_publisher_thread_stack,
-                sizeof(g_trace_publisher_thread_stack), os::GetThreadCurrentPriority(os::GetCurrentThread()));
-            if (R_SUCCEEDED(trace_thread_result)) {
+                sizeof(g_trace_publisher_thread_stack), os::GetThreadCurrentPriority(os::GetCurrentThread()))) : Result(ResultSuccess());
+            if (OqbLoaderTracePublisher && R_SUCCEEDED(trace_thread_result)) {
                 os::StartThread(std::addressof(g_trace_publisher_thread));
             } else {
                 /* Optional diagnostics must not abort normal Horizon boot. */
                 g_last_module_result = trace_thread_result.GetValue();
             }
+            oqb_arranque::Log("nexus: iniciando USB");
             const auto detector_result = EnsureUsbStarted();
+            oqb_arranque::Log("  USB r=0x%08X", static_cast<Result>(detector_result).GetValue());
             if (R_FAILED(detector_result)) {
                 g_last_module_result = static_cast<Result>(detector_result).GetValue();
             }
@@ -5521,6 +5597,8 @@ namespace ams::mitm::usb_storage {
         }
 
         u32 mapped_title_refresh_countdown = 0;
+        oqb_arranque::Log("nexus: entrando al ciclo de estado");
+        bool oqb_primer_estado = true;
         while (true) {
             // USB requests have their own sleep admission. Do not hold a
             // background power lease while opening a fresh verified hierarchy.
@@ -5553,6 +5631,7 @@ namespace ams::mitm::usb_storage {
                 ApplyContentStatusRefreshCommand();
                 const Result status_result = WriteContentStatus();
                 RecordMonitorStatusResult(status_result);
+                if (oqb_primer_estado) { oqb_arranque::Log("nexus: primer estado escrito r=0x%08X", status_result.GetValue()); oqb_primer_estado = false; }
                 /* Do not publish the retired inferred-alias cache. Canonical
                  * title/content maps continue to be owned by NCM. */
                 if (g_content_launch_path_enabled.load(std::memory_order_acquire)) {
