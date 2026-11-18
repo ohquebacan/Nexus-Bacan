@@ -330,7 +330,7 @@ public:
     option::OptionString m_theme_path{INI_SECTION, "theme", DEFAULT_THEME_PATH};
     option::OptionBool m_theme_music{INI_SECTION, "theme_music", true};
     option::OptionBool m_show_ip_addr{INI_SECTION, "show_ip_addr", true};
-    option::OptionLong m_language{INI_SECTION, "language", 6}; // Nexus Bacán: español por defecto (0 = automático)
+    option::OptionLong m_language{INI_SECTION, "language", 0}; // Nexus Bacán: el idioma de la consola, como OQB Updater
     option::OptionString m_center_menu{INI_SECTION, "center_side_menu", "Nexus Manager"};
     option::OptionString m_left_menu{INI_SECTION, "left_side_menu", "FileBrowser"};
     option::OptionString m_right_menu{INI_SECTION, "right_side_menu", "Homebrew"};

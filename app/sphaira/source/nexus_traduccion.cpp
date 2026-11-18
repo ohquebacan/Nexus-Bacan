@@ -34,6 +34,48 @@ std::vector<std::pair<std::string, std::string>> g_fragmentos;
 std::unordered_map<std::string, std::string> g_cache;  // incluye los "sin traducción" como cadena vacía
 constexpr size_t CACHE_MAX = 4096;
 
+// Textos propios (TR). Se llena solo en Iniciar(), antes de que haya otros
+// hilos; después solo se lee, así TR se puede llamar desde cualquier hilo.
+std::vector<std::string> g_propio_textos;
+std::unordered_map<std::string_view, const char*> g_propio;
+
+// "\n" escrito en la tabla es un salto de línea de verdad
+void Saltos(std::string& t) {
+    size_t p = 0;
+    while ((p = t.find("\\n", p)) != std::string::npos) t.replace(p, 2, "\n");
+}
+
+void CargarPropio(const std::string& idioma) {
+    g_propio.clear();
+    g_propio_textos.clear();
+    if (idioma == "es") return;
+    FILE* f = std::fopen(("romfs:/i18n/nexus_propio_" + idioma + ".tsv").c_str(), "r");
+    if (!f) f = std::fopen("romfs:/i18n/nexus_propio_en.tsv", "r");
+    if (!f) return;
+    std::vector<std::pair<std::string, std::string>> pares;
+    char buf[4096];
+    while (std::fgets(buf, sizeof(buf), f)) {
+        std::string linea(buf);
+        while (!linea.empty() && (linea.back() == '\n' || linea.back() == '\r')) linea.pop_back();
+        if (linea.empty() || linea[0] == '#') continue;
+        const auto tab = linea.find('\t');
+        if (tab == std::string::npos) continue;
+        std::string es = linea.substr(0, tab), tr = linea.substr(tab + 1);
+        Saltos(es);
+        Saltos(tr);
+        pares.emplace_back(std::move(es), std::move(tr));
+    }
+    std::fclose(f);
+    // Primero todos los textos y después las vistas: así no se mueven al crecer.
+    g_propio_textos.reserve(pares.size() * 2);
+    for (auto& [es, tr] : pares) {
+        g_propio_textos.push_back(std::move(es));
+        g_propio_textos.push_back(std::move(tr));
+    }
+    for (size_t i = 0; i + 1 < g_propio_textos.size(); i += 2)
+        g_propio.emplace(std::string_view(g_propio_textos[i]), g_propio_textos[i + 1].c_str());
+}
+
 std::vector<std::string> Cortar(const std::string& s) {
     std::vector<std::string> out;
     size_t ini = 0, p;
@@ -158,6 +200,7 @@ void Iniciar() {
     const std::string ruta = "romfs:/i18n/nexus_bacan_" + idioma + ".tsv";
     // El romfs de la app se monta solo mientras se lee (igual que los temas).
     const bool montado = R_SUCCEEDED(romfsInit());
+    CargarPropio(idioma);
     FILE* f = std::fopen(ruta.c_str(), "r");
     if (!f) {
         if (montado) romfsExit();
@@ -186,3 +229,10 @@ void Iniciar() {
 }
 
 } // namespace sphaira::traduccion
+
+const char* TR(const char* es) {
+    using namespace sphaira::traduccion;
+    if (!es || g_propio.empty()) return es;
+    const auto it = g_propio.find(std::string_view(es));
+    return it == g_propio.end() ? es : it->second;
+}

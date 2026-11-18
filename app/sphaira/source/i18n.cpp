@@ -134,16 +134,18 @@ bool init(long index) {
 
     switch (setLanguage) {
         case SetLanguage_JA: lang_name = "ja"; break;
-        case SetLanguage_FR: lang_name = "fr"; break;
+        case SetLanguage_FR: case SetLanguage_FRCA: lang_name = "fr"; break;
         case SetLanguage_DE: lang_name = "de"; break;
         case SetLanguage_IT: lang_name = "it"; break;
-        case SetLanguage_ES: lang_name = "es"; break;
-        case SetLanguage_ZHCN: lang_name = "zh-CN"; break;
+        // Nexus Bacán: las variantes regionales usan el idioma base. Sin esto,
+        // una consola en Español (Latinoamérica) quedaba en inglés.
+        case SetLanguage_ES: case SetLanguage_ES419: lang_name = "es"; break;
+        case SetLanguage_ZHCN: case SetLanguage_ZHHANS: lang_name = "zh-CN"; break;
         case SetLanguage_KO: lang_name = "ko"; break;
         case SetLanguage_NL: lang_name = "nl"; break;
-        case SetLanguage_PT: lang_name = "pt"; break;
+        case SetLanguage_PT: case SetLanguage_PTBR: lang_name = "pt"; break;
         case SetLanguage_RU: lang_name = "ru"; break;
-        case SetLanguage_ZHTW: lang_name = "zh-TW"; break;
+        case SetLanguage_ZHTW: case SetLanguage_ZHHANT: lang_name = "zh-TW"; break;
         default: break;
     }
 

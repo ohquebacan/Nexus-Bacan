@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "nexus/manager.hpp"
+#include "nexus_traduccion.hpp"
 #include "nexus/index_repair_core.hpp"
 #include "nexus/safety.hpp"
 #include "nexus/homebrew.hpp"
@@ -687,7 +688,7 @@ static Result BorrarFamiliaUsbPasos(ui::ProgressBox* p,u64 app,BorradoUsb& out,i
         }
     }
     paso=5;R_UNLESS(encontrado,Invalid);
-    if(p)p->SetActionName("Borrando del USB");
+    if(p)p->SetActionName(TR("Borrando del USB"));
     /* Los archivos que sigue usando algún juego instalado (en la SD, el USB o la
        consola). La tabla de ubicaciones no sirve para esto: al quitar un juego
        del sistema sus entradas pueden quedar, y con ellas no se borraba nada. */
@@ -769,7 +770,7 @@ Result BorrarJuegoUsb(ui::ProgressBox* p,u64 app,BorradoUsb& out){
     R_TRY(nexus::CheckUsbMutationAllowed());
     {   // Lo mismo que HOME › Borrar programa: quita el juego del registro y del
         // HOME (también lo que tenga en la SD o la consola). Las partidas quedan.
-        if(p)p->SetActionName("Quitando el juego de esta consola");
+        if(p)p->SetActionName(TR("Quitando el juego de esta consola"));
         R_TRY(ns::Initialize());ON_SCOPE_EXIT(ns::Exit());
         R_TRY(nsDeleteApplicationCompletely(app));
         ns::InvalidateApplicationControlCache(app);

@@ -1,0 +1,536 @@
+# Nexus Bacán: textos propios (TR en el código). español<TAB>inglés. \n = salto de línea.
+# Un idioma sin tabla propia usa esta. Los espacios al principio y al final cuentan: las frases se arman por partes.
+Borrando del USB	Deleting from the USB
+Quitando el juego de esta consola	Removing the game from this console
+Las apps de la raíz de la SD son del sistema: el Álbum y Atmosphère las buscan ahí.	Apps in the root of the SD belong to the system: the Album and Atmosphère look for them there.
+\n\nNo se cambió nada.	\n\nNothing was changed.
+El HBmenu tiene que quedarse en la raíz de la SD: el Álbum y el acceso del HOME lo buscan ahí. Si se pasa al USB, el Álbum deja de abrir.	The HBmenu has to stay in the root of the SD: the Album and the HOME shortcut look for it there. If it goes to the USB, the Album stops opening.
+Este archivo es parte del sistema (Atmosphère, hekate o la configuración) y tiene que quedarse en la SD.	This file is part of the system (Atmosphère, hekate or the settings) and has to stay on the SD.
+Pesa muy poco para ser un port de un juego, así que probablemente es una app o herramienta. Esas tienen que quedarse en la SD: desde el USB pueden dejar de funcionar y casi no liberan espacio.\n\nNo se cambió nada.	It is too small to be a game port, so it is probably an app or tool. Those have to stay on the SD: from the USB they can stop working and they free almost no space.\n\nNothing was changed.
+Es una app o herramienta, no un juego: guarda y busca sus archivos en la SD y desde el USB puede dejar de funcionar. Al USB conviene pasar solo ports de juegos grandes.	It is an app or tool, not a game: it saves and looks for its files on the SD, and from the USB it can stop working. Only move large game ports to the USB.
+No se pudo terminar	Could not finish
+Solo se lee el cartucho: no se cambia nada.	The cartridge is only read: nothing is changed.
+Recomendado. Se instala igual que la copia completa y ocupa menos en la SD.	Recommended. It installs the same as the full copy and takes less space on the SD.
+Úsala si necesitas la imagen exacta, por ejemplo para otro programa.	Use it if you need the exact image, for example for another program.
+Desde ahí puedes pasarlas a la PC o instalarlas con Instalar > Tarjeta SD.	From there you can move them to the PC or install them with Install > SD card.
+Pasar a la PC	Move to PC
+El cartucho solo se lee: nunca se cambia. Antes de terminar, cada copia se comprueba completa. Se quita el certificado privado del cartucho.	The cartridge is only read: it is never changed. Before finishing, each copy is fully verified. The cartridge's private certificate is removed.
+PASAR A LA PC	MOVE TO PC
+Por cable o por Wi-Fi	By cable or Wi-Fi
+Copias de tu propio cartucho	Copies of your own cartridge
+Mira qué cartucho está puesto y cuánto ocupa.	See which cartridge is inserted and how much space it takes.
+Guarda una copia sin el espacio vacío del final: ocupa menos.	Save a copy without the empty space at the end: it takes less space.
+Guarda una copia del tamaño exacto del cartucho.	Save a copy the exact size of the cartridge.
+Abre la carpeta con las copias que ya guardaste.	Open the folder with the copies you already saved.
+No disponible	Not available
+Sin conectar	Not connected
+Falta el firmware	Firmware missing
+Error del disco	Drive error
+Memoria limitada: ábrela desde un juego	Limited memory: open it from a game
+¿Borrar 	Delete 
+?\n\nSe borran del USB el juego, sus actualizaciones y DLC (	?\n\nThe game, its updates and DLC are deleted from the USB (
+Ocultar la marca USB	Hide the USB badge
+Elige un grupo	Choose a group
+Revisando dónde está…	Checking where it is…
+Limpiar restos del USB\n\nHay %zu archivos (%.1f GB) de %zu juegos que se empezaron a mover al USB y se cancelaron.\n\nSolo se borran del USB. Cada uno de esos juegos tiene su copia completa en la SD o la consola, que no se toca. Lo que el sistema usa desde el USB y las copias completas nunca se borran.	Clean up USB leftovers\n\nThere are %zu files (%.1f GB) from %zu games that started moving to the USB and were cancelled.\n\nThey are only deleted from the USB. Each of those games has its full copy on the SD or the console, which is not touched. What the system uses from the USB and full copies are never deleted.
+Tus partidas no se tocaron.	Your saves were not touched.
+\n\nEstán en el USB (de otra consola o de antes) y esta consola todavía no los muestra. Se agregan sin copiar nada: siguen en el USB.	\n\nThey are on the USB (from another console or from before) and this console does not show them yet. They are added without copying anything: they stay on the USB.
+Mover varios al USB	Move several to the USB
+ archivo que usa	 file used by
+ archivos que usa	 files used by
+ otro juego.	 another game.
+No se pudieron crear los accesos. Probablemente el USB se desconectó; vuelve a intentarlo.	The shortcuts could not be created. The USB probably disconnected; try again.
+ en el USB. Tus partidas no se borran.	 on the USB. Your saves are not deleted.
+Cómo usar Nexus Bacán	How to use Nexus Bacán
+Mostrar, ocultar o actualizar la marca USB	Show, hide or refresh the USB badge
+El USB trae 	The USB has 
+ juego para agregar	 game to add
+ juegos para agregar	 games to add
+Quedaron %.1f GB en el USB de un movimiento cancelado; el juego sigue completo en la SD. Se borran con Ayuda y opciones > Tu USB > Reparar.	%.1f GB were left on the USB from a cancelled move; the game is still complete on the SD. Delete them with Help and options > Your USB > Repair.
+Ábrelos con el USB conectado. Sus partidas y ajustes están en el USB.	Open them with the USB connected. Their saves and settings are on the USB.
+Estos no se pudieron crear (probablemente ya tenían un acceso viejo; bórralo en Configuración y repite):\n	These could not be created (they probably already had an old shortcut; delete it in System Settings and try again):\n
+Reparar la biblioteca del USB	Repair the USB library
+Si un juego del USB no aparece o no abre	If a USB game does not show up or does not open
+Tu SD tiene 	Your SD has 
+No se pudo leer el USB. Probablemente no está conectado o no está listo: conéctalo y vuelve a intentarlo.	Could not read the USB. It is probably not connected or not ready: connect it and try again.
+ actualiza los íconos del HOME	 refreshes the HOME icons
+Faltan %u archivos de este juego (%.1f GB): la consola lo tiene registrado, pero los archivos no están. No se puede mover así. Reinstálalo o bórralo desde Configuración > Gestión de datos.	%u files of this game are missing (%.1f GB): the console has it registered, but the files are not there. It cannot be moved like this. Reinstall it or delete it from System Settings > Data Management.
+Moviendo el port 	Moving the port 
+Copiando el port 	Copying the port 
+a la SD	to the SD
+al USB	to the USB
+Moviendo %zu de %zu  ·  %s	Moving %zu of %zu  ·  %s
+Ocultar lo que no se puede mover: 	Hide what cannot be moved: 
+Sí	Yes
+No	No
+Buscando restos en el USB	Looking for leftovers on the USB
+Solo se lee; todavía no se borra nada	Read only; nothing is deleted yet
+Faltan archivos · %.1f GB no están	Missing files · %.1f GB not there
+Se detuvo antes de seguir con el próximo juego.	It stopped before going on to the next game.
+Se mueven el juego, su actualización y su DLC. La copia de 	The game, its update and its DLC are moved. The copy on 
+el USB	the USB
+la consola	the console
+la SD	the SD
+ se borra solo cuando la nueva está comprobada. Tus partidas no se mueven: siguen en la consola.	 is deleted only once the new one is verified. Your saves are not moved: they stay on the console.
+Ábrelo desde el menú HOME como siempre. Tus partidas siguen en la consola.	Open it from the HOME menu as always. Your saves stay on the console.
+  Elegir juegos	  Choose games
+ Ya viaja con el USB: en otra consola, Juegos del USB › Ports del USB crea su acceso.	 It now travels with the USB: on another console, USB games › USB ports creates its shortcut.
+Preparando para otra consola	Preparing for another console
+Creando accesos en el HOME	Creating shortcuts on HOME
+Los ports se quedan en el USB	The ports stay on the USB
+Moviendo juegos al USB	Moving games to the USB
+Revisa qué quedó a medias y te dice qué arreglar	Checks what was left half done and tells you what to fix
+Agregar ports del USB	Add ports from the USB
+Crea en esta consola el acceso de los ports del USB	Creates the shortcut for the USB ports on this console
+Esto se queda en la SD\n\n	This stays on the SD\n\n
+MÁS	MORE
+Íconos del menú HOME	HOME menu icons
+Desde el USB el menú HOME no puede leer su ícono ni abrirlo.\n\nNo se cambió nada.	From the USB, the HOME menu cannot read its icon or open it.\n\nNothing was changed.
+Se copia la carpeta completa del port y se crea un acceso nuevo en el HOME. Quedan las dos copias.	The whole port folder is copied and a new shortcut is created on HOME. Both copies are kept.
+ Tus partidas no se tocan.	 Your saves are not touched.
+Ya están en el menú HOME con la marca USB.	They are already on the HOME menu with the USB badge.
+No game files will be changed	No game files will be changed
+ También quedó listo para llevarlo a otra consola.	 It is also ready to take to another console.
+ Para llevarlo a otra consola, abre Tu USB › Llevar el USB a otra consola.	 To take it to another console, open Your USB › Take the USB to another console.
+Limpiar restos del USB	Clean up USB leftovers
+Actualizar los íconos	Refresh the icons
+Cómo mover un juego	How to move a game
+Cómo se usa, mover un juego, si algo no abre y versión	How to use it, moving a game, if something won't open, and version
+Revisar la conexión del USB	Check the USB connection
+Pasa archivos entre tu PC y la consola, por cable o Wi-Fi.	Move files between your PC and the console, by cable or Wi-Fi.
+Mira tu cartucho o guarda una copia.	See your cartridge or save a copy.
+Abre apps del USB y crea accesos en el HOME.	Open apps from the USB and create HOME shortcuts.
+Respalda tus partidas o restaura un respaldo.	Back up your saves or restore a backup.
+Revisa y administra mods de juegos.	Check and manage game mods.
+Guías, reparaciones y temas.	Guides, repairs and themes.
+Ahora no	Not now
+Este juego quedó en el USB la última vez. Conecta el USB para jugarlo o moverlo.	This game was left on the USB last time. Connect the USB to play it or move it.
+Es un port o una app empaquetada como juego: se queda en la SD, porque desde el USB el menú HOME no lo puede abrir.	It is a port or an app packaged as a game: it stays on the SD, because the HOME menu cannot open it from the USB.
+Salió del menú HOME, pero sus archivos siguen en el USB porque otro juego los usa. Si crees que no es así, prueba Ayuda y opciones › Tu USB › Reparar.	It left the HOME menu, but its files are still on the USB because another game uses them. If you think that's not the case, try Help and options › Your USB › Repair.
+ ya no está en el USB ni en el menú HOME.	 is no longer on the USB or the HOME menu.
+Si algo deja de abrir\n\n1. Abre un juego de la memoria de la consola. Si abre y los de la SD no, probablemente es la SD: revísala en la PC y, si puede ser falsa, pruébala con h2testw o F3.\n2. Si solo fallan los del USB, desconéctalo, vuelve a conectarlo y entra a Tu USB → Revisar la conexión. Un disco duro necesita su propia fuente de corriente.\n3. Si se queda en el logo de Nintendo, arranca sin el USB. Si así arranca, probablemente es el disco; si no, la SD o el pack.\n\nLa lista de qué juego está en el USB se guarda en la SD: si la SD falla, los del USB tampoco abren.\n\nPara pedir ayuda: OQB Updater → Nexus USB → Diagnóstico para soporte.	If something stops opening\n\n1. Open a game from the console's memory. If it opens and the SD ones don't, it is probably the SD: check it on the PC and, if it might be fake, test it with h2testw or F3.\n2. If only the USB ones fail, disconnect it, connect it again and go to Your USB → Check the connection. A hard drive needs its own power supply.\n3. If it gets stuck on the Nintendo logo, start without the USB. If it starts that way, it is probably the drive; if not, the SD or the pack.\n\nThe list of which game is on the USB is saved on the SD: if the SD fails, the USB ones don't open either.\n\nTo ask for help: OQB Updater → Nexus USB → Diagnostics for support.
+Acerca de Nexus Bacán	About Nexus Bacán
+Probablemente el USB se desconectó o la consola todavía tiene el juego registrado. Prueba Ayuda y opciones › Tu USB › Reparar y vuelve a intentarlo.	The USB probably disconnected or the console still has the game registered. Try Help and options › Your USB › Repair and try again.
+ Se detuvo antes de terminar; lo que quedó sigue sin usarse y se puede volver a limpiar.	 It stopped before finishing; what was left is still unused and can be cleaned up again.
+Es del sistema o una herramienta: se queda en la SD para que el Álbum y la app sigan funcionando.	It belongs to the system or is a tool: it stays on the SD so the Album and the app keep working.
+de restos de movimientos cancelados en el USB · se borran sin tocar tus juegos	of leftovers from cancelled moves on the USB · deleted without touching your games
+Las partidas y ajustes que estaban dentro de la carpeta del port también se pasaron.	The saves and settings that were inside the port folder were moved too.
+Se queda en la SD	Stays on the SD
+Cómo se usa\n\nInicio: la franja de abajo te avisa lo que haga falta y Y lo hace: agregar los juegos que trae el USB, limpiar restos o actualizar los íconos del HOME.\n\nTus juegos: X mueve el juego elegido y A abre más opciones. L y R cambian el filtro: Juegos (con los ports), SD, USB y Apps (herramientas).\n\nAgregar juegos del USB: A marca o desmarca cada juego; solo se agregan los marcados.\n\nInstalar: busca un NSP, NSZ, XCI o XCZ en la SD o el USB y elige dónde instalarlo. El archivo original se queda.\n\nArchivos: copia, corta, pega o borra en la SD y el USB. X abre las acciones.\n\nMás: pasar a la PC, cartuchos, homebrew, respaldos, mods y ayuda.\n\nB vuelve y + sale. No desconectes nada durante un traspaso.	How to use it\n\nHome: the strip at the bottom tells you what needs doing and Y does it: add the games the USB has, clean up leftovers or refresh the HOME icons.\n\nYour games: X moves the chosen game and A opens more options. L and R change the filter: Games (with ports), SD, USB and Apps (tools).\n\nAdd USB games: A checks or unchecks each game; only the checked ones are added.\n\nInstall: find an NSP, NSZ, XCI or XCZ on the SD or the USB and choose where to install it. The original file stays.\n\nFiles: copy, cut, paste or delete on the SD and the USB. X opens the actions.\n\nMore: move to PC, cartridges, homebrew, backups, mods and help.\n\nB goes back and + exits. Don't disconnect anything during a transfer.
+ ya está 	 is already 
+ ya tiene una copia 	 already has a copy 
+en la SD	on the SD
+en el USB	on the USB
+  ·  es lo que cabe en el USB	  ·  it's what fits on the USB
+  ·  los más pesados de la SD	  ·  the heaviest on the SD
+  ·  no lo abriste en las últimas 2 semanas	  ·  you haven't opened it in the last 2 weeks
+  ·  no los abriste en las últimas 2 semanas	  ·  you haven't opened them in the last 2 weeks
+MOVER EL PORT 	MOVE THE PORT 
+COPIAR EL PORT 	COPY THE PORT 
+A LA SD	TO THE SD
+AL USB	TO THE USB
+Juegos	Games
+Ports del USB\n\nEsta consola todavía no tiene acceso a 	USB ports\n\nThis console doesn't have a shortcut yet for 
+Borrar del USB	Delete from the USB
+Buscando ports en el USB	Looking for ports on the USB
+Solo se lee; todavía no se cambia nada	Read only; nothing is changed yet
+Revisando qué juegos conviene mover…	Checking which games are worth moving…
+Nada en este filtro	Nothing in this filter
+libres en la SD  ·  todo en orden	free on the SD  ·  all good
+El juego se abre igual	The game opens the same way
+Los juegos se abren igual	The games open the same way
+Se creó un acceso nuevo en el menú HOME. El acceso anterior se dejó: bórralo en Configuración cuando pruebes el nuevo.	A new shortcut was created on the HOME menu. The old shortcut was kept: delete it in System Settings once you try the new one.
+\nSe crea su acceso en el menú HOME. El port, sus partidas y ajustes se quedan en el USB.	\nIts shortcut is created on the HOME menu. The port, its saves and settings stay on the USB.
+Tu USB	Your USB
+, de OH! QUÉ BACÁN\n\nBasado en Nexus Manager 	, by OH! QUÉ BACÁN\n\nBased on Nexus Manager 
+ de TR4UNEXUS y en Sphaira (GPL).\n\nSe actualiza con OQB Updater: la app no busca actualizaciones por su cuenta y no cambia tu firmware ni tus ajustes.	 by TR4UNEXUS and on Sphaira (GPL).\n\nIt is updated with OQB Updater: the app doesn't check for updates on its own and doesn't change your firmware or your settings.
+También quedó listo para llevarlo a otra consola.	It is also ready to take to another console.
+También quedaron listos para llevarlos a otra consola.	They are also ready to take to another console.
+Esto se queda en la SD\n\nSu ID (	This stays on the SD\n\nIts ID (
+) no es el de un juego: probablemente es un port o una app empaquetada como juego. 	) is not a game's: it is probably a port or an app packaged as a game. 
+No cabe: en %s faltan %.1f GB. Libera espacio o elige otro destino. No se cambió nada.	It doesn't fit: %s is short by %.1f GB. Free up space or choose another destination. Nothing was changed.
+Agregar del USB	Add from USB
+Más pesados	Heaviest
+Por nombre	By name
+en la consola	on the console
+\n\nTambién puedes hacerlo después con Y Revisar USB en Tus juegos.	\n\nYou can also do it later with Y Check USB in Your games.
+Con casillas, ordenados por peso o por uso	With checkboxes, sorted by size or by use
+Conexión, reparar y otra consola	Connection, repair and another console
+Mover un juego al USB\n\n1. Entra a Tus juegos. Con L y R eliges el filtro; «SD» muestra lo que puedes pasar. Los ports se mueven igual.\n2. Elige el juego y pulsa X. Primero se revisa dónde está.\n3. Mira el espacio antes y después y pulsa A para moverlo.\n\nSe copia, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven. Al terminar, el juego queda listo para usarse también en tus otras consolas.\n\nPara otro destino o para quedarte con las dos copias, pulsa A en el juego.\n\nB detiene el traspaso: espera a que termine lo que se está escribiendo antes de sacar nada.	Move a game to the USB\n\n1. Go to Your games. L and R choose the filter; «SD» shows what you can move. Ports move the same way.\n2. Choose the game and press X. First it checks where it is.\n3. Look at the space before and after and press A to move it.\n\nIt is copied, the copy is verified and only then deleted from the SD. Your saves are not moved. When it finishes, the game is also ready to use on your other consoles.\n\nFor another destination or to keep both copies, press A on the game.\n\nB stops the transfer: wait for what is being written to finish before unplugging anything.
+Sin archivos instalados	No installed files
+este juego	this game
+estos 2 juegos	these 2 games
+estos 3 juegos	these 3 games
+Revisando los juegos de la SD	Checking the games on the SD
+Solo se lee; todavía no se mueve nada	Read only; nothing is moved yet
+Agregar juegos del USB	Add games from the USB
+Los que trae el USB de otra consola o de antes	The ones the USB brings from another console or from before
+app del USB	USB app
+app o herramienta	app or tool
+juego	game
+A LA CONSOLA	TO THE CONSOLE
+Página 	Page 
+ de 	 of 
+Usa L o R para ver otro filtro.	Use L or R to see another filter.
+Se recuerda para la próxima vez	Remembered for next time
+Como están	As they are
+No hay restos en el USB	No leftovers on the USB
+Ningún juego tiene archivos a medias en el USB.	No game has half-copied files on the USB.
+Lo estás jugando  ·  ciérralo para moverlo	You're playing it  ·  close it to move it
+Conecta el USB y te digo qué juegos mover.	Connect the USB and I'll tell you which games to move.
+No se pudo revisar el USB\n\nProbablemente el USB no está conectado o no se pudo leer la tabla de ubicaciones. Conéctalo y vuelve a intentar. No se borró nada.	Could not check the USB\n\nThe USB is probably not connected or the location table could not be read. Connect it and try again. Nothing was deleted.
+Se copian el juego, su actualización y su DLC. Quedan las dos copias. Tus partidas no se tocan.	The game, its update and its DLC are copied. Both copies are kept. Your saves are not touched.
+Moviendo %s al USB pasas de %.1f a %.1f GB libres en la SD	Moving %s to the USB takes you from %.1f to %.1f GB free on the SD
+%.1f GB de movimientos cancelados	%.1f GB from cancelled moves
+Cómo se usa y versión	How to use it and version
+ juego que no está	 game that isn't
+ juegos que no están	 games that aren't
+ en esta consola · se agregan sin copiar nada	 on this console · added without copying anything
+Esto es lo que encontré	This is what I found
+No quedó nada a medias	Nothing was left half done
+ no se movió y sigue completo en la SD.	 was not moved and is still complete on the SD.
+%zu instalación se cortó	%zu installation was cut off
+%zu instalaciones se cortaron	%zu installations were cut off
+Un USB, varias consolas	One USB, several consoles
+Se borraron %zu archivos y se liberaron %.1f GB en el USB.	%zu files were deleted and %.1f GB were freed on the USB.
+Se movieron %zu de %zu juegos (%.1f GB liberados en la SD). 	%zu of %zu games were moved (%.1f GB freed on the SD). 
+Faltan archivos\n\nLa consola tiene registrado %s, pero faltan %u archivos (%.1f GB). Si se intenta mover, falla a mitad.\n\nReinstálalo desde tu respaldo, o bórralo en Configuración > Gestión de datos y vuelve a instalarlo. No se cambió nada.	Missing files\n\nThe console has %s registered, but %u files are missing (%.1f GB). If you try to move it, it fails halfway.\n\nReinstall it from your backup, or delete it in System Settings > Data Management and install it again. Nothing was changed.
+Tus partidas siguen en la consola.	Your saves stay on the console.
+A este juego le faltan archivos: reinstálalo antes de moverlo. No se cambió nada.	This game is missing files: reinstall it before moving it. Nothing was changed.
+Se mueve la carpeta completa del port y se crea un acceso nuevo en el HOME. Lo de origen se borra solo cuando la copia está comprobada.	The whole port folder is moved and a new shortcut is created on HOME. The original is deleted only once the copy is verified.
+Limpiando restos del USB	Cleaning up USB leftovers
+No saques el USB	Don't unplug the USB
+\n\nTus partidas no se borran: si lo vuelves a instalar, sigues donde ibas.	\n\nYour saves are not deleted: if you install it again, you continue where you left off.
+Todos los juegos de la SD con su casilla, cuánto pesan y hace cuánto no los abres.\n\nOrdénalos por peso o por uso, marca uno por uno o en lote, y mira cuánto cabe en el USB antes de moverlos.	All the games on the SD with their checkbox, how much they weigh and how long since you opened them.\n\nSort them by size or by use, check them one by one or in bulk, and see how much fits on the USB before moving them.
+ Lo que tiene en 	 What it has on 
+) también se borra.	) is also deleted.
+juegos	games
+, pero no se terminó. 	, but it didn't finish. 
+No se borró nada del USB. 	Nothing was deleted from the USB. 
+Si algo deja de abrir	If something stops opening
+TUS JUEGOS	YOUR GAMES
+Carpetas de la PC para instalar desde la red	PC folders to install from the network
+Revisando qué hace falta reparar	Checking what needs repairing
+En el USB · conéctalo para jugarlo	On the USB · connect it to play
+Todos los ports del USB ya tienen su acceso en esta consola.	All the USB ports already have their shortcut on this console.
+No hay ports en el USB.\n\nLos ports que mueves al USB con Nexus aparecen aquí en cualquier consola.	There are no ports on the USB.\n\nThe ports you move to the USB with Nexus show up here on any console.
+No cabe en el destino. Libera espacio y vuelve a intentarlo. No se cambió nada.	It doesn't fit at the destination. Free up space and try again. Nothing was changed.
+No se cambió nada.	Nothing was changed.
+El USB tiene 	The USB has 
+ libres: no cabe ningún juego de la SD. Libera espacio en el USB.	 free: no game from the SD fits. Free up space on the USB.
+Es un acceso directo a un port: se mueve el port, no un juego instalado. Tus partidas no se tocan.	It is a shortcut to a port: the port is moved, not an installed game. Your saves are not touched.
+No hay juegos para proponer: los de la SD los abriste hace poco. Elige en Tus juegos.	No games to suggest: you opened the ones on the SD recently. Choose in Your games.
+%.1f GB de restos en el USB	%.1f GB of leftovers on the USB
+Mostrar la marca USB	Show the USB badge
+La marca USB en los juegos	The USB badge on games
+Conecta el USB\n\nPara mover juegos hace falta el USB conectado. No se cambió nada.	Connect the USB\n\nThe USB has to be connected to move games. Nothing was changed.
+), y desaparece del menú HOME.	), and it disappears from the HOME menu.
+ necesita su archivo original	 needs its original file
+ necesitan su archivo original	 need their original file
+ (probablemente comprados en la eShop de otra consola).	 (probably bought on another console's eShop).
+Los juegos siguen completos en la SD o la consola.	The games are still complete on the SD or the console.
+Cambia los colores de la app	Change the app's colors
+Herramientas y apps del sistema que se quedan en la SD. En el filtro Apps se siguen viendo.	Tools and system apps that stay on the SD. They still show in the Apps filter.
+Liberaste %.1f GB en el USB	You freed %.1f GB on the USB
+Llevar el USB a otra consola	Take the USB to another console
+Qué juegos del USB pueden usarse en otra consola	Which USB games can be used on another console
+Este USB trae juegos para agregar\n\nSe pueden agregar: 	This USB has games to add\n\nCan be added: 
+La SD pasó de %.1f a %.1f GB libres. %s desde el HOME, con el USB conectado.	The SD went from %.1f to %.1f GB free. %s from HOME, with the USB connected.
+Falta un archivo, no tiene el tamaño correcto o no se puede leer: 	A file is missing, has the wrong size or can't be read: 
+Todo en orden	All good
+ está abierto ahora\n\nCiérralo desde el menú HOME y vuelve a abrir Nexus Bacán para moverlo.	 is open right now\n\nClose it from the HOME menu and open Nexus Bacán again to move it.
+Agregar 1 juego	Add 1 game
+ juegos	 games
+lista para reparar	ready to repair
+sin elegir	not chosen
+Lo que no abres hace más de 1 mes	Not opened in over 1 month
+port con su carpeta en el USB	port with its folder on the USB
+LISTO PARA VIAJAR	READY TO TRAVEL
+Esta consola ya tiene una versión más nueva. Esta versión del USB, más vieja, no se usa.	This console already has a newer version. This older USB version is not used.
+ no se pudo agregar: está en Detalles.	 could not be added: see Details.
+ no se pudieron agregar: están en Detalles.	 could not be added: see Details.
+La copia del USB de 	The USB copy of 
+ ya no está.	 is gone.
+El juego sigue en esta consola.	The game stays on this console.
+No se pudo revisar el USB.	Could not check the USB.
+No se cambió nada. Probablemente el USB se desconectó: conéctalo y vuelve a intentarlo.	Nothing was changed. The USB probably disconnected: connect it and try again.
+Revisando qué puede viajar	Checking what can travel
+actualización	update
+ + actualización	 + update
+Probablemente se compró en la eShop de otra consola: su permiso está atado a esa consola. Instálalo aquí desde su archivo original.\n\nY muestra el detalle o lo borra del USB.	It was probably bought on another console's eShop: its permission is tied to that console. Install it here from its original file.\n\nY shows the details or deletes it from the USB.
+Juegos del USB	USB games
+Se marcaron %zu de %zu  ·  %s (%.1f GB) no cabe con lo demás	%zu of %zu checked  ·  %s (%.1f GB) doesn't fit with the rest
+No cabe en el USB\n\nDesmarca alguno y vuelve a intentar. No se cambió nada.	It doesn't fit on the USB\n\nUncheck some and try again. Nothing was changed.
+Ya hay registrada otra versión de esto, o en un lugar que no es compatible. Para cambiarla, usa Instalar: la reparación no baja de versión ni lo mueve.	Another version of this is already registered, or in a place that isn't compatible. To change it, use Install: the repair doesn't downgrade or move it.
+%zu %s en la SD  ·  %.0f GB	%zu %s on the SD  ·  %.0f GB
+Si alguno no abre, reinicia la consola una vez.	If any doesn't open, restart the console once.
+Los propuestos	The suggested ones
+hace 1 año	1 year ago
+ años	 years ago
+No hay ningún juego marcado. Marca con A los que quieras mover, o usa Y para marcar en lote.	No game is checked. Check with A the ones you want to move, or use Y to check in bulk.
+Esta consola tiene registrado algo de este grupo que no está completo en el USB. Restaura lo que falta desde tu respaldo original antes de reparar.	This console has something from this group registered that isn't complete on the USB. Restore what's missing from your original backup before repairing.
+Las rutas del USB no coinciden con el contenido de este juego o pasan el límite seguro. Restaura el respaldo correcto o arregla la instalación antes de reparar.	The USB paths don't match this game's content or exceed the safe limit. Restore the right backup or fix the installation before repairing.
+Listo para comprobar y reparar junto con las actualizaciones y el DLC de este juego en el USB. Se reutilizan los archivos que ya están en el USB.	Ready to check and repair together with this game's updates and DLC on the USB. The files already on the USB are reused.
+No entra en esta reparación: puede tener prioridad una versión más nueva o lo que ya está en la SD o la consola.	Not part of this repair: a newer version or what is already on the SD or the console may take priority.
+Por sí solo está listo, pero todo su grupo tiene que pasar la revisión antes de reparar cualquier parte.	On its own it is ready, but its whole group has to pass the check before any part is repaired.
+le falta su permiso	is missing its permission
+Falta algo de este juego en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: Ayuda y opciones › Tu USB › Reparar.\n\nY muestra qué falta o lo borra del USB.	Something from this game is missing on the USB, often leftovers from a cancelled move. If the game is complete on the SD, nothing happens: Help and options › Your USB › Repair.\n\nY shows what's missing or deletes it from the USB.
+ archivo que esta consola lee del USB o que usa otro juego del USB.	 file that this console reads from the USB or that another USB game uses.
+ archivos que esta consola lee del USB o que usa otro juego del USB.	 files that this console reads from the USB or that another USB game uses.
+Esta consola ya tiene este juego y se juega desde aquí. La copia del USB puede venir de otra consola o de copiar sin borrar: está bien así y no se toca.\n\n	This console already has this game and plays it from here. The USB copy may come from another console or from copying without deleting: that's fine and it isn't touched.\n\n
+Ya está en esta consola. No hace falta hacer nada.	It's already on this console. Nothing needs to be done.
+Borrar copia del USB	Delete USB copy
+Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.\n\nY: detalles, o borrarlo del USB.	It is registered on this console with its permission, which comes on the USB. Nothing is copied: the game stays on the USB.\n\nA checks or unchecks it. Your saves on this console don't change.\n\nY: details, or delete it from the USB.
+Su archivo de datos cambió o no se puede leer. Revisa el USB otra vez.	Its data file changed or can't be read. Check the USB again.
+\n\nY: detalles o borrar la copia del USB.	\n\nY: details or delete the USB copy.
+Elegir qué mover	Choose what to move
+Esta misma versión ya está registrada con otro contenido. Reinstálalo desde tu respaldo original.	This same version is already registered with other content. Reinstall it from your original backup.
+Los archivos están, pero a esta consola le falta su permiso. En la consola donde el juego funciona, usa Llevar el USB a otra consola. Si no tienes esa consola, reinstálalo desde tu respaldo original.	The files are there, but this console is missing its permission. On the console where the game works, use Take the USB to another console. If you don't have that console, reinstall it from your original backup.
+ POR REVISAR	 TO CHECK
+¿Borrar la copia del USB de 	Delete the USB copy of 
+?\n\nSe borran del USB sus archivos (hasta 	?\n\nIts files are deleted from the USB (up to 
+). El juego sigue en esta consola y se juega igual que ahora.\n\nSi usabas esta copia en otra consola, allá ya no va a estar. Tus partidas no se borran.	). The game stays on this console and plays the same as now.\n\nIf you used this copy on another console, it won't be there anymore. Your saves are not deleted.
+Listo: en la otra consola aparece para agregar. Conecta el USB ahí y elige Agregar.\n\nViajan el juego, su actualización y su DLC. Las partidas se quedan en cada consola.	Done: it shows up to add on the other console. Connect the USB there and choose Add.\n\nThe game, its update and its DLC travel. Saves stay on each console.
+Todo lo que dice LISTO PARA VIAJAR aparece en la otra consola para agregar: conecta el USB ahí, abre Nexus Bacán y elige Agregar.	Everything marked READY TO TRAVEL shows up to add on the other console: connect the USB there, open Nexus Bacán and choose Add.
+Esta consola tiene la 	This console has 
+ de esto y el USB trae la 	 of this and the USB has 
+\n\nNo se repara el grupo: 	\n\nThe group is not repaired: 
+Ninguno en la SD	None on the SD
+Están sus datos, su registro en el HOME, su ruta al USB y su permiso. Se comprueba junto con el resto de su grupo si algo necesita reparación.	Its data, its HOME record, its USB path and its permission are there. It is checked together with the rest of its group in case something needs repair.
+ Los que dicen NECESITA SU ARCHIVO: en la consola donde funcionan, usa Y Llevar a otra consola; si no se puede, instálalos desde su archivo original.	 The ones marked NEEDS ITS FILE: on the console where they work, use Y Take to another console; if that's not possible, install them from their original file.
+Los ports con acceso directo (FIFA Street, Sheep Raider…) viajan dentro del USB con sus partidas y ajustes.\n\nA busca los que esta consola todavía no tiene y les crea el acceso en el HOME.	Ports with a shortcut (FIFA Street, Sheep Raider…) travel inside the USB with their saves and settings.\n\nA finds the ones this console doesn't have yet and creates their shortcut on HOME.
+. La del USB se queda en el USB; para usarla aquí, instálala con Instalar.	. The USB one stays on the USB; to use it here, install it with Install.
+TODO\nEN ORDEN	ALL\nGOOD
+Todo lo que hay en el USB ya aparece en esta consola. No hace falta hacer nada.	Everything on the USB already shows on this console. Nothing needs to be done.
+EN LA SD	ON THE SD
+LOS DEMÁS	THE REST
+ ya no está en el USB.	 is no longer on the USB.
+hay que revisarlo	needs checking
+En el USB solo hay restos de un movimiento cancelado. Si el juego está completo en la SD, muévelo otra vez al USB. Los restos se quitan en Tu USB › Reparar.	On the USB there are only leftovers from a cancelled move. If the game is complete on the SD, move it to the USB again. The leftovers are removed in Your USB › Repair.
+Todavía no se puede agregar sin riesgo. Lee el motivo de abajo antes de volver a intentar.	It can't be added safely yet. Read the reason below before trying again.
+Se registran en esta consola con el permiso que viene en el USB. No se copia nada: siguen en el USB. Tus partidas de esta consola no cambian.	They are registered on this console with the permission that comes on the USB. Nothing is copied: they stay on the USB. Your saves on this console don't change.
+ SE PUEDE\nAGREGAR	 CAN BE\nADDED
+ SE PUEDEN\nAGREGAR	 CAN BE\nADDED
+Falta el juego base en el USB y tampoco está en la SD o la consola. Restaura primero el juego base desde tu respaldo original.	The base game is missing on the USB and isn't on the SD or the console either. First restore the base game from your original backup.
+ del USB?\n\nSe borran sus archivos: el juego, sus actualizaciones y DLC. Esta consola no lo tiene, así que el menú HOME no cambia.\n\nTus partidas no se borran.	 from the USB?\n\nIts files are deleted: the game, its updates and DLC. This console doesn't have it, so the HOME menu doesn't change.\n\nYour saves are not deleted.
+Ya están en el menú HOME con la marca USB. Si alguno no abre, reinicia la consola una vez.	They are already on the HOME menu with the USB badge. If any doesn't open, restart the console once.
+Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.	It is registered on this console with its permission, which comes on the USB. Nothing is copied: the game stays on the USB.\n\nA checks or unchecks it. Your saves on this console don't change.
+Ver qué puede viajar	See what can travel
+No hay nada marcado	Nothing is checked
+Le falta su permiso: reinstálalo desde tu respaldo original. Esta consola no lo tiene y el USB no guarda uno que sirva.	It is missing its permission: reinstall it from your original backup. This console doesn't have it and the USB doesn't keep a usable one.
+Después	Later
+%zu se pueden agregar  ·  %zu no  ·  %zu ya están	%zu can be added  ·  %zu can't  ·  %zu already are
+No cabe en el USB\n\n%s ocupa %.1f GB y en el USB solo quedan %.1f GB para lo que marques (ya marcaste %.1f GB y se deja 1 GB libre).\n\nPara moverlo, desmarca otro juego hasta hacerle lugar, o libera espacio en el USB. No se marcó.	It doesn't fit on the USB\n\n%s takes %.1f GB and the USB only has %.1f GB left for what you check (you already checked %.1f GB and 1 GB is kept free).\n\nTo move it, uncheck another game to make room, or free up space on the USB. It was not checked.
+también en esta consola, con otra versión	also on this console, with another version
+Esto del USB ya está bien. Se incluye para que el juego, sus actualizaciones y su DLC se reparen juntos.	This from the USB is already fine. It is included so the game, its updates and its DLC are repaired together.
+Esto ya está registrado en esta consola. Su registro actual se queda.	This is already registered on this console. Its current record stays.
+Borrando la copia del USB	Deleting the USB copy
+Probablemente el USB se desconectó o el juego volvió a esta consola. Abre otra vez Juegos del USB y prueba de nuevo.	The USB probably disconnected or the game came back to this console. Open USB games again and try again.
+Sus datos no son compatibles, son demasiado grandes o apuntan a un archivo que no coincide.	Its data isn't compatible, is too large or points to a file that doesn't match.
+ DE 	 OF 
+Se marcaron %zu de %zu  ·  los otros %zu no caben en el USB	%zu of %zu checked  ·  the other %zu don't fit on the USB
+Marcar en lote	Check in bulk
+Ports del USB	USB ports
+Crea en esta consola el acceso de los ports que están en el USB	Creates the shortcut on this console for the ports that are on the USB
+El juego base no está en esta consola y su copia del USB todavía no se puede agregar. Instala o repara primero el juego base.	The base game isn't on this console and its USB copy can't be added yet. Install or repair the base game first.
+Lo que no abres hace más de 6 meses	Not opened in over 6 months
+Le falta su permiso: el que trae el USB no sirve o es de otra consola. Reinstálalo desde tu respaldo original.	It is missing its permission: the one on the USB doesn't work or belongs to another console. Reinstall it from your original backup.
+ días	 days ago
+No hay juegos en la SD para mover	No games on the SD to move
+No se va a agregar. A lo vuelve a marcar.	It won't be added. A checks it again.
+Su carpeta, sus partidas y ajustes ya están en el USB. En la otra consola: Juegos del USB › Ports del USB le crea el acceso en el HOME.	Its folder, its saves and settings are already on the USB. On the other console: USB games › USB ports creates its shortcut on HOME.
+Están su registro y su permiso, pero falta o está dañado su ícono del HOME. Se comprueba todo el grupo antes de rehacerlo.	Its record and its permission are there, but its HOME icon is missing or damaged. The whole group is checked before redoing it.
+Llenar el USB con los más pesados	Fill the USB with the heaviest
+Lo que más espacio libera en la SD	What frees the most space on the SD
+Se marcaron %zu %s  ·  %.1f GB	%zu %s checked  ·  %.1f GB
+\nArchivo de datos: 	\nData file: 
+Tienen algo incompleto en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: puedes borrar esos restos en Ayuda y opciones > Tu USB > Reparar.	They have something incomplete on the USB, often leftovers from a cancelled move. If the game is complete on the SD, nothing happens: you can delete those leftovers in Help and options > Your USB > Repair.
+Informe técnico	Technical report
+Todo listo para viajar	All ready to travel
+otra versión que la de esta consola	a different version from this console's
+ se puede agregar	 can be added
+ se pueden agregar	 can be added
+%.1f GB marcados de %.1f GB que caben en el USB	%.1f GB checked of %.1f GB that fit on the USB
+Hay más de un archivo de datos para esta misma versión. Reinstálalo desde tu respaldo original.	There is more than one data file for this same version. Reinstall it from your original backup.
+HACE MÁS DE 6 MESES	OVER 6 MONTHS AGO
+SIN REGISTRO DE USO	NO USE RECORD
+Se marca de mayor a menor hasta llenar lo que cabe	Checks from largest to smallest until what fits is full
+se incluye para reparar el grupo	included to repair the group
+ya está en esta consola	already on this console
+No se pudieron guardar algunos permisos. Probablemente el USB se desconectó: vuelve a abrir esta pantalla para reintentar.	Some permissions could not be saved. The USB probably disconnected: open this screen again to retry.
+ Si quieres esa versión aquí, instálala con Instalar.\n\nY: detalles o borrar la copia del USB.	 If you want that version here, install it with Install.\n\nY: details or delete the USB copy.
+Juego	Game
+Actualización	Update
+%zu juegos  ·  %.1f GB  ·  caben %zu (%.1f GB)	%zu games  ·  %.1f GB  ·  %zu fit (%.1f GB)
+SE PUEDE AGREGAR	CAN BE ADDED
+NECESITA SU ARCHIVO	NEEDS ITS FILE
+YA ESTÁ	ALREADY HERE
+SOLO AQUÍ	ONLY HERE
+Esto está instalado en la SD o la consola, pero incompleto, en conflicto o sin su permiso. Usa Instalar o Mover al USB; la reparación del USB no cambia lo que está en la SD o la consola.	This is installed on the SD or the console, but incomplete, conflicting or missing its permission. Use Install or Move to USB; the USB repair doesn't change what is on the SD or the console.
+El USB trae la versión v%u y esta consola tiene la v%u.	The USB has version v%u and this console has v%u.
+No se borró nada:	Nothing was deleted:
+ ya no quedaban archivos suyos en el USB.	 had no files left on the USB.
+Los datos de este juego en la consola pasan el tamaño seguro para repararlo. Usa Instalar.	This game's data on the console exceeds the safe size to repair it. Use Install.
+NADA QUE\nAGREGAR	NOTHING TO\nADD
+Probablemente comprado en la eShop de esta consola: su permiso solo sirve aquí. En la otra consola hay que instalarlo desde su archivo original.	Probably bought on this console's eShop: its permission only works here. On the other console it has to be installed from its original file.
+Esto sirve para juegos que ya están instalados en el USB, por ejemplo desde otra SD o consola. Para archivos NSP, NSZ, XCI o XCZ usa Instalar.	This is for games that are already installed on the USB, for example from another SD or console. For NSP, NSZ, XCI or XCZ files use Install.
+¿Agregar 	Add 
+ juego al HOME?\n\n	 game to HOME?\n\n
+ juegos al HOME?\n\n	 games to HOME?\n\n
+Primero se comprueban los archivos del USB y se respaldan los registros de esta consola. No se copia ni se borra ningún juego ni partida. Lo que no esté completo se salta y aparece en el reporte.\n\nNo saques la SD ni el USB. Si al terminar alguno no abre, reinicia la consola una vez.	First the USB files are checked and this console's records are backed up. No game or save is copied or deleted. Anything that isn't complete is skipped and shows in the report.\n\nDon't remove the SD or the USB. If any doesn't open when it finishes, restart the console once.
+\n\nContenido que no se reconoce: 	\n\nUnrecognized content: 
+ (no se muestra en la lista).	 (not shown in the list).
+se agrega sin copiar nada y se juega desde el USB	added without copying anything and played from the USB
+probablemente comprado en la eShop de otra consola: A para ver qué hacer	probably bought on another console's eShop: A to see what to do
+falta algo en el USB: A para ver qué	something is missing on the USB: A to see what
+ya aparece en esta consola	already shows on this console
+\nVersión: 	\nVersion: 
+Esta parte del grupo ya está completa en la SD o la consola, con su permiso. Se queda como está.	This part of the group is already complete on the SD or the console, with its permission. It stays as it is.
+hay archivos, pero ningún juego que se pueda leer	there are files, but no game that can be read
+no hay juegos instalados en el USB	there are no games installed on the USB
+No se copió ni se borró ningún juego ni partida.	No game or save was copied or deleted.
+A esta parte del grupo en la SD o la consola le falta su permiso. Restáurala con tu instalador o respaldo original antes de reparar.	This part of the group on the SD or the console is missing its permission. Restore it with your original installer or backup before repairing.
+ELEGIR QUÉ MOVER	CHOOSE WHAT TO MOVE
+ listos para viajar	 ready to travel
+Hay más de un registro en la SD o la consola para esto. Arregla esa instalación antes de reparar el grupo del USB.	There is more than one record on the SD or the console for this. Fix that installation before repairing the USB group.
+Actualización de DLC	DLC update
+Probablemente el USB se desconectó. Abre otra vez Juegos del USB y prueba de nuevo.	The USB probably disconnected. Open USB games again and try again.
+No hay ningún juego marcado. Marca con A los que quieras agregar.	No game is checked. Check with A the ones you want to add.
+SIN MARCAR	NOT CHECKED
+Esto ya está registrado en la SD o la consola, con sus archivos y permisos. Se queda así; no se cambia nada.	This is already registered on the SD or the console, with its files and permissions. It stays that way; nothing is changed.
+Tus juegos van en el USB; cada consola los agrega con un botón.	Your games go on the USB; each console adds them with one button.
+NO VIAJA	DOESN'T TRAVEL
+Las partidas: cada consola tiene las suyas.	Saves: each console keeps its own.
+Lo conectas y eliges\n«Agregar». Reinicias.	You plug it in and choose\n«Add». You restart.
+NO SE TERMINÓ	NOT FINISHED
+sin datos	no data
+UN USB, 	ONE USB, 
+El USB	The USB
+Lleva los juegos\ny sus permisos.	Carries the games\nand their permissions.
+UN USB,	ONE USB,
+Tu consola	Your console
+Mueves juegos al USB.\nSe guarda su permiso solo.	You move games to the USB.\nIts permission is saved automatically.
+Los juegos, sus actualizaciones y DLC.	Games, their updates and DLC.
+A VECES NO	SOMETIMES NOT
+Lo comprado en la eShop de otra consola: necesita su archivo original.	What was bought on another console's eShop: it needs its original file.
+No hay espacio	No space
+Mueve el cursor: la app cambia de color al instante. A lo deja, B vuelve al de antes.	Move the cursor: the app changes color instantly. A keeps it, B goes back to the previous one.
+El disco está tardando más de lo normal. Déjalo conectado: probablemente solo es lento.	The drive is taking longer than usual. Leave it connected: it's probably just slow.
+3 · Borrar del origen	3 · Delete from source
+%.1f de %.1f GB  ·  %.0f MB/s  ·  %s	%.1f of %.1f GB  ·  %.0f MB/s  ·  %s
+Deteniendo con cuidado: espera a que termine lo que se está escribiendo. No saques la SD ni el USB.	Stopping carefully: wait for what is being written to finish. Don't remove the SD or the USB.
+%.1f de %.1f GB  ·  %s	%.1f of %.1f GB  ·  %s
+No saques el USB ni pongas la consola en reposo. Si algo se corta, el juego se queda donde estaba.	Don't unplug the USB or put the console to sleep. If something gets cut off, the game stays where it was.
+calculando el tiempo…	estimating the time…
+Aceptar	OK
+Cartuchos	Cartridges
+CARTUCHOS	CARTRIDGES
+Respaldos	Backups
+Archivos	Files
+Consola	Console
+Revisando…	Checking…
+Conectado	Connected
+%.1f GB libres	%.1f GB free
+Tarjeta SD	SD card
+Filtro	Filter
+ABRIR	OPEN
+Ayuda y opciones	Help and options
+  Limpiar	  Clean up
+Cancelar	Cancel
+Borrar	Delete
+Faltan archivos	Missing files
+  Agregar	  Add
+ Quedaron 	 Kept 
+Libera 	Frees 
+Entendido	Got it
+ libres. 	 free. 
+Actualizar HOME	Refresh HOME
+Limpiar restos	Clean up leftovers
+COPIAR 	COPY 
+Copiar	Copy
+Ordenar	Sort
+Reparar	Repair
+Herramientas, apps y ayuda	Tools, apps and help
+1 acceso creado	1 shortcut created
+ accesos creados	 shortcuts created
+Ver y agregar	See and add
+Cerrar	Close
+Todos	All
+Crear 1 acceso	Create 1 shortcut
+Crear 	Create 
+ accesos	 shortcuts
+Retomar instalaciones cortadas	Resume cut-off installations
+Revisar USB	Check USB
+Menos usados	Least used
+Moviendo 	Moving 
+Copiando 	Copying 
+Limpiar	Clean up
+Ordenar y mostrar	Sort and show
+Revisar, reparar y limpiar	Check, repair and clean up
+Mover varios	Move several
+Ayuda	Help
+Este USB trae 	This USB has 
+Revisando 	Checking 
+INCOMPLETO	INCOMPLETE
+Liberaste %.1f GB	You freed %.1f GB
+Limpiar instalaciones a medias	Clean up half-done installations
+%zu archivos · %.1f GB	%zu files · %.1f GB
+  Ver y mover	  See and move
+USB limpio	USB clean
+Tema y colores	Theme and colors
+Agregar 	Add 
+ elemento agregado	 item added
+ elementos agregados	 items added
+ a esta consola	 to this console
+Propuesto	Suggested
+Volver	Back
+%s  Mover %zu %s  ·  %.1f GB	%s  Move %zu %s  ·  %.1f GB
+hace 	
+ puede viajar	 can travel
+ pueden viajar	 can travel
+Marcar	Check
+Desmarcar todo	Uncheck all
+Ver detalles	See details
+ meses	 months ago
+ABIERTO	OPEN
+\nPUEDEN VIAJAR	\nCAN TRAVEL
+ semanas	 weeks ago
+ayer	yesterday
+PROPUESTOS	SUGGESTED
+Detalles	Details
+1 A 6 MESES	1 TO 6 MONTHS
+ESTE MES	THIS MONTH
+quedan %.1f GB	%.1f GB left
+Llevar a otra consola	Take to another console
+Agregar	Add
+Reiniciar ahora	Restart now
+Propuestos	Suggested
+Otro contenido	Other content
+Otra consola	Another console
+LISTO	DONE
+  Entendido	  Got it
+VARIAS CONSOLAS	SEVERAL CONSOLES
+ · libre	 · free
+  Cancelar	  Cancel
+VIAJA	TRAVELS
+Y COLORES	AND COLORS
+Usar este tema	Use this theme
+1 · Copiar	1 · Copy
+2 · Verificar	2 · Verify
+3 · Terminar	3 · Finish
+/  TRASPASO	/  TRANSFER
+faltan %lld s	%lld s left
+  Detener	  Stop
+faltan %lld min	%lld min left
+faltan %lld h %lld min	%lld h %lld min left
+terminando	finishing
+hoy	today
+ mes	 month ago
+TEMA 	THEME 
+TEMA	THEME
+MOVER 	MOVE 
+Mover	Move
+%s  Mover	%s  Move
+ y 	 and 
+Red (SMB / NFS)	Network (SMB / NFS)
+actual	current

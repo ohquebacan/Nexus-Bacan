@@ -1,4 +1,5 @@
 #include "ui/progress_box.hpp"
+#include "nexus_traduccion.hpp"
 #include "ui/option_box.hpp"
 #include "ui/nvg_util.hpp"
 #include "ui/nexus_dialog.hpp"
@@ -244,7 +245,7 @@ auto ProgressBox::Draw(NVGcontext* vg, Theme* theme) -> void {
 
     gfx::dimBackground(vg);
     nexusdialog::Panel(vg,m_pos);
-    nexusdialog::Brand(vg,GetX()+32,GetY()+22,"/  TRASPASO");
+    nexusdialog::Brand(vg,GetX()+32,GetY()+22,TR("/  TRASPASO"));
 
     const auto layout=nexus::progressui::Make({GetX(),GetY(),GetW(),GetH()},image!=0,network.active);
     const auto colour=theme->GetColour(ThemeEntryID_TEXT);
@@ -593,9 +594,9 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
     int paso = 0;
     if (low.find("check") != std::string::npos || low.find("verif") != std::string::npos || low.find("compar") != std::string::npos) paso = 1;
     if (low.find("remov") != std::string::npos || low.find("finish") != std::string::npos || low.find("saving") != std::string::npos ||
-        low.find("complete") != std::string::npos || low.find("borr") != std::string::npos || finishing) paso = mover ? 2 : 1;
+        low.find("complete") != std::string::npos || low.find("borr") != std::string::npos || low.find("delet") != std::string::npos || finishing) paso = mover ? 2 : 1;
     if (mover || copia_verif) {
-        const char* nombres[] = {"1 · Copiar", "2 · Verificar", mover ? "3 · Borrar del origen" : "3 · Terminar"};
+        const char* nombres[] = {TR("1 · Copiar"), TR("2 · Verificar"), mover ? TR("3 · Borrar del origen") : TR("3 · Terminar")};
         const int total = 3;
         const float sx = 104, sw = (1072 - 2 * 16) / 3.0f, sy = 262;
         // Animación suave según el paso: copiar fluye hacia la derecha,
@@ -646,15 +647,15 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
     const double gb = 1024.0 * 1024 * 1024;
     char det[160];
     if (finishing || speed <= 0) {
-        std::snprintf(det, sizeof(det), "%.1f de %.1f GB  ·  %s", double(offset) / gb, double(size) / gb,
-                      finishing ? "terminando" : "calculando el tiempo…");
+        std::snprintf(det, sizeof(det), TR("%.1f de %.1f GB  ·  %s"), double(offset) / gb, double(size) / gb,
+                      finishing ? TR("terminando") : TR("calculando el tiempo…"));
     } else {
         const s64 resto = std::max<s64>(0, size - last_offset) / speed;
         char falta[48];
-        if (resto >= 3600) std::snprintf(falta, sizeof(falta), "faltan %lld h %lld min", (long long)(resto / 3600), (long long)(resto % 3600 / 60));
-        else if (resto >= 60) std::snprintf(falta, sizeof(falta), "faltan %lld min", (long long)((resto + 59) / 60));
-        else std::snprintf(falta, sizeof(falta), "faltan %lld s", (long long)resto);
-        std::snprintf(det, sizeof(det), "%.1f de %.1f GB  ·  %.0f MB/s  ·  %s", double(offset) / gb, double(size) / gb,
+        if (resto >= 3600) std::snprintf(falta, sizeof(falta), TR("faltan %lld h %lld min"), (long long)(resto / 3600), (long long)(resto % 3600 / 60));
+        else if (resto >= 60) std::snprintf(falta, sizeof(falta), TR("faltan %lld min"), (long long)((resto + 59) / 60));
+        else std::snprintf(falta, sizeof(falta), TR("faltan %lld s"), (long long)resto);
+        std::snprintf(det, sizeof(det), TR("%.1f de %.1f GB  ·  %.0f MB/s  ·  %s"), double(offset) / gb, double(size) / gb,
                       double(speed) / (1024.0 * 1024.0), falta);
     }
     gfx::drawText(vg, 1176, 386, 22, violet::Lilac(), det, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
@@ -683,9 +684,9 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
     // Qué no hacer. Si va lento o se está deteniendo, se dice aquí.
     const bool stopping = ShouldExit();
     const bool slow = m_safety.Slow(armGetSystemTick(), armNsToTicks(15ULL * 1000 * 1000 * 1000));
-    const char* aviso = stopping ? "Deteniendo con cuidado: espera a que termine lo que se está escribiendo. No saques la SD ni el USB."
-        : slow ? "El disco está tardando más de lo normal. Déjalo conectado: probablemente solo es lento."
-        : "No saques el USB ni pongas la consola en reposo. Si algo se corta, el juego se queda donde estaba.";
+    const char* aviso = stopping ? TR("Deteniendo con cuidado: espera a que termine lo que se está escribiendo. No saques la SD ni el USB.")
+        : slow ? TR("El disco está tardando más de lo normal. Déjalo conectado: probablemente solo es lento.")
+        : TR("No saques el USB ni pongas la consola en reposo. Si algo se corta, el juego se queda donde estaba.");
     auto fondo = violet::Gold(); fondo.a = 0.10f;
     violet::Shape(vg, {104, 520, 1072, 64}, 8);
     nvgFillColor(vg, fondo); nvgFill(vg);
@@ -696,7 +697,7 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
     nvgRestore(vg);
 
     gfx::drawRect(vg, 30, 652, 1220, 1, violet::Line());
-    const auto b = std::string(gfx::getButton(Button::B)) + "  Detener";
+    const auto b = std::string(gfx::getButton(Button::B)) + TR("  Detener");
     gfx::drawText(vg, 1220, 684, 22, violet::Text(), b.c_str(), NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 }
 } // namespace sphaira::ui

@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "nexus/port_transfer.hpp"
+#include "nexus_traduccion.hpp"
 #include "nexus/library.hpp"
 #include "nexus/port_catalog.hpp"
 #include "nexus/lifecycle.hpp"
@@ -178,13 +179,13 @@ bool PortProtegido(const std::string& nro_in,std::string& motivo){
     std::string low=nro;for(auto& c:low)c=(char)std::tolower((unsigned char)c);
     // 1. NRO en la raíz de la SD: hbmenu.nro lo abre el Álbum y el HBmenu.
     if(low.size()>1 && low.find('/',1)==std::string::npos){
-        motivo=low=="/hbmenu.nro"?"El HBmenu tiene que quedarse en la raíz de la SD: el Álbum y el acceso del HOME lo buscan ahí. Si se pasa al USB, el Álbum deja de abrir.":
-            "Las apps de la raíz de la SD son del sistema: el Álbum y Atmosphère las buscan ahí.";
+        motivo=low=="/hbmenu.nro"?TR("El HBmenu tiene que quedarse en la raíz de la SD: el Álbum y el acceso del HOME lo buscan ahí. Si se pasa al USB, el Álbum deja de abrir."):
+            TR("Las apps de la raíz de la SD son del sistema: el Álbum y Atmosphère las buscan ahí.");
         return true;
     }
     // 2. Carpetas del sistema.
     for(const char* d:{"/atmosphere/","/bootloader/","/config/","/exosphere/","/emummc/","/nintendo/"})
-        if(low.starts_with(d)){motivo="Este archivo es parte del sistema (Atmosphère, hekate o la configuración) y tiene que quedarse en la SD.";return true;}
+        if(low.starts_with(d)){motivo=TR("Este archivo es parte del sistema (Atmosphère, hekate o la configuración) y tiene que quedarse en la SD.");return true;}
     // 3. Herramientas conocidas en /switch: guardan y leen sus archivos en la SD.
     if(low.starts_with("/switch/")){
         static const char* herramientas[]={"nexusmanager","hbmenu","sphaira","oqb","aio-switch-updater","daybreak","dbi","goldleaf","tinfoil",
@@ -194,7 +195,7 @@ bool PortProtegido(const std::string& nro_in,std::string& motivo){
             "battery_desync","benchmark","switchu","cardsnx","carafe","freeshop"};
         const auto nombre=low.substr(8);
         for(const char* h:herramientas)if(nombre.starts_with(h)){
-            motivo="Es una app o herramienta, no un juego: guarda y busca sus archivos en la SD y desde el USB puede dejar de funcionar. Al USB conviene pasar solo ports de juegos grandes.";
+            motivo=TR("Es una app o herramienta, no un juego: guarda y busca sus archivos en la SD y desde el USB puede dejar de funcionar. Al USB conviene pasar solo ports de juegos grandes.");
             return true;
         }
     }
@@ -207,7 +208,7 @@ Result PreparePortTransfer(ui::ProgressBox* p,const Game& selected,bool move,Pla
     if(plan.name.ends_with(" (USB)"))plan.name.resize(plan.name.size()-6);
     else if(plan.name.ends_with(" (SD)"))plan.name.resize(plan.name.size()-5);
     plan.nro=fresh.forwarder_path;if(plan.nro.starts_with("sdmc:"))plan.nro.erase(0,5);
-    if(!plan.source_usb){std::string motivo;if(PortProtegido(plan.nro,motivo)){detail=motivo+"\n\nNo se cambió nada.";return nexus::Invalid;}}
+    if(!plan.source_usb){std::string motivo;if(PortProtegido(plan.nro,motivo)){detail=motivo+TR("\n\nNo se cambió nada.");return nexus::Invalid;}}
     R_UNLESS(Safe(plan.nro)&&nexus_vsd::Nro(plan.nro),nexus::Invalid);
     if(plan.source_usb){nexus_vsd::Profile profile{};R_UNLESS(nexus_vsd::Parse(fresh.forwarder_usb_path,profile)&&plan.nro==profile.logical,nexus::Invalid);
         if(!nexus_vsd::UsbRoot(profile))plan.source_root=profile.root;
@@ -230,7 +231,7 @@ Result PreparePortTransfer(ui::ProgressBox* p,const Game& selected,bool move,Pla
     nexus::Client c;nexus::Status status{};R_TRY(c.Query(status));R_UNLESS(status.Available(),nexus::Unavailable);plan.generation=status.generation;
     PortIO io(p,plan);R_TRY(io.Open());detail="Reading the complete port folder";R_TRY(Inventory(io,plan));
     if(!plan.source_usb && plan.bytes<PortMinimoBytes){
-        detail="Pesa muy poco para ser un port de un juego, así que probablemente es una app o herramienta. Esas tienen que quedarse en la SD: desde el USB pueden dejar de funcionar y casi no liberan espacio.\n\nNo se cambió nada.";
+        detail=TR("Pesa muy poco para ser un port de un juego, así que probablemente es una app o herramienta. Esas tienen que quedarse en la SD: desde el USB pueden dejar de funcionar y casi no liberan espacio.\n\nNo se cambió nada.");
         return nexus::Invalid;
     }
     detail=PortTransferPreview(plan);return 0;

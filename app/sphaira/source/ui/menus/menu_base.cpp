@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app.hpp"
+#include "nexus_traduccion.hpp"
 #include "ui/menus/menu_base.hpp"
 #include "ui/nvg_util.hpp"
 #include "ui/nexus_violet.hpp"
@@ -68,7 +69,7 @@ void StorageCard(NVGcontext* vg,float x,const char* name,bool valid,u64 free,u64
         gfx::drawText(vg,x+184,26,14,violet::Lilac(),cap,NVG_ALIGN_RIGHT|NVG_ALIGN_TOP);
     }
     char value[64]{};
-    if(valid)snprintf(value,sizeof(value),"%.1f GB libres",double(free)/(1024*1024*1024));
+    if(valid)snprintf(value,sizeof(value),TR("%.1f GB libres"),double(free)/(1024*1024*1024));
     else snprintf(value,sizeof(value),"%s",unavailable);
     nvgSave(vg);
     nvgTextAlign(vg,NVG_ALIGN_LEFT|NVG_ALIGN_TOP);
@@ -108,11 +109,11 @@ void MenuBase::Draw(NVGcontext* vg,Theme* theme){
     gfx::drawRect(vg,30,98,1220,1,violet::Line());
     // Nexus Bacán: el logo (la U es un USB) en vez del nombre escrito.
     const float logo_w=violet::Logo(vg,50,22,58);
-    if(App::IsApplet())gfx::drawText(vg,50+logo_w+20,44,15,violet::Gold(),"Memoria limitada: ábrela desde un juego");
+    if(App::IsApplet())gfx::drawText(vg,50+logo_w+20,44,15,violet::Gold(),TR("Memoria limitada: ábrela desde un juego"));
     const auto p=GetPolledData();
-    StorageCard(vg,600,"Tarjeta SD",p.sd_valid,p.sd_free,p.sd_total,"No disponible",violet::Gold());
-    StorageCard(vg,810,"Consola",p.emmc_valid,p.emmc_free,p.emmc_total,"No disponible",violet::Lilac());
-    constexpr const char* usb_states[]={"Revisando…","Conectado","Sin conectar","Falta el firmware","Error del disco"};
+    StorageCard(vg,600,TR("Tarjeta SD"),p.sd_valid,p.sd_free,p.sd_total,TR("No disponible"),violet::Gold());
+    StorageCard(vg,810,TR("Consola"),p.emmc_valid,p.emmc_free,p.emmc_total,TR("No disponible"),violet::Lilac());
+    const char* const usb_states[]={TR("Revisando…"),TR("Conectado"),TR("Sin conectar"),TR("Falta el firmware"),TR("Error del disco")};
     StorageCard(vg,1020,"USB",p.usb_state==1,p.usb_free,p.usb_total,usb_states[std::min(p.usb_state,4u)],violet::Accent());
     gfx::drawRect(vg,30,652,1220,1,violet::Line());
     Widget::Draw(vg,theme);

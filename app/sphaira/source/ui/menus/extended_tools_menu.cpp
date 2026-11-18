@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/menus/extended_tools_menu.hpp"
+#include "nexus_traduccion.hpp"
 #include "ui/menus/manager_tools_menu.hpp"
 #include "ui/nexus_violet.hpp"
 #include "ui/nexus_iconos_bacan.hpp"
@@ -18,8 +19,9 @@ const char* const cards[]={"Cartridge information","Export trimmed XCI","Export 
 const char* const transfers[]={"USB cable","Wi-Fi / FTP"};
 const char* const transferHelp[]={"Connect directly to your PC and open its file browser (MTP).","Connect on the same network. No login details needed."};
 // Nexus Bacán: qué hace cada opción, para la fila y el panel de la derecha.
-const char* const cardHelp[]={"Mira qué cartucho está puesto y cuánto ocupa.","Guarda una copia sin el espacio vacío del final: ocupa menos.","Guarda una copia del tamaño exacto del cartucho.","Abre la carpeta con las copias que ya guardaste."};
-const char* const cardPanel[]={"Solo se lee el cartucho: no se cambia nada.","Recomendado. Se instala igual que la copia completa y ocupa menos en la SD.","Úsala si necesitas la imagen exacta, por ejemplo para otro programa.","Desde ahí puedes pasarlas a la PC o instalarlas con Instalar > Tarjeta SD."};
+// Funciones y no arreglos: así TR traduce con el idioma ya cargado.
+const char* cardHelp(size_t i){const char* const t[]={TR("Mira qué cartucho está puesto y cuánto ocupa."),TR("Guarda una copia sin el espacio vacío del final: ocupa menos."),TR("Guarda una copia del tamaño exacto del cartucho."),TR("Abre la carpeta con las copias que ya guardaste.")};return t[i<4?i:0];}
+const char* cardPanel(size_t i){const char* const t[]={TR("Solo se lee el cartucho: no se cambia nada."),TR("Recomendado. Se instala igual que la copia completa y ocupa menos en la SD."),TR("Úsala si necesitas la imagen exacta, por ejemplo para otro programa."),TR("Desde ahí puedes pasarlas a la PC o instalarlas con Instalar > Tarjeta SD.")};return t[i<4?i:0];}
 Vec4 Row(Mode mode,size_t i){return mode==Mode::Transfer?Vec4{54,164+i*92.f,748,84}:Vec4{54,164+i*92.f,748,84};}
 struct Pintor {
     NVGcontext* vg;NVGcolor color{};
@@ -72,9 +74,9 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     MenuBase::Draw(vg,theme);
     const auto fg=violet::Text(),muted=violet::Lilac();
     const bool pc=mode==Mode::Transfer;
-    violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,pc?"Pasar a la PC":"Cartuchos");
-    const char* sub=pc?"Por cable o por Wi-Fi":"Copias de tu propio cartucho";
-    gfx::drawText(vg,54+violet::TitleWidth(vg,30,pc?"PASAR A LA PC":"CARTUCHOS")+18,121,18,muted,sub);
+    violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,pc?TR("Pasar a la PC"):TR("Cartuchos"));
+    const char* sub=pc?TR("Por cable o por Wi-Fi"):TR("Copias de tu propio cartucho");
+    gfx::drawText(vg,54+violet::TitleWidth(vg,30,pc?TR("PASAR A LA PC"):TR("CARTUCHOS"))+18,121,18,muted,sub);
     auto rows=pc?transfers:cards;
     const nexusview::MenuIcon iconos_pc[]={nexusview::MenuIcon::Usb,nexusview::MenuIcon::MorePc};
     const nexusview::MenuIcon iconos_card[]={nexusview::MenuIcon::MoreCartridge,nexusview::MenuIcon::HomeInstall,nexusview::MenuIcon::HomeInstall,nexusview::MenuIcon::Folder};
@@ -84,7 +86,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         violet::Card(vg,{row.x+14,row.y+12,60,60},false,true);
         Icono(vg,pc?iconos_pc[i]:iconos_card[i],row.x+20,row.y+18,48,on?violet::Accent():muted);
         Text(vg,row.x+92,row.y+14,22,fg,rows[i]);
-        Text(vg,row.x+92,row.y+46,16,muted,pc?transferHelp[i]:cardHelp[i]);
+        Text(vg,row.x+92,row.y+46,16,muted,pc?transferHelp[i]:cardHelp(i));
     }
     // Panel de la derecha: estado de la conexión, o qué hace la opción elegida.
     const Vec4 det{822,164,404,426};
@@ -103,8 +105,8 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     }else{
         violet::TitleText(vg,det.x+22,det.y+22,22,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,cards[selected<Count()?selected:0]);
         nvgTextLineHeight(vg,1.35f);
-        gfx::drawTextBox(vg,det.x+22,det.y+66,18,det.w-44,fg,cardPanel[selected<Count()?selected:0]);
-        gfx::drawTextBox(vg,det.x+22,det.y+200,16,det.w-44,muted,"El cartucho solo se lee: nunca se cambia. Antes de terminar, cada copia se comprueba completa. Se quita el certificado privado del cartucho.");
+        gfx::drawTextBox(vg,det.x+22,det.y+66,18,det.w-44,fg,cardPanel(selected<Count()?selected:0));
+        gfx::drawTextBox(vg,det.x+22,det.y+200,16,det.w-44,muted,TR("El cartucho solo se lee: nunca se cambia. Antes de terminar, cada copia se comprueba completa. Se quita el certificado privado del cartucho."));
     }
     nvgRestore(vg);
 }

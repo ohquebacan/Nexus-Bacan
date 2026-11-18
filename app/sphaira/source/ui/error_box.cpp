@@ -1,4 +1,5 @@
 #include "ui/error_box.hpp"
+#include "nexus_traduccion.hpp"
 #include "ui/nvg_util.hpp"
 #include "ui/nexus_dialog.hpp"
 #include "ui/nexus_violet.hpp"
@@ -257,7 +258,7 @@ auto ErrorBox::Draw(NVGcontext* vg, Theme* theme) -> void {
     const float x=m_pos.x+32,y=m_pos.y,w=m_pos.w-64;
     nexusdialog::Brand(vg,x,y+26,"/  HELP");
     // Nexus Bacán: un título corto arriba; el detalle debajo, con desplazamiento.
-    violet::TitleText(vg,x,y+60,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,violet::Gold(),"No se pudo terminar");
+    violet::TitleText(vg,x,y+60,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,violet::Gold(),TR("No se pudo terminar"));
     m_message_scroll.Draw(vg,{x,y+104,w,314},m_message.c_str(),22);
     gfx::drawText(vg,x,y+433,16,nexusdialog::Muted(),"Technical details: config/nexusmanager/log.txt");
     const auto close_label=std::string(gfx::getButton(Button::A))+"  Close";

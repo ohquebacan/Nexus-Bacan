@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/nexus_temas.hpp"
+#include "nexus_traduccion.hpp"
 #include "ui/nexus_violet.hpp"
 #include "ui/nvg_util.hpp"
 #include "app.hpp"
@@ -81,11 +82,11 @@ TemasPicker::TemasPicker() {
     SetAction(Button::RIGHT, Action{[this]{ Mover(+1); }});
     SetAction(Button::UP, Action{[this]{ Mover(-Columnas); }});
     SetAction(Button::DOWN, Action{[this]{ Mover(+Columnas); }});
-    SetAction(Button::A, Action{"Usar este tema", [this]{
+    SetAction(Button::A, Action{TR("Usar este tema"), [this]{
         App::SaveTheme();
         SetPop();
     }});
-    SetAction(Button::B, Action{"Cancelar", [this]{
+    SetAction(Button::B, Action{TR("Cancelar"), [this]{
         if (App::GetThemeIndex() != m_original) App::SetTheme(m_original);
         SetPop();
     }});
@@ -115,10 +116,10 @@ void TemasPicker::Draw(NVGcontext* vg, Theme* theme) {
     auto velo = violet::Background(); velo.a = 0.94f;
     gfx::drawRect(vg, 0, 0, 1280, 720, velo);
 
-    violet::Title(vg, GridX, 64, 40, violet::Text(), "TEMA");
-    violet::Title(vg, GridX + violet::TitleWidth(vg, 40, "TEMA "), 64, 40, violet::Accent(), "Y COLORES");
+    violet::Title(vg, GridX, 64, 40, violet::Text(), TR("TEMA"));
+    violet::Title(vg, GridX + violet::TitleWidth(vg, 40, TR("TEMA ")), 64, 40, violet::Accent(), TR("Y COLORES"));
     gfx::drawText(vg, GridX, 120, 19, violet::Lilac(),
-        "Mueve el cursor: la app cambia de color al instante. A lo deja, B vuelve al de antes.");
+        TR("Mueve el cursor: la app cambia de color al instante. A lo deja, B vuelve al de antes."));
 
     for (size_t i = 0; i < m_muestras.size(); ++i) {
         const auto& m = m_muestras[i];
@@ -148,7 +149,7 @@ void TemasPicker::Draw(NVGcontext* vg, Theme* theme) {
 
         violet::Title(vg, x + 16, y + 134, 20, sel ? m.acento : nvgRGB(232, 237, 230), m.nombre.c_str());
         if ((s64)m.indice == m_original) {
-            gfx::drawText(vg, x + CartaW - 16, y + 138, 14, nvgRGB(154, 163, 150), "actual", NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+            gfx::drawText(vg, x + CartaW - 16, y + 138, 14, nvgRGB(154, 163, 150), TR("actual"), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
         }
     }
 

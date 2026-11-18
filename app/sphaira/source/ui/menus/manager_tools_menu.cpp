@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/nexus_iconos_bacan.hpp"
+#include "nexus_traduccion.hpp"
 #include "ui/menus/manager_tools_menu.hpp"
 #include "ui/nexus_violet.hpp"
 #include "ui/nvg_util.hpp"
@@ -238,7 +239,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     MenuBase::Draw(vg,theme);
     const auto fg=violet::Text(),muted=violet::Lilac(),accent=violet::Accent();
     // Nexus Bacán: título en Upheaval y, debajo, dónde estás.
-    const std::string heading=mode==Mode::Saves?"Respaldos":"Archivos";
+    const std::string heading=mode==Mode::Saves?TR("Respaldos"):TR("Archivos");
     violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading);
     if(mode==Mode::Files)violet::Pill(vg,54+violet::TitleWidth(vg,30,heading.c_str())+18+ (usb?40:28),131,usb?"USB":"SD",usb?accent:violet::Gold());
     nvgSave(vg);nvgScissor(vg,54,150,1172,23);

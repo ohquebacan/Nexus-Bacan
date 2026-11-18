@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "nexus/usb_import.hpp"
+#include "nexus_traduccion.hpp"
 #include "nexus/manager.hpp"
 #include "nexus/usb_library_startup.hpp"
 #include "nexus/usb_ticket_prepare.hpp"
@@ -87,35 +88,35 @@ public:
     void SetRowAction(size_t i,std::function<void()> accion){if(i<rows.size())rows[i].accion=std::move(accion);}
     void SetPrimaryLabel(std::string label){primary_label=std::move(label);}
     // Y abre el detalle de la fila aunque A haga otra cosa (marcar/desmarcar).
-    void SetDetallesEnY(){SetAction(Button::Y,Action{"Detalles",[this]{
+    void SetDetallesEnY(){SetAction(Button::Y,Action{TR("Detalles"),[this]{
         if(!Active()||selected>=rows.size()||rows[selected].detail.empty())return;
         const auto& r=rows[selected];
         if(r.borrar_copia){
-            App::Push<OptionBox>(r.detail,"Volver","Borrar copia del USB",0,[this,app=r.borrar_copia,nombre=r.title,bytes=r.bytes_copia](auto c){if(c&&*c==1)ConfirmarBorradoCopia(app,nombre,bytes);});
+            App::Push<OptionBox>(r.detail,TR("Volver"),TR("Borrar copia del USB"),0,[this,app=r.borrar_copia,nombre=r.title,bytes=r.bytes_copia](auto c){if(c&&*c==1)ConfirmarBorradoCopia(app,nombre,bytes);});
             return;
         }
-        if(!r.borrar){App::Push<OptionBox>(r.detail,"Volver",[](auto){});return;}
-        App::Push<OptionBox>(r.detail,"Volver","Borrar del USB",0,[this,app=r.borrar,nombre=r.title](auto c){if(c&&*c==1)ConfirmarBorrado(app,nombre);});
+        if(!r.borrar){App::Push<OptionBox>(r.detail,TR("Volver"),[](auto){});return;}
+        App::Push<OptionBox>(r.detail,TR("Volver"),TR("Borrar del USB"),0,[this,app=r.borrar,nombre=r.title](auto c){if(c&&*c==1)ConfirmarBorrado(app,nombre);});
     }});}
     // Nexus Bacán: un juego que esta consola no tiene (por ejemplo, borrado desde
     // HOME) sigue ocupando el USB. Esto borra sus archivos.
     void ConfirmarBorrado(u64 app,std::string nombre){
-        App::Push<OptionBox>("¿Borrar "+nombre+" del USB?\n\nSe borran sus archivos: el juego, sus actualizaciones y DLC. Esta consola no lo tiene, así que el menú HOME no cambia.\n\nTus partidas no se borran.",
-            "Cancelar","Borrar",0,[this,app,nombre](auto c){
+        App::Push<OptionBox>(TR("¿Borrar ")+nombre+TR(" del USB?\n\nSe borran sus archivos: el juego, sus actualizaciones y DLC. Esta consola no lo tiene, así que el menú HOME no cambia.\n\nTus partidas no se borran."),
+            TR("Cancelar"),TR("Borrar"),0,[this,app,nombre](auto c){
             if(!c||*c!=1)return;
             auto out=std::make_shared<BorradoUsb>();
-            App::Push<ProgressBox>(0,"Borrando del USB",nombre,[app,out](ProgressBox* p){return BorrarFamiliaUsb(p,app,*out);},
+            App::Push<ProgressBox>(0,TR("Borrando del USB"),nombre,[app,out](ProgressBox* p){return BorrarFamiliaUsb(p,app,*out);},
             [this,nombre,out](Result rc){
                 SetPop();   // la lista ya no vale: se vuelve a revisar al abrirla
-                char f[96];std::snprintf(f,sizeof(f),"Liberaste %.1f GB en el USB",double(out->bytes)/(1024.0*1024*1024));
+                char f[96];std::snprintf(f,sizeof(f),TR("Liberaste %.1f GB en el USB"),double(out->bytes)/(1024.0*1024*1024));
                 if(R_FAILED(rc)){
-                    std::string d=out->borrados?std::string(f)+", pero no se terminó. ":"No se borró nada del USB. ";
-                    d+="Probablemente el USB se desconectó o el juego volvió a esta consola. Abre otra vez Juegos del USB y prueba de nuevo.";
-                    App::Push<ui::PantallaListo>(false,nombre,d,"Tus partidas no se tocaron.");return;
+                    std::string d=out->borrados?std::string(f)+TR(", pero no se terminó. "):TR("No se borró nada del USB. ");
+                    d+=TR("Probablemente el USB se desconectó o el juego volvió a esta consola. Abre otra vez Juegos del USB y prueba de nuevo.");
+                    App::Push<ui::PantallaListo>(false,nombre,d,TR("Tus partidas no se tocaron."));return;
                 }
-                std::string d=nombre+" ya no está en el USB.";
-                if(out->en_uso)d+=" Quedaron "+std::to_string(out->en_uso)+(out->en_uso==1?" archivo que usa":" archivos que usa")+" otro juego.";
-                App::Push<ui::PantallaListo>(true,f,d,"Tus partidas siguen en la consola.");
+                std::string d=nombre+TR(" ya no está en el USB.");
+                if(out->en_uso)d+=TR(" Quedaron ")+std::to_string(out->en_uso)+(out->en_uso==1?TR(" archivo que usa"):TR(" archivos que usa"))+TR(" otro juego.");
+                App::Push<ui::PantallaListo>(true,f,d,TR("Tus partidas siguen en la consola."));
             });
         });
     }
@@ -123,25 +124,25 @@ public:
     // de otra consola). Se borra solo la copia del USB; la consola sigue igual.
     void ConfirmarBorradoCopia(u64 app,std::string nombre,u64 bytes){
         char t[48];std::snprintf(t,sizeof(t),"%.1f GB",double(bytes)/(1024.0*1024*1024));
-        App::Push<OptionBox>("¿Borrar la copia del USB de "+nombre+"?\n\nSe borran del USB sus archivos (hasta "+t+"). El juego sigue en esta consola y se juega igual que ahora.\n\nSi usabas esta copia en otra consola, allá ya no va a estar. Tus partidas no se borran.",
-            "Cancelar","Borrar",0,[this,app,nombre](auto c){
+        App::Push<OptionBox>(TR("¿Borrar la copia del USB de ")+nombre+TR("?\n\nSe borran del USB sus archivos (hasta ")+t+TR("). El juego sigue en esta consola y se juega igual que ahora.\n\nSi usabas esta copia en otra consola, allá ya no va a estar. Tus partidas no se borran."),
+            TR("Cancelar"),TR("Borrar"),0,[this,app,nombre](auto c){
             if(!c||*c!=1)return;
             auto out=std::make_shared<BorradoUsb>();
-            App::Push<ProgressBox>(0,"Borrando la copia del USB",nombre,[app,out](ProgressBox* p){return BorrarCopiaUsb(p,app,*out);},
+            App::Push<ProgressBox>(0,TR("Borrando la copia del USB"),nombre,[app,out](ProgressBox* p){return BorrarCopiaUsb(p,app,*out);},
             [this,nombre,out](Result rc){
                 SetPop();   // la lista ya no vale: se vuelve a revisar al abrirla
-                char f[96];std::snprintf(f,sizeof(f),"Liberaste %.1f GB en el USB",double(out->bytes)/(1024.0*1024*1024));
+                char f[96];std::snprintf(f,sizeof(f),TR("Liberaste %.1f GB en el USB"),double(out->bytes)/(1024.0*1024*1024));
                 std::string quedan;
-                if(out->en_uso)quedan=" Quedaron "+std::to_string(out->en_uso)+(out->en_uso==1?" archivo que esta consola lee del USB o que usa otro juego del USB.":" archivos que esta consola lee del USB o que usa otro juego del USB.");
+                if(out->en_uso)quedan=TR(" Quedaron ")+std::to_string(out->en_uso)+(out->en_uso==1?TR(" archivo que esta consola lee del USB o que usa otro juego del USB."):TR(" archivos que esta consola lee del USB o que usa otro juego del USB."));
                 if(R_FAILED(rc)){
-                    std::string d=out->borrados?std::string(f)+", pero no se terminó. ":"No se borró nada del USB. ";
-                    d+="Probablemente el USB se desconectó. Abre otra vez Juegos del USB y prueba de nuevo.";
-                    App::Push<ui::PantallaListo>(false,nombre,d,"El juego sigue en esta consola.");return;
+                    std::string d=out->borrados?std::string(f)+TR(", pero no se terminó. "):TR("No se borró nada del USB. ");
+                    d+=TR("Probablemente el USB se desconectó. Abre otra vez Juegos del USB y prueba de nuevo.");
+                    App::Push<ui::PantallaListo>(false,nombre,d,TR("El juego sigue en esta consola."));return;
                 }
                 if(!out->borrados){
-                    App::Push<ui::PantallaListo>(false,nombre,"No se borró nada:"+(quedan.empty()?std::string(" ya no quedaban archivos suyos en el USB."):quedan),"El juego sigue en esta consola.");return;
+                    App::Push<ui::PantallaListo>(false,nombre,TR("No se borró nada:")+(quedan.empty()?std::string(TR(" ya no quedaban archivos suyos en el USB.")):quedan),TR("El juego sigue en esta consola."));return;
                 }
-                App::Push<ui::PantallaListo>(true,f,"La copia del USB de "+nombre+" ya no está."+quedan,"El juego sigue en esta consola.");
+                App::Push<ui::PantallaListo>(true,f,TR("La copia del USB de ")+nombre+TR(" ya no está.")+quedan,TR("El juego sigue en esta consola."));
             });
         });
     }
@@ -297,66 +298,66 @@ view::Preview CountPreview(const UsbImportScan& scan,const UsbLibraryPlan& plan)
 // Nexus Bacán: el detalle de cada elemento, en español. La revisión del USB
 // escribe sus motivos en inglés (los tests los comparan); aquí se muestran traducidos.
 const char* FriendlyStatus(UsbImportStatus status,bool selected){
-    switch(status){case UsbImportStatus::Ready:return selected?"lista para reparar":"sin elegir";
-        case UsbImportStatus::AlreadyRegistered:return selected?"se incluye para reparar el grupo":"ya está en esta consola";
-        case UsbImportStatus::Incomplete:return "hay que revisarlo";
-        case UsbImportStatus::TicketMissing:return "le falta su permiso";}
-    return "hay que revisarlo";
+    switch(status){case UsbImportStatus::Ready:return selected?TR("lista para reparar"):TR("sin elegir");
+        case UsbImportStatus::AlreadyRegistered:return selected?TR("se incluye para reparar el grupo"):TR("ya está en esta consola");
+        case UsbImportStatus::Incomplete:return TR("hay que revisarlo");
+        case UsbImportStatus::TicketMissing:return TR("le falta su permiso");}
+    return TR("hay que revisarlo");
 }
 static const char* TipoEs(view::Kind k){
-    switch(k){case view::Kind::Game:return "Juego";case view::Kind::Update:return "Actualización";case view::Kind::AddOn:return "DLC";
-        case view::Kind::AddOnUpdate:return "Actualización de DLC";default:return "Otro contenido";}
+    switch(k){case view::Kind::Game:return TR("Juego");case view::Kind::Update:return TR("Actualización");case view::Kind::AddOn:return "DLC";
+        case view::Kind::AddOnUpdate:return TR("Actualización de DLC");default:return TR("Otro contenido");}
 }
 static std::string VersionEs(u32 v){return v?"v"+std::to_string(v>>16)+" ("+std::to_string(v)+")":"v0";}
 static std::string MotivoEs(const UsbImportTitle& item){
     if(item.otra_version)
-        return "Esta consola tiene la "+VersionEs(item.version_en_consola)+" de esto y el USB trae la "+VersionEs(item.record.key.version)+
-            ". La del USB se queda en el USB; para usarla aquí, instálala con Instalar.";
+        return TR("Esta consola tiene la ")+VersionEs(item.version_en_consola)+TR(" de esto y el USB trae la ")+VersionEs(item.record.key.version)+
+            TR(". La del USB se queda en el USB; para usarla aquí, instálala con Instalar.");
     static const std::pair<const char*,const char*> tabla[]={
-        {"A different version or unsupported storage location is already registered for this item. Use the installer to update it; this repair will not downgrade or move it.","Ya hay registrada otra versión de esto, o en un lugar que no es compatible. Para cambiarla, usa Instalar: la reparación no baja de versión ni lo mueve."},
-        {"More than one native storage record claims this item. Resolve the existing installation before repairing its USB family.","Hay más de un registro en la SD o la consola para esto. Arregla esa instalación antes de reparar el grupo del USB."},
-        {"This exact item is registered on native SD/internal storage with its required files and permissions. It will be preserved; no USB routing or native content will be changed.","Esto ya está registrado en la SD o la consola, con sus archivos y permisos. Se queda así; no se cambia nada."},
-        {"This item has a native SD/internal installation that is incomplete, conflicting, or missing current-system permissions. Use the installer or Move to USB; USB family repair will not repoint native content.","Esto está instalado en la SD o la consola, pero incompleto, en conflicto o sin su permiso. Usa Instalar o Mover al USB; la reparación del USB no cambia lo que está en la SD o la consola."},
-        {"A newer version is already registered in this system. This older USB version will not be published or used to repair the family.","Esta consola ya tiene una versión más nueva. Esta versión del USB, más vieja, no se usa."},
-        {"The existing USB routing entries conflict with this game's content or exceed the safe index limit. Restore the correct backup or resolve the existing installation before repairing this family.","Las rutas del USB no coinciden con el contenido de este juego o pasan el límite seguro. Restaura el respaldo correcto o arregla la instalación antes de reparar."},
-        {"The current system's metadata exceeds the recovery journal's safe size limit. Use the installer for this title.","Los datos de este juego en la consola pasan el tamaño seguro para repararlo. Usa Instalar."},
-        {"This title and version are already registered with different content. Reinstall from your original backup to resolve the conflict.","Esta misma versión ya está registrada con otro contenido. Reinstálalo desde tu respaldo original."},
-        {"Content metadata, HOME records, USB routing and current-system permissions are present. This item can be verified with any other member of its game family that needs repair.","Están sus datos, su registro en el HOME, su ruta al USB y su permiso. Se comprueba junto con el resto de su grupo si algo necesita reparación."},
-        {"Registration and permissions are present, but the HOME USB icon cache is missing or damaged. The whole USB game family will be verified before refreshing it.","Están su registro y su permiso, pero falta o está dañado su ícono del HOME. Se comprueba todo el grupo antes de rehacerlo."},
-        {"This system has a game-family registration that was not found as a complete record on this USB drive. Restore its missing files from your original backup before repairing the family.","Esta consola tiene registrado algo de este grupo que no está completo en el USB. Restaura lo que falta desde tu respaldo original antes de reparar."},
-        {"This family member is already complete on native SD/internal storage with current-system permissions. Its content, records and routing will be preserved.","Esta parte del grupo ya está completa en la SD o la consola, con su permiso. Se queda como está."},
-        {"The native family member is missing current-system permissions. Restore it using the original installer/backup before repairing the USB family.","A esta parte del grupo en la SD o la consola le falta su permiso. Restáurala con tu instalador o respaldo original antes de reparar."},
-        {"The base game is missing from the scanned USB family and has no verified native installation. Restore the base game from your original backup first.","Falta el juego base en el USB y tampoco está en la SD o la consola. Restaura primero el juego base desde tu respaldo original."},
-        {"The base game is not registered in this system, and its latest copy on this drive is not ready to import. Install or repair the base game first.","El juego base no está en esta consola y su copia del USB todavía no se puede agregar. Instala o repara primero el juego base."},
-        {"The metadata file changed or is unreadable. Scan the drive again.","Su archivo de datos cambió o no se puede leer. Revisa el USB otra vez."},
-        {"This metadata is unsupported, too large for recovery, or contains an inconsistent NCA reference.","Sus datos no son compatibles, son demasiado grandes o apuntan a un archivo que no coincide."},
-        {"More than one metadata NCA claims this title and version. Reinstall from your original backup to resolve the conflict.","Hay más de un archivo de datos para esta misma versión. Reinstálalo desde tu respaldo original."},
-        {"Ticket missing: reinstall from your original backup. This system has no ticket and no usable ticket was saved on this USB drive.","Le falta su permiso: reinstálalo desde tu respaldo original. Esta consola no lo tiene y el USB no guarda uno que sirva."},
-        {"Ticket missing: the saved ticket is invalid or belongs to another console. Reinstall from your original backup.","Le falta su permiso: el que trae el USB no sirve o es de otra consola. Reinstálalo desde tu respaldo original."},
+        {"A different version or unsupported storage location is already registered for this item. Use the installer to update it; this repair will not downgrade or move it.",TR("Ya hay registrada otra versión de esto, o en un lugar que no es compatible. Para cambiarla, usa Instalar: la reparación no baja de versión ni lo mueve.")},
+        {"More than one native storage record claims this item. Resolve the existing installation before repairing its USB family.",TR("Hay más de un registro en la SD o la consola para esto. Arregla esa instalación antes de reparar el grupo del USB.")},
+        {"This exact item is registered on native SD/internal storage with its required files and permissions. It will be preserved; no USB routing or native content will be changed.",TR("Esto ya está registrado en la SD o la consola, con sus archivos y permisos. Se queda así; no se cambia nada.")},
+        {"This item has a native SD/internal installation that is incomplete, conflicting, or missing current-system permissions. Use the installer or Move to USB; USB family repair will not repoint native content.",TR("Esto está instalado en la SD o la consola, pero incompleto, en conflicto o sin su permiso. Usa Instalar o Mover al USB; la reparación del USB no cambia lo que está en la SD o la consola.")},
+        {"A newer version is already registered in this system. This older USB version will not be published or used to repair the family.",TR("Esta consola ya tiene una versión más nueva. Esta versión del USB, más vieja, no se usa.")},
+        {"The existing USB routing entries conflict with this game's content or exceed the safe index limit. Restore the correct backup or resolve the existing installation before repairing this family.",TR("Las rutas del USB no coinciden con el contenido de este juego o pasan el límite seguro. Restaura el respaldo correcto o arregla la instalación antes de reparar.")},
+        {"The current system's metadata exceeds the recovery journal's safe size limit. Use the installer for this title.",TR("Los datos de este juego en la consola pasan el tamaño seguro para repararlo. Usa Instalar.")},
+        {"This title and version are already registered with different content. Reinstall from your original backup to resolve the conflict.",TR("Esta misma versión ya está registrada con otro contenido. Reinstálalo desde tu respaldo original.")},
+        {"Content metadata, HOME records, USB routing and current-system permissions are present. This item can be verified with any other member of its game family that needs repair.",TR("Están sus datos, su registro en el HOME, su ruta al USB y su permiso. Se comprueba junto con el resto de su grupo si algo necesita reparación.")},
+        {"Registration and permissions are present, but the HOME USB icon cache is missing or damaged. The whole USB game family will be verified before refreshing it.",TR("Están su registro y su permiso, pero falta o está dañado su ícono del HOME. Se comprueba todo el grupo antes de rehacerlo.")},
+        {"This system has a game-family registration that was not found as a complete record on this USB drive. Restore its missing files from your original backup before repairing the family.",TR("Esta consola tiene registrado algo de este grupo que no está completo en el USB. Restaura lo que falta desde tu respaldo original antes de reparar.")},
+        {"This family member is already complete on native SD/internal storage with current-system permissions. Its content, records and routing will be preserved.",TR("Esta parte del grupo ya está completa en la SD o la consola, con su permiso. Se queda como está.")},
+        {"The native family member is missing current-system permissions. Restore it using the original installer/backup before repairing the USB family.",TR("A esta parte del grupo en la SD o la consola le falta su permiso. Restáurala con tu instalador o respaldo original antes de reparar.")},
+        {"The base game is missing from the scanned USB family and has no verified native installation. Restore the base game from your original backup first.",TR("Falta el juego base en el USB y tampoco está en la SD o la consola. Restaura primero el juego base desde tu respaldo original.")},
+        {"The base game is not registered in this system, and its latest copy on this drive is not ready to import. Install or repair the base game first.",TR("El juego base no está en esta consola y su copia del USB todavía no se puede agregar. Instala o repara primero el juego base.")},
+        {"The metadata file changed or is unreadable. Scan the drive again.",TR("Su archivo de datos cambió o no se puede leer. Revisa el USB otra vez.")},
+        {"This metadata is unsupported, too large for recovery, or contains an inconsistent NCA reference.",TR("Sus datos no son compatibles, son demasiado grandes o apuntan a un archivo que no coincide.")},
+        {"More than one metadata NCA claims this title and version. Reinstall from your original backup to resolve the conflict.",TR("Hay más de un archivo de datos para esta misma versión. Reinstálalo desde tu respaldo original.")},
+        {"Ticket missing: reinstall from your original backup. This system has no ticket and no usable ticket was saved on this USB drive.",TR("Le falta su permiso: reinstálalo desde tu respaldo original. Esta consola no lo tiene y el USB no guarda uno que sirva.")},
+        {"Ticket missing: the saved ticket is invalid or belongs to another console. Reinstall from your original backup.",TR("Le falta su permiso: el que trae el USB no sirve o es de otra consola. Reinstálalo desde tu respaldo original.")},
     };
     for(const auto& [en,es]:tabla)if(item.reason==en)return es;
     static const std::string falta="Missing, wrong-size or unreadable content: ";
-    if(item.reason.rfind(falta,0)==0)return "Falta un archivo, no tiene el tamaño correcto o no se puede leer: "+item.reason.substr(falta.size());
+    if(item.reason.rfind(falta,0)==0)return TR("Falta un archivo, no tiene el tamaño correcto o no se puede leer: ")+item.reason.substr(falta.size());
     return item.reason;
 }
 // `familia` vacío: el grupo no tiene un motivo que mostrar (por ejemplo, ya está en esta consola).
 std::string ItemDetails(const UsbImportTitle& item,bool selected,const std::string& familia){
     char id[32]{};snprintf(id,sizeof(id),"%016llX",static_cast<unsigned long long>(item.record.key.id));
-    const char* estado=item.otra_version?"otra versión que la de esta consola":FriendlyStatus(item.status,selected);
+    const char* estado=item.otra_version?TR("otra versión que la de esta consola"):FriendlyStatus(item.status,selected);
     std::string text=item.name+"\n"+TipoEs(Kind(item.record.key.type))+" · "+estado;
     const auto motivo=MotivoEs(item);
     // Si el motivo ya lo explica (ya está en la consola, otra versión), no se repite arriba.
     const bool solo_motivo=!motivo.empty()&&(item.otra_version||(item.status==UsbImportStatus::AlreadyRegistered&&!selected));
     if(!solo_motivo){text+="\n\n";switch(item.status){
-        case UsbImportStatus::Ready:text+=selected?"Listo para comprobar y reparar junto con las actualizaciones y el DLC de este juego en el USB. Se reutilizan los archivos que ya están en el USB.":familia.empty()?"No entra en esta reparación: puede tener prioridad una versión más nueva o lo que ya está en la SD o la consola.":"Por sí solo está listo, pero todo su grupo tiene que pasar la revisión antes de reparar cualquier parte.";break;
-        case UsbImportStatus::AlreadyRegistered:text+=selected?"Esto del USB ya está bien. Se incluye para que el juego, sus actualizaciones y su DLC se reparen juntos.":"Esto ya está registrado en esta consola. Su registro actual se queda.";break;
-        case UsbImportStatus::Incomplete:text+="Todavía no se puede agregar sin riesgo. Lee el motivo de abajo antes de volver a intentar.";break;
-        case UsbImportStatus::TicketMissing:text+="Los archivos están, pero a esta consola le falta su permiso. En la consola donde el juego funciona, usa Llevar el USB a otra consola. Si no tienes esa consola, reinstálalo desde tu respaldo original.";break;
+        case UsbImportStatus::Ready:text+=selected?TR("Listo para comprobar y reparar junto con las actualizaciones y el DLC de este juego en el USB. Se reutilizan los archivos que ya están en el USB."):familia.empty()?TR("No entra en esta reparación: puede tener prioridad una versión más nueva o lo que ya está en la SD o la consola."):TR("Por sí solo está listo, pero todo su grupo tiene que pasar la revisión antes de reparar cualquier parte.");break;
+        case UsbImportStatus::AlreadyRegistered:text+=selected?TR("Esto del USB ya está bien. Se incluye para que el juego, sus actualizaciones y su DLC se reparen juntos."):TR("Esto ya está registrado en esta consola. Su registro actual se queda.");break;
+        case UsbImportStatus::Incomplete:text+=TR("Todavía no se puede agregar sin riesgo. Lee el motivo de abajo antes de volver a intentar.");break;
+        case UsbImportStatus::TicketMissing:text+=TR("Los archivos están, pero a esta consola le falta su permiso. En la consola donde el juego funciona, usa Llevar el USB a otra consola. Si no tienes esa consola, reinstálalo desde tu respaldo original.");break;
     }}
-    if(!familia.empty())text+="\n\nNo se repara el grupo: "+familia;
+    if(!familia.empty())text+=TR("\n\nNo se repara el grupo: ")+familia;
     if(!motivo.empty())text+="\n\n"+motivo;
-    text+="\n\nID: "+std::string(id)+"\nVersión: "+VersionEs(item.record.key.version);
-    if(!item.meta_path.empty())text+="\nArchivo de datos: "+item.meta_path;
+    text+="\n\nID: "+std::string(id)+TR("\nVersión: ")+VersionEs(item.record.key.version);
+    if(!item.meta_path.empty())text+=TR("\nArchivo de datos: ")+item.meta_path;
     return text;
 }
 void ResultPage(std::shared_ptr<UsbImportResult> result,Result rc);
@@ -378,12 +379,12 @@ void ResultDetails(std::shared_ptr<UsbImportResult> result,Result rc);
 void ResultPage(std::shared_ptr<UsbImportResult> result,Result rc){
     if(R_SUCCEEDED(rc)&&!result->pending&&!result->rolled_back&&result->imported){
         // Maqueta: LISTO, qué se agregó, y Reiniciar ahora / Después.
-        std::string frase=std::to_string(result->imported)+(result->imported==1?" elemento agregado":" elementos agregados")+" a esta consola";
-        std::string detalle="Ya están en el menú HOME con la marca USB. Si alguno no abre, reinicia la consola una vez.";
+        std::string frase=std::to_string(result->imported)+(result->imported==1?TR(" elemento agregado"):TR(" elementos agregados"))+TR(" a esta consola");
+        std::string detalle=TR("Ya están en el menú HOME con la marca USB. Si alguno no abre, reinicia la consola una vez.");
         // Solo lo que se intentó y falló: lo que no se marcó o ya estaba no cuenta.
-        if(result->failed)detalle+="\n"+std::to_string(result->failed)+(result->failed==1?" no se pudo agregar: está en Detalles.":" no se pudieron agregar: están en Detalles.");
-        App::Push<ui::PantallaListo>(true,frase,detalle,"No se copió ni se borró ningún juego ni partida.","Reiniciar ahora",[]{if(R_SUCCEEDED(spsmInitialize()))spsmShutdown(true);},
-            result->failed?"Ver detalles":"Después",result->failed?std::function<void()>([result,rc]{ResultDetails(result,rc);}):nullptr);
+        if(result->failed)detalle+="\n"+std::to_string(result->failed)+(result->failed==1?TR(" no se pudo agregar: está en Detalles."):TR(" no se pudieron agregar: están en Detalles."));
+        App::Push<ui::PantallaListo>(true,frase,detalle,TR("No se copió ni se borró ningún juego ni partida."),TR("Reiniciar ahora"),[]{if(R_SUCCEEDED(spsmInitialize()))spsmShutdown(true);},
+            result->failed?TR("Ver detalles"):TR("Después"),result->failed?std::function<void()>([result,rc]{ResultDetails(result,rc);}):nullptr);
         return;
     }
     ResultDetails(result,rc);
@@ -391,7 +392,7 @@ void ResultPage(std::shared_ptr<UsbImportResult> result,Result rc){
 void ResultDetails(std::shared_ptr<UsbImportResult> result,Result rc){
     const auto heading=result->pending?"Recovery needed":result->rolled_back?"Previous registration restored":R_FAILED(rc)?"Adding games stopped":"USB import complete";
     const auto summary="Added: "+std::to_string(result->imported)+" items  /  Not added: "+std::to_string(result->skipped)+" items";
-    const auto note=result->pending?"Keep the backups. Restore them before installing or moving anything.":result->restart?"Si alguno no abre, reinicia la consola una vez.":"Choose a result below to see exactly what happened.";
+    const auto note=result->pending?"Keep the backups. Restore them before installing or moving anything.":result->restart?TR("Si alguno no abre, reinicia la consola una vez."):"Choose a result below to see exactly what happened.";
     std::string detail=result->detail;
     if(R_FAILED(rc))detail+="\n\n"+Diagnostic(rc);
     detail+="\n\n"+summary;
@@ -412,13 +413,13 @@ void ResultDetails(std::shared_ptr<UsbImportResult> result,Result rc){
 void PrepareForAnotherCard(std::shared_ptr<UsbImportScan> scan){
     auto plan=std::make_shared<UsbTicketPreparePlan>();auto result=std::make_shared<UsbTicketPrepareResult>();
     auto guardo=std::make_shared<Result>(0);
-    App::Push<ProgressBox>(0,"Llevar el USB a otra consola","Revisando qué puede viajar",[scan,plan,result,guardo](ProgressBox* p)->Result{
+    App::Push<ProgressBox>(0,TR("Llevar el USB a otra consola"),TR("Revisando qué puede viajar"),[scan,plan,result,guardo](ProgressBox* p)->Result{
         R_TRY(PlanUsbTicketPreparation(p,*scan,*plan));
         // Los permisos que faltan se guardan ya: es lo único que hace falta para que viajen.
         if(plan->complete&&plan->tickets_to_save)*guardo=PrepareUsbTickets(p,*plan,*result);
         return 0;
     },[plan,result,guardo](Result rc){
-        if(R_FAILED(rc)||!plan->complete){App::Push<OptionBox>(Failure("No se pudo revisar el USB.",plan->detail,rc,"No se cambió nada. Probablemente el USB se desconectó: conéctalo y vuelve a intentarlo."),"Volver",[](auto){});return;}
+        if(R_FAILED(rc)||!plan->complete){App::Push<OptionBox>(Failure(TR("No se pudo revisar el USB."),plan->detail,rc,TR("No se cambió nada. Probablemente el USB se desconectó: conéctalo y vuelve a intentarlo.")),TR("Volver"),[](auto){});return;}
         const bool guardado=R_SUCCEEDED(*guardo);
         // Un juego por fila (juego, actualización y DLC juntos), con el peor estado.
         struct Juego{std::string nombre;u64 id{};int estado=0;bool base{},act{},dlc{};};
@@ -442,16 +443,16 @@ void PrepareForAnotherCard(std::shared_ptr<UsbImportScan> scan){
             g.estado=std::max(g.estado,e);
         }
         std::vector<ReviewRow> rows;size_t viajan=0;
-        static const char* pill[]={"LISTO PARA VIAJAR","SOLO AQUÍ","INCOMPLETO"};
+        const char* pill[]={TR("LISTO PARA VIAJAR"),TR("SOLO AQUÍ"),TR("INCOMPLETO")};
         static const Tono tono[]={Tono::Acento,Tono::Dorado,Tono::Gris};
         static const char* resumen[]={
-            "Listo: en la otra consola aparece para agregar. Conecta el USB ahí y elige Agregar.\n\nViajan el juego, su actualización y su DLC. Las partidas se quedan en cada consola.",
-            "Probablemente comprado en la eShop de esta consola: su permiso solo sirve aquí. En la otra consola hay que instalarlo desde su archivo original.",
-            "En el USB solo hay restos de un movimiento cancelado. Si el juego está completo en la SD, muévelo otra vez al USB. Los restos se quitan en Tu USB › Reparar."};
+            TR("Listo: en la otra consola aparece para agregar. Conecta el USB ahí y elige Agregar.\n\nViajan el juego, su actualización y su DLC. Las partidas se quedan en cada consola."),
+            TR("Probablemente comprado en la eShop de esta consola: su permiso solo sirve aquí. En la otra consola hay que instalarlo desde su archivo original."),
+            TR("En el USB solo hay restos de un movimiento cancelado. Si el juego está completo en la SD, muévelo otra vez al USB. Los restos se quitan en Tu USB › Reparar.")};
         for(const auto base:orden){
             const auto& g=juegos[base];
-            std::string partes=g.base?"juego":"";
-            if(g.act)partes+=partes.empty()?"actualización":" + actualización";
+            std::string partes=g.base?TR("juego"):"";
+            if(g.act)partes+=partes.empty()?TR("actualización"):TR(" + actualización");
             if(g.dlc)partes+=partes.empty()?"DLC":" + DLC";
             viajan+=g.estado==0;
             ReviewRow fila{g.nombre,partes,"",pill[g.estado],tono[g.estado]};
@@ -461,24 +462,24 @@ void PrepareForAnotherCard(std::shared_ptr<UsbImportScan> scan){
         size_t total=orden.size();
         if(g_ports_en_usb)for(const auto& nombre:g_ports_en_usb()){
             ++viajan;++total;
-            ReviewRow fila{nombre,"port con su carpeta en el USB","","LISTO PARA VIAJAR",Tono::Acento};
-            fila.resumen="Su carpeta, sus partidas y ajustes ya están en el USB. En la otra consola: Juegos del USB › Ports del USB le crea el acceso en el HOME.";
+            ReviewRow fila{nombre,TR("port con su carpeta en el USB"),"",TR("LISTO PARA VIAJAR"),Tono::Acento};
+            fila.resumen=TR("Su carpeta, sus partidas y ajustes ya están en el USB. En la otra consola: Juegos del USB › Ports del USB le crea el acceso en el HOME.");
             rows.push_back(std::move(fila));
         }
         std::stable_sort(rows.begin(),rows.end(),[](const ReviewRow& a,const ReviewRow& b){return a.tono==Tono::Acento&&b.tono!=Tono::Acento;});
-        const std::string resumen_total=std::to_string(viajan)+" de "+std::to_string(total)+(viajan==1?" puede viajar":" pueden viajar");
-        auto menu=std::make_unique<ReviewMenu>("Llevar el USB a otra consola",resumen_total,
-            guardado?"Todo lo que dice LISTO PARA VIAJAR aparece en la otra consola para agregar: conecta el USB ahí, abre Nexus Bacán y elige Agregar.":
-            "No se pudieron guardar algunos permisos. Probablemente el USB se desconectó: vuelve a abrir esta pantalla para reintentar.",std::move(rows));
-        menu->SetPanel(std::to_string(viajan)+" DE "+std::to_string(total)+"\nPUEDEN VIAJAR");
-        if(viajan==total&&total)menu->SetEtiqueta("Todo listo para viajar",Tono::Acento);
-        else if(viajan)menu->SetEtiqueta(std::to_string(viajan)+" listos para viajar",Tono::Acento);
+        const std::string resumen_total=std::to_string(viajan)+TR(" de ")+std::to_string(total)+(viajan==1?TR(" puede viajar"):TR(" pueden viajar"));
+        auto menu=std::make_unique<ReviewMenu>(TR("Llevar el USB a otra consola"),resumen_total,
+            guardado?TR("Todo lo que dice LISTO PARA VIAJAR aparece en la otra consola para agregar: conecta el USB ahí, abre Nexus Bacán y elige Agregar."):
+            TR("No se pudieron guardar algunos permisos. Probablemente el USB se desconectó: vuelve a abrir esta pantalla para reintentar."),std::move(rows));
+        menu->SetPanel(std::to_string(viajan)+TR(" DE ")+std::to_string(total)+TR("\nPUEDEN VIAJAR"));
+        if(viajan==total&&total)menu->SetEtiqueta(TR("Todo listo para viajar"),Tono::Acento);
+        else if(viajan)menu->SetEtiqueta(std::to_string(viajan)+TR(" listos para viajar"),Tono::Acento);
         App::Push(std::move(menu));
     },ProgressBoxOption::None,nexus::safety::Operation::MayWrite);
 }
 void PreparationHelp(std::shared_ptr<UsbImportScan> scan){
     // Maqueta «Un USB, varias consolas»: primero el dibujo de cómo funciona; X sigue.
-    App::Push<ui::PantallaVariasConsolas>("Ver qué puede viajar",[scan]{PrepareForAnotherCard(scan);});
+    App::Push<ui::PantallaVariasConsolas>(TR("Ver qué puede viajar"),[scan]{PrepareForAnotherCard(scan);});
 }
 void Preview(std::shared_ptr<UsbImportScan> scan){
     const auto plan=PlanUsbLibrary(*scan);
@@ -533,18 +534,18 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     size_t ocultos=0;std::vector<std::pair<size_t,u64>> agregables;  // fila y juego de lo que se puede agregar
     for(const auto app:orden){
         const auto& f=familias[app];
-        std::string partes=f.juego?"juego":"";
-        if(f.act)partes+=partes.empty()?"actualización":" + actualización";
+        std::string partes=f.juego?TR("juego"):"";
+        if(f.act)partes+=partes.empty()?TR("actualización"):TR(" + actualización");
         if(f.dlc)partes+=partes.empty()?"DLC":" + DLC";
         // Maqueta «Un USB, varias consolas»: tres palabras claras; lo técnico, en Detalles.
-        static const char* pill[]={"SE PUEDE AGREGAR","NECESITA SU ARCHIVO","INCOMPLETO","YA ESTÁ"};
-        static const char* sub[]={"se agrega sin copiar nada y se juega desde el USB","probablemente comprado en la eShop de otra consola: A para ver qué hacer","falta algo en el USB: A para ver qué","ya aparece en esta consola"};
+        const char* pill[]={TR("SE PUEDE AGREGAR"),TR("NECESITA SU ARCHIVO"),TR("INCOMPLETO"),TR("YA ESTÁ")};
+        const char* sub[]={TR("se agrega sin copiar nada y se juega desde el USB"),TR("probablemente comprado en la eShop de otra consola: A para ver qué hacer"),TR("falta algo en el USB: A para ver qué"),TR("ya aparece en esta consola")};
         static const Tono tono[]={Tono::Acento,Tono::Dorado,Tono::Dorado,Tono::Gris};
         static const char* resumen[]={
-            "Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.\n\nY: detalles, o borrarlo del USB.",
-            "Probablemente se compró en la eShop de otra consola: su permiso está atado a esa consola. Instálalo aquí desde su archivo original.\n\nY muestra el detalle o lo borra del USB.",
-            "Falta algo de este juego en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: Ayuda y opciones › Tu USB › Reparar.\n\nY muestra qué falta o lo borra del USB.",
-            "Ya está en esta consola. No hace falta hacer nada."};
+            TR("Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.\n\nY: detalles, o borrarlo del USB."),
+            TR("Probablemente se compró en la eShop de otra consola: su permiso está atado a esa consola. Instálalo aquí desde su archivo original.\n\nY muestra el detalle o lo borra del USB."),
+            TR("Falta algo de este juego en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: Ayuda y opciones › Tu USB › Reparar.\n\nY muestra qué falta o lo borra del USB."),
+            TR("Ya está en esta consola. No hace falta hacer nada.")};
         const int e=std::min(f.estado,3);
         // Lo que no se reconoce no es un juego que se pueda agregar: va solo al informe técnico (R).
         if(f.nombre=="Contenido que no se reconoce"){++ocultos;continue;}
@@ -553,15 +554,15 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
         fila.resumen=resumen[e];
         if(f.tambien){
             char v[200];
-            std::snprintf(v,sizeof(v),"El USB trae la versión v%u y esta consola tiene la v%u.",unsigned(f.v_usb>>16),unsigned(f.v_consola>>16));
-            fila.subtitle=(partes.empty()?std::string():partes+"  ·  ")+"también en esta consola, con otra versión";
-            fila.resumen=std::string("Esta consola ya tiene este juego y se juega desde aquí. La copia del USB puede venir de otra consola o de copiar sin borrar: está bien así y no se toca.\n\n")+v+
-                " Si quieres esa versión aquí, instálala con Instalar.\n\nY: detalles o borrar la copia del USB.";
+            std::snprintf(v,sizeof(v),TR("El USB trae la versión v%u y esta consola tiene la v%u."),unsigned(f.v_usb>>16),unsigned(f.v_consola>>16));
+            fila.subtitle=(partes.empty()?std::string():partes+"  ·  ")+TR("también en esta consola, con otra versión");
+            fila.resumen=std::string(TR("Esta consola ya tiene este juego y se juega desde aquí. La copia del USB puede venir de otra consola o de copiar sin borrar: está bien así y no se toca.\n\n"))+v+
+                TR(" Si quieres esa versión aquí, instálala con Instalar.\n\nY: detalles o borrar la copia del USB.");
         }
         // Lo que esta consola tiene en la SD o la consola: se puede borrar solo la copia del USB.
         if(e==3&&f.en_consola){
             fila.borrar_copia=app;for(const auto& [id,sz]:f.archivos)fila.bytes_copia+=sz;
-            if(!f.tambien)fila.resumen+="\n\nY: detalles o borrar la copia del USB.";
+            if(!f.tambien)fila.resumen+=TR("\n\nY: detalles o borrar la copia del USB.");
         }
         // Solo lo que esta consola no tiene: si lo tiene, el borrado lo rechaza (sus archivos
         // pueden estar en uso), así que ni se ofrece.
@@ -571,53 +572,53 @@ void Preview(std::shared_ptr<UsbImportScan> scan){
     }
     // Ports con forwarder (carpeta .nro en el USB): no se registran como juego;
     // en otra consola se les crea el acceso del HOME. Lo resuelve el menú principal.
-    if(g_ports_usb){ReviewRow fila{"Ports del USB","Crea en esta consola el acceso de los ports que están en el USB","","ABRIR",Tono::Acento,g_ports_usb};
-        fila.resumen="Los ports con acceso directo (FIFA Street, Sheep Raider…) viajan dentro del USB con sus partidas y ajustes.\n\nA busca los que esta consola todavía no tiene y les crea el acceso en el HOME.";rows.push_back(std::move(fila));}
+    if(g_ports_usb){ReviewRow fila{TR("Ports del USB"),TR("Crea en esta consola el acceso de los ports que están en el USB"),"",TR("ABRIR"),Tono::Acento,g_ports_usb};
+        fila.resumen=TR("Los ports con acceso directo (FIFA Street, Sheep Raider…) viajan dentro del USB con sus partidas y ajustes.\n\nA busca los que esta consola todavía no tiene y les crea el acceso en el HOME.");rows.push_back(std::move(fila));}
     std::string summary,note,panel;
     if(scan->titles.empty()){
-        summary=(scan->nca_files||scan->unreadable_ncas)?"hay archivos, pero ningún juego que se pueda leer":"no hay juegos instalados en el USB";
-        panel="NADA QUE\nAGREGAR";
-        note="Esto sirve para juegos que ya están instalados en el USB, por ejemplo desde otra SD o consola. Para archivos NSP, NSZ, XCI o XCZ usa Instalar.";
+        summary=(scan->nca_files||scan->unreadable_ncas)?TR("hay archivos, pero ningún juego que se pueda leer"):TR("no hay juegos instalados en el USB");
+        panel=TR("NADA QUE\nAGREGAR");
+        note=TR("Esto sirve para juegos que ya están instalados en el USB, por ejemplo desde otra SD o consola. Para archivos NSP, NSZ, XCI o XCZ usa Instalar.");
     }else{
-        char t[160];std::snprintf(t,sizeof(t),"%zu se pueden agregar  ·  %zu no  ·  %zu ya están",n[0],n[1]+n[2],n[3]);summary=t;
-        if(n[0]){panel=std::to_string(n[0])+(n[0]==1?" SE PUEDE\nAGREGAR":" SE PUEDEN\nAGREGAR");
-            note="Se registran en esta consola con el permiso que viene en el USB. No se copia nada: siguen en el USB. Tus partidas de esta consola no cambian.";}
-        else if(n[1]+n[2]){panel=std::to_string(n[1]+n[2])+" POR REVISAR";
-            note="Tienen algo incompleto en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: puedes borrar esos restos en Ayuda y opciones > Tu USB > Reparar.";
-            if(n[1])note+=" Los que dicen NECESITA SU ARCHIVO: en la consola donde funcionan, usa Y Llevar a otra consola; si no se puede, instálalos desde su archivo original.";}
-        else{panel="TODO\nEN ORDEN";note="Todo lo que hay en el USB ya aparece en esta consola. No hace falta hacer nada.";}
+        char t[160];std::snprintf(t,sizeof(t),TR("%zu se pueden agregar  ·  %zu no  ·  %zu ya están"),n[0],n[1]+n[2],n[3]);summary=t;
+        if(n[0]){panel=std::to_string(n[0])+(n[0]==1?TR(" SE PUEDE\nAGREGAR"):TR(" SE PUEDEN\nAGREGAR"));
+            note=TR("Se registran en esta consola con el permiso que viene en el USB. No se copia nada: siguen en el USB. Tus partidas de esta consola no cambian.");}
+        else if(n[1]+n[2]){panel=std::to_string(n[1]+n[2])+TR(" POR REVISAR");
+            note=TR("Tienen algo incompleto en el USB, muchas veces restos de un movimiento cancelado. Si el juego está completo en la SD, no pasa nada: puedes borrar esos restos en Ayuda y opciones > Tu USB > Reparar.");
+            if(n[1])note+=TR(" Los que dicen NECESITA SU ARCHIVO: en la consola donde funcionan, usa Y Llevar a otra consola; si no se puede, instálalos desde su archivo original.");}
+        else{panel=TR("TODO\nEN ORDEN");note=TR("Todo lo que hay en el USB ya aparece en esta consola. No hace falta hacer nada.");}
     }
-    auto menu=std::make_unique<ReviewMenu>("Juegos del USB",summary,note,std::move(rows));
+    auto menu=std::make_unique<ReviewMenu>(TR("Juegos del USB"),summary,note,std::move(rows));
     menu->SetPanel(panel);
-    if(n[0])menu->SetEtiqueta(std::to_string(n[0])+(n[0]==1?" se puede agregar":" se pueden agregar"),Tono::Acento);
-    else if(!scan->titles.empty()&&!(n[1]+n[2]))menu->SetEtiqueta("Todo en orden",Tono::Acento);
+    if(n[0])menu->SetEtiqueta(std::to_string(n[0])+(n[0]==1?TR(" se puede agregar"):TR(" se pueden agregar")),Tono::Acento);
+    else if(!scan->titles.empty()&&!(n[1]+n[2]))menu->SetEtiqueta(TR("Todo en orden"),Tono::Acento);
     // Maqueta: A marca o desmarca, Y detalles, X agrega (botón del panel), L lleva a otra consola, R el informe técnico.
     menu->SetDetallesEnY();
-    if(!agregables.empty())menu->SetEtiquetaA("Marcar");
-    menu->SetBoton(Button::L,"Llevar a otra consola",[scan]{PreparationHelp(scan);});
-    if(ocultos)details+="\n\nContenido que no se reconoce: "+std::to_string(ocultos)+" (no se muestra en la lista).";
-    menu->SetBoton(Button::R,"Informe técnico",[details]{App::Push<OptionBox>(details,"Volver",[](auto){});});
+    if(!agregables.empty())menu->SetEtiquetaA(TR("Marcar"));
+    menu->SetBoton(Button::L,TR("Llevar a otra consola"),[scan]{PreparationHelp(scan);});
+    if(ocultos)details+=TR("\n\nContenido que no se reconoce: ")+std::to_string(ocultos)+TR(" (no se muestra en la lista).");
+    menu->SetBoton(Button::R,TR("Informe técnico"),[details]{App::Push<OptionBox>(details,TR("Volver"),[](auto){});});
     auto elegidos=std::make_shared<std::set<u64>>();
     for(const auto& [fila,app]:agregables){elegidos->insert(app);menu->SetRowCheck(fila,true);}
-    const auto etiqueta=[](size_t n){return n==1?std::string("Agregar 1 juego"):"Agregar "+std::to_string(n)+" juegos";};
+    const auto etiqueta=[](size_t n){return n==1?std::string(TR("Agregar 1 juego")):TR("Agregar ")+std::to_string(n)+TR(" juegos");};
     for(const auto& [fila,app]:agregables){
         menu->SetRowAction(fila,[ptr=menu.get(),elegidos,fila=fila,app=app,etiqueta]{
             const bool si=!elegidos->contains(app);
             if(si)elegidos->insert(app);else elegidos->erase(app);
             ptr->SetRowCheck(fila,si);
-            ptr->SetRowPill(fila,si?"SE PUEDE AGREGAR":"SIN MARCAR",si?Tono::Acento:Tono::Gris,si?
-                "Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian.":
-                "No se va a agregar. A lo vuelve a marcar.");
+            ptr->SetRowPill(fila,si?TR("SE PUEDE AGREGAR"):TR("SIN MARCAR"),si?Tono::Acento:Tono::Gris,si?
+                TR("Se registra en esta consola con su permiso, que viene en el USB. No se copia nada: el juego sigue en el USB.\n\nA lo marca o desmarca. Tus partidas de esta consola no cambian."):
+                TR("No se va a agregar. A lo vuelve a marcar."));
             ptr->SetPrimaryLabel(etiqueta(elegidos->size()));
         });
     }
     auto todos=std::make_shared<std::vector<u64>>();for(const auto& [fila,app]:agregables)todos->push_back(app);
     if(counts.ready&&plan.summary.repairable_games)menu->SetPrimary(etiqueta(elegidos->size()),[scan,counts,elegidos,todos,ptr=menu.get()]{
-        if(elegidos->empty()){App::Push<OptionBox>("No hay ningún juego marcado. Marca con A los que quieras agregar.","Entendido",[](auto){});return;}
+        if(elegidos->empty()){App::Push<OptionBox>(TR("No hay ningún juego marcado. Marca con A los que quieras agregar."),TR("Entendido"),[](auto){});return;}
         auto excluir=std::make_shared<std::set<u64>>();for(const auto app:*todos)if(!elegidos->contains(app))excluir->insert(app);
         const size_t families=elegidos->size();
         auto consumed=std::make_shared<bool>();
-        App::Push<OptionBox>("¿Agregar "+std::to_string(families)+(families==1?" juego al HOME?\n\n":" juegos al HOME?\n\n")+"Primero se comprueban los archivos del USB y se respaldan los registros de esta consola. No se copia ni se borra ningún juego ni partida. Lo que no esté completo se salta y aparece en el reporte.\n\nNo saques la SD ni el USB. Si al terminar alguno no abre, reinicia la consola una vez.","Cancelar","Agregar",0,[scan,ptr,consumed,excluir](auto choice){
+        App::Push<OptionBox>(TR("¿Agregar ")+std::to_string(families)+(families==1?TR(" juego al HOME?\n\n"):TR(" juegos al HOME?\n\n"))+TR("Primero se comprueban los archivos del USB y se respaldan los registros de esta consola. No se copia ni se borra ningún juego ni partida. Lo que no esté completo se salta y aparece en el reporte.\n\nNo saques la SD ni el USB. Si al terminar alguno no abre, reinicia la consola una vez."),TR("Cancelar"),TR("Agregar"),0,[scan,ptr,consumed,excluir](auto choice){
             if(*consumed)return;*consumed=true;
             if(!choice||*choice!=1||ptr->ShouldPop())return;ptr->SetPop();auto result=std::make_shared<UsbImportResult>();
             App::Push<ProgressBox>(0,"Add games to HOME","Verifying and registering existing files",[scan,result,excluir](ProgressBox* p){return ImportUsbLibrary(p,*scan,*result,excluir.get());},[result](Result rc){
@@ -672,11 +673,11 @@ class ElegirMover final:public ui::menu::MenuBase {
     static std::string Hace(const FilaLiberar& f){
         if(!f.minutos_ok)return "";
         const u32 d=f.minutos/(60*24);
-        if(d==0)return "hoy";if(d==1)return "ayer";
-        if(d<14)return "hace "+std::to_string(d)+" días";
-        if(d<60)return "hace "+std::to_string(d/7)+" semanas";
-        if(d<365)return "hace "+std::to_string(d/30)+(d/30==1?" mes":" meses");
-        return d<730?"hace 1 año":"hace "+std::to_string(d/365)+" años";
+        if(d==0)return TR("hoy");if(d==1)return TR("ayer");
+        if(d<14)return TR("hace ")+std::to_string(d)+TR(" días");
+        if(d<60)return TR("hace ")+std::to_string(d/7)+TR(" semanas");
+        if(d<365)return TR("hace ")+std::to_string(d/30)+(d/30==1?TR(" mes"):TR(" meses"));
+        return d<730?TR("hace 1 año"):TR("hace ")+std::to_string(d/365)+TR(" años");
     }
     void Avisar(std::string t){aviso=std::move(t);aviso_hasta=armGetSystemTick()+armNsToTicks(6'000'000'000ULL);}
     void Armar(){
@@ -686,7 +687,7 @@ class ElegirMover final:public ui::menu::MenuBase {
         const auto por_peso=[&](int a,int b){return datos[a].bytes>datos[b].bytes;};
         if(orden==1&&registro_ok){
             // Agrupados por hace cuánto no se abren; dentro, el más viejo primero.
-            const char* nombres[]={"HACE MÁS DE 6 MESES","1 A 6 MESES","ESTE MES","SIN REGISTRO DE USO"};
+            const char* nombres[]={TR("HACE MÁS DE 6 MESES"),TR("1 A 6 MESES"),TR("ESTE MES"),TR("SIN REGISTRO DE USO")};
             std::vector<int> g[4];
             for(int i:idx){const auto& f=datos[i];const u32 d=f.minutos/(60*24);
                 g[!f.minutos_ok?3:d>=180?0:d>=30?1:2].push_back(i);}
@@ -698,8 +699,8 @@ class ElegirMover final:public ui::menu::MenuBase {
         }else if(orden==2){
             std::vector<int> p,r;for(int i:idx)(datos[i].propuesto?p:r).push_back(i);
             std::sort(p.begin(),p.end(),por_peso);std::sort(r.begin(),r.end(),por_peso);
-            if(!p.empty()){items.push_back({-1,"PROPUESTOS"});for(int i:p)items.push_back({i,""});}
-            if(!r.empty()){items.push_back({-1,p.empty()?"EN LA SD":"LOS DEMÁS"});for(int i:r)items.push_back({i,""});}
+            if(!p.empty()){items.push_back({-1,TR("PROPUESTOS")});for(int i:p)items.push_back({i,""});}
+            if(!r.empty()){items.push_back({-1,p.empty()?TR("EN LA SD"):TR("LOS DEMÁS")});for(int i:r)items.push_back({i,""});}
         }else{
             std::sort(idx.begin(),idx.end(),por_peso);for(int i:idx)items.push_back({i,""});
         }
@@ -716,13 +717,13 @@ class ElegirMover final:public ui::menu::MenuBase {
     void Marcar(){
         if(!Activo()||sel>=items.size()||items[sel].fila<0)return;
         const int i=items[sel].fila;const auto& f=datos[i];
-        if(!f.movible){App::Push<OptionBox>(f.nombre+" está abierto ahora\n\nCiérralo desde el menú HOME y vuelve a abrir Nexus Bacán para moverlo.","Entendido",[](auto){});return;}
+        if(!f.movible){App::Push<OptionBox>(f.nombre+TR(" está abierto ahora\n\nCiérralo desde el menú HOME y vuelve a abrir Nexus Bacán para moverlo."),TR("Entendido"),[](auto){});return;}
         if(!marcado[i]){
             const u64 m=Marcado();const double queda=std::max(0.0,Cabe()-double(m));
             if(double(f.bytes)>queda){
-                char t[600];std::snprintf(t,sizeof(t),"No cabe en el USB\n\n%s ocupa %.1f GB y en el USB solo quedan %.1f GB para lo que marques (ya marcaste %.1f GB y se deja 1 GB libre).\n\nPara moverlo, desmarca otro juego hasta hacerle lugar, o libera espacio en el USB. No se marcó.",
+                char t[600];std::snprintf(t,sizeof(t),TR("No cabe en el USB\n\n%s ocupa %.1f GB y en el USB solo quedan %.1f GB para lo que marques (ya marcaste %.1f GB y se deja 1 GB libre).\n\nPara moverlo, desmarca otro juego hasta hacerle lugar, o libera espacio en el USB. No se marcó."),
                     f.nombre.c_str(),double(f.bytes)/GB,queda/GB,double(m)/GB);
-                App::Push<OptionBox>(t,"Entendido",[](auto){});return;
+                App::Push<OptionBox>(t,TR("Entendido"),[](auto){});return;
             }
         }
         marcado[i]=!marcado[i];
@@ -742,31 +743,31 @@ class ElegirMover final:public ui::menu::MenuBase {
     void Aplicar(const Lote& l){
         std::fill(marcado.begin(),marcado.end(),0);
         for(int i:l.elegidos)marcado[i]=1;
-        if(l.fuera.empty()){char t[120];std::snprintf(t,sizeof(t),"Se marcaron %zu %s  ·  %.1f GB",l.caben,l.caben==1?"juego":"juegos",double(l.bytes_caben)/GB);Avisar(t);}
-        else if(l.fuera.size()==1){char t[260];std::snprintf(t,sizeof(t),"Se marcaron %zu de %zu  ·  %s (%.1f GB) no cabe con lo demás",l.caben,l.total,datos[l.fuera[0]].nombre.c_str(),double(datos[l.fuera[0]].bytes)/GB);Avisar(t);}
-        else{char t[200];std::snprintf(t,sizeof(t),"Se marcaron %zu de %zu  ·  los otros %zu no caben en el USB",l.caben,l.total,l.fuera.size());Avisar(t);}
+        if(l.fuera.empty()){char t[120];std::snprintf(t,sizeof(t),TR("Se marcaron %zu %s  ·  %.1f GB"),l.caben,l.caben==1?TR("juego"):TR("juegos"),double(l.bytes_caben)/GB);Avisar(t);}
+        else if(l.fuera.size()==1){char t[260];std::snprintf(t,sizeof(t),TR("Se marcaron %zu de %zu  ·  %s (%.1f GB) no cabe con lo demás"),l.caben,l.total,datos[l.fuera[0]].nombre.c_str(),double(datos[l.fuera[0]].bytes)/GB);Avisar(t);}
+        else{char t[200];std::snprintf(t,sizeof(t),TR("Se marcaron %zu de %zu  ·  los otros %zu no caben en el USB"),l.caben,l.total,l.fuera.size());Avisar(t);}
     }
     void EnLote(){
         if(!Activo())return;
-        auto sb=std::make_unique<Sidebar>("Marcar en lote","Se marca de mayor a menor hasta llenar lo que cabe",Sidebar::Side::RIGHT);
+        auto sb=std::make_unique<Sidebar>(TR("Marcar en lote"),TR("Se marca de mayor a menor hasta llenar lo que cabe"),Sidebar::Side::RIGHT);
         const auto desc=[](const Lote& l){
-            if(!l.total)return std::string("Ninguno en la SD");
+            if(!l.total)return std::string(TR("Ninguno en la SD"));
             char t[160];
-            if(l.caben==l.total)std::snprintf(t,sizeof(t),"%zu %s  ·  %.1f GB",l.total,l.total==1?"juego":"juegos",double(l.bytes)/GB);
-            else std::snprintf(t,sizeof(t),"%zu juegos  ·  %.1f GB  ·  caben %zu (%.1f GB)",l.total,double(l.bytes)/GB,l.caben,double(l.bytes_caben)/GB);
+            if(l.caben==l.total)std::snprintf(t,sizeof(t),"%zu %s  ·  %.1f GB",l.total,l.total==1?TR("juego"):TR("juegos"),double(l.bytes)/GB);
+            else std::snprintf(t,sizeof(t),TR("%zu juegos  ·  %.1f GB  ·  caben %zu (%.1f GB)"),l.total,double(l.bytes)/GB,l.caben,double(l.bytes_caben)/GB);
             return std::string(t);
         };
         const auto opcion=[&](const char* titulo,std::function<bool(const FilaLiberar&)> cumple){
             const auto l=Calcular(cumple);
             sb->Add<SidebarEntryCallback>(titulo,[this,l]{Aplicar(l);},true,desc(l));
         };
-        opcion("Los propuestos",[](const FilaLiberar& f){return f.propuesto;});
+        opcion(TR("Los propuestos"),[](const FilaLiberar& f){return f.propuesto;});
         if(registro_ok){
-            opcion("Lo que no abres hace más de 6 meses",[](const FilaLiberar& f){return f.minutos_ok&&f.minutos>=180u*24*60;});
-            opcion("Lo que no abres hace más de 1 mes",[](const FilaLiberar& f){return f.minutos_ok&&f.minutos>=30u*24*60;});
+            opcion(TR("Lo que no abres hace más de 6 meses"),[](const FilaLiberar& f){return f.minutos_ok&&f.minutos>=180u*24*60;});
+            opcion(TR("Lo que no abres hace más de 1 mes"),[](const FilaLiberar& f){return f.minutos_ok&&f.minutos>=30u*24*60;});
         }
-        sb->Add<SidebarEntryCallback>("Llenar el USB con los más pesados",[this]{Aplicar(Calcular([](const FilaLiberar&){return true;}));},true,"Lo que más espacio libera en la SD");
-        sb->Add<SidebarEntryCallback>("Desmarcar todo",[this]{std::fill(marcado.begin(),marcado.end(),0);Avisar("No hay nada marcado");},true);
+        sb->Add<SidebarEntryCallback>(TR("Llenar el USB con los más pesados"),[this]{Aplicar(Calcular([](const FilaLiberar&){return true;}));},true,TR("Lo que más espacio libera en la SD"));
+        sb->Add<SidebarEntryCallback>(TR("Desmarcar todo"),[this]{std::fill(marcado.begin(),marcado.end(),0);Avisar(TR("No hay nada marcado"));},true);
         App::Push(std::move(sb));
     }
     void Confirmar(){
@@ -776,8 +777,8 @@ class ElegirMover final:public ui::menu::MenuBase {
             if(marcado[i]){ids.push_back(datos[i].id);b+=datos[i].bytes;}
             else if(datos[i].propuesto)rech.push_back(datos[i].id);
         }
-        if(ids.empty()){App::Push<OptionBox>("No hay ningún juego marcado. Marca con A los que quieras mover, o usa Y para marcar en lote.","Entendido",[](auto){});return;}
-        if(double(b)>Cabe()){App::Push<OptionBox>("No cabe en el USB\n\nDesmarca alguno y vuelve a intentar. No se cambió nada.","Entendido",[](auto){});return;}
+        if(ids.empty()){App::Push<OptionBox>(TR("No hay ningún juego marcado. Marca con A los que quieras mover, o usa Y para marcar en lote."),TR("Entendido"),[](auto){});return;}
+        if(double(b)>Cabe()){App::Push<OptionBox>(TR("No cabe en el USB\n\nDesmarca alguno y vuelve a intentar. No se cambió nada."),TR("Entendido"),[](auto){});return;}
         SetPop();mover(std::move(ids),std::move(rech));
     }
     int Icono(NVGcontext* vg,u64 id){
@@ -791,14 +792,14 @@ class ElegirMover final:public ui::menu::MenuBase {
     }
 public:
     ElegirMover(std::vector<FilaLiberar> filas,s64 sd,u64 usb,bool registro,int orden_inicial,std::function<void(std::vector<u64>,std::vector<u64>)> fn)
-        :MenuBase("Elegir qué mover",ui::menu::MenuFlag_None),datos(std::move(filas)),orden(orden_inicial),sd_libre(sd),usb_libre(usb),registro_ok(registro),mover(std::move(fn)){
+        :MenuBase(TR("Elegir qué mover"),ui::menu::MenuFlag_None),datos(std::move(filas)),orden(orden_inicial),sd_libre(sd),usb_libre(usb),registro_ok(registro),mover(std::move(fn)){
         marcado.resize(datos.size());
         for(size_t i=0;i<datos.size();++i){marcado[i]=datos[i].propuesto&&datos[i].movible;mayor=std::max(mayor,datos[i].bytes);}
         if(!registro_ok&&orden==1)orden=0;
         Armar();
-        SetAction(Button::A,Action{"Marcar",[this]{Marcar();}});
-        SetAction(Button::B,Action{"Volver",[this]{if(Activo())SetPop();}});
-        SetAction(Button::Y,Action{"Marcar en lote",[this]{EnLote();}});
+        SetAction(Button::A,Action{TR("Marcar"),[this]{Marcar();}});
+        SetAction(Button::B,Action{TR("Volver"),[this]{if(Activo())SetPop();}});
+        SetAction(Button::Y,Action{TR("Marcar en lote"),[this]{EnLote();}});
         SetAction(Button::X,Action{[this]{Confirmar();}});   // el botón ya está dibujado
         SetAction(Button::UP,Action{[this]{if(Activo())Mover(false);}});
         SetAction(Button::DOWN,Action{[this]{if(Activo())Mover(true);}});
@@ -808,7 +809,7 @@ public:
         SetAction(Button::R,Action{[this]{if(!Activo())return;orden=(orden+1)%3;if(orden==1&&!registro_ok)orden=2;Armar();}});
     }
     ~ElegirMover() override{for(auto& [id,img]:imagenes)if(img>0)nvgDeleteImage(App::GetVg(),img);}
-    const char* GetShortTitle() const override{return "Elegir qué mover";}
+    const char* GetShortTitle() const override{return TR("Elegir qué mover");}
     void Update(Controller* c,TouchInfo* touch) override{
         if(!Activo())return;
         MenuBase::Update(c,touch);
@@ -826,12 +827,12 @@ public:
         MenuBase::Draw(vg,theme);
         const auto fg=violet::Text(),muted=violet::Lilac(),acento=violet::Accent();
         // Título, cuántos hay y los órdenes como pestañas (L/R).
-        violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Elegir qué mover");
+        violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,TR("Elegir qué mover"));
         {u64 total=0;for(const auto& f:datos)total+=f.bytes;
-         char t[80];std::snprintf(t,sizeof(t),"%zu %s en la SD  ·  %.0f GB",datos.size(),datos.size()==1?"juego":"juegos",double(total)/GB);
-         gfx::drawText(vg,54+violet::TitleWidth(vg,30,"ELEGIR QUÉ MOVER")+18,121,17,muted,t);}
+         char t[80];std::snprintf(t,sizeof(t),TR("%zu %s en la SD  ·  %.0f GB"),datos.size(),datos.size()==1?TR("juego"):TR("juegos"),double(total)/GB);
+         gfx::drawText(vg,54+violet::TitleWidth(vg,30,TR("ELEGIR QUÉ MOVER"))+18,121,17,muted,t);}
         {
-            const char* nombres[]={"Más pesados","Menos usados","Propuestos"};
+            const char* nombres[]={TR("Más pesados"),TR("Menos usados"),TR("Propuestos")};
             float anchos[3];float total=0;
             nvgFontSize(vg,16);
             for(int k=0;k<3;++k){float bb[4]{};nvgTextBounds(vg,0,0,nombres[k],nullptr,bb);anchos[k]=bb[2]-bb[0]+26;total+=anchos[k]+8;}
@@ -849,8 +850,8 @@ public:
         // Barra: lo marcado contra lo que cabe en el USB.
         const u64 m=Marcado();const double cabe=Cabe();
         {
-            char izq[120];std::snprintf(izq,sizeof(izq),"%.1f GB marcados de %.1f GB que caben en el USB",double(m)/GB,cabe/GB);
-            char der[48];std::snprintf(der,sizeof(der),"quedan %.1f GB",std::max(0.0,cabe-double(m))/GB);
+            char izq[120];std::snprintf(izq,sizeof(izq),TR("%.1f GB marcados de %.1f GB que caben en el USB"),double(m)/GB,cabe/GB);
+            char der[48];std::snprintf(der,sizeof(der),TR("quedan %.1f GB"),std::max(0.0,cabe-double(m))/GB);
             float bb[4]{};nvgFontSize(vg,16);nvgTextBounds(vg,0,0,izq,nullptr,bb);const float wi=bb[2]-bb[0];
             nvgTextBounds(vg,0,0,der,nullptr,bb);const float wd=bb[2]-bb[0];
             gfx::drawText(vg,54,170,16,fg,izq,NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
@@ -883,12 +884,12 @@ public:
                     nvgBeginPath(vg);nvgMoveTo(vg,cx+6,cy+13.5f);nvgLineTo(vg,cx+11,cy+18.5f);nvgLineTo(vg,cx+20,cy+8);
                     nvgStrokeColor(vg,nvgRGB(20,15,31));nvgStrokeWidth(vg,3);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);nvgStroke(vg);}
                 else{nvgStrokeColor(vg,muted);nvgStrokeWidth(vg,2);nvgStroke(vg);}
-            }else violet::Pill(vg,106,y+29,"ABIERTO",muted);
+            }else violet::Pill(vg,106,y+29,TR("ABIERTO"),muted);
             const int img=Icono(vg,f.id);
             gfx::drawImage(vg,114,y+6,46,46,img>0?img:App::GetDefaultImage(),7);
             nvgSave(vg);nvgIntersectScissor(vg,172,y,560,58);
             gfx::drawText(vg,172,y+(f.motivo.empty()&&!f.propuesto?29:20),20,fg,f.nombre.c_str(),NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
-            const std::string sub=!f.movible?f.motivo:f.propuesto?"Propuesto":"";
+            const std::string sub=!f.movible?f.motivo:f.propuesto?TR("Propuesto"):"";
             if(!sub.empty())gfx::drawText(vg,172,y+42,14,muted,sub.c_str(),NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
             nvgRestore(vg);
             const auto hace=Hace(f);
@@ -902,12 +903,12 @@ public:
             gfx::drawRect(vg,1016,y+38,std::max(6.f,190.f*float(double(f.bytes)/double(mayor))),6,on?acento:violet::Line(),3);
             nvgRestore(vg);
         }
-        if(items.empty())gfx::drawText(vg,640,380,22,muted,"No hay juegos en la SD para mover",NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
+        if(items.empty())gfx::drawText(vg,640,380,22,muted,TR("No hay juegos en la SD para mover"),NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
         // Botón principal abajo a la izquierda y, a su lado, el aviso del último lote.
         const size_t n=CuantosMarcados();
         char b[96];
-        if(n)std::snprintf(b,sizeof(b),"%s  Mover %zu %s  ·  %.1f GB",gfx::getButton(Button::X),n,n==1?"juego":"juegos",double(m)/GB);
-        else std::snprintf(b,sizeof(b),"%s  Mover",gfx::getButton(Button::X));
+        if(n)std::snprintf(b,sizeof(b),TR("%s  Mover %zu %s  ·  %.1f GB"),gfx::getButton(Button::X),n,n==1?TR("juego"):TR("juegos"),double(m)/GB);
+        else std::snprintf(b,sizeof(b),TR("%s  Mover"),gfx::getButton(Button::X));
         nexusdialog::Button(vg,{54,588,470,48},b,n>0);
         if(!aviso.empty()&&armGetSystemTick()<aviso_hasta){
             nvgSave(vg);nvgIntersectScissor(vg,544,588,682,48);

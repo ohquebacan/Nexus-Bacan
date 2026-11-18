@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/nexus_confirmar.hpp"
+#include "nexus_traduccion.hpp"
 #include "ui/nexus_violet.hpp"
 #include "ui/nexus_dialog.hpp"
 #include "ui/nvg_util.hpp"
@@ -48,10 +49,10 @@ void ConfirmarMover::Draw(NVGcontext* vg, Theme* theme) {
         violet::Shape(vg, {bx, by, bw, bh}, 8);
         nvgFillColor(vg, violet::Background()); nvgFill(vg);
         nvgStrokeColor(vg, violet::Line()); nvgStrokeWidth(vg, 1); nvgStroke(vg);
-        gfx::drawText(vg, bx + 18, by + 16, 16, violet::Lilac(), (l.nombre + " · libre").c_str());
+        gfx::drawText(vg, bx + 18, by + 16, 16, violet::Lilac(), (l.nombre + TR(" · libre")).c_str());
         char t[64];
         if (l.conocido) std::snprintf(t, sizeof(t), "%.1f → %.1f GB", l.antes, l.despues);
-        else std::snprintf(t, sizeof(t), "sin datos");
+        else std::snprintf(t, sizeof(t), TR("sin datos"));
         const auto c = !l.conocido ? violet::Lilac() : libera ? violet::Accent() : (l.despues < 0 ? violet::Red() : violet::Text());
         gfx::drawText(vg, bx + 18, by + 46, 26, c, t);
     };
@@ -78,9 +79,9 @@ void ConfirmarMover::Draw(NVGcontext* vg, Theme* theme) {
         const auto a = std::string(gfx::getButton(Button::A)) + "  " + m_accion;
         nexusdialog::Button(vg, {px, boty, botw, 54}, a.c_str(), true);
     } else {
-        nexusdialog::Button(vg, {px, boty, botw, 54}, "No hay espacio", false);
+        nexusdialog::Button(vg, {px, boty, botw, 54}, TR("No hay espacio"), false);
     }
-    const auto b = std::string(gfx::getButton(Button::B)) + "  Cancelar";
+    const auto b = std::string(gfx::getButton(Button::B)) + TR("  Cancelar");
     nexusdialog::Button(vg, {px + botw + 20, boty, botw, 54}, b.c_str(), false);
 
     Widget::Draw(vg, theme);
@@ -107,7 +108,7 @@ void PantallaListo::Draw(NVGcontext* vg, Theme* theme) {
     gfx::drawRect(vg, 0, 0, 1280, 720, violet::Background());
     violet::Logo(vg, 50, 22, 58);
     const auto tono = m_ok ? violet::Accent() : violet::Gold();
-    const char* titulo = m_ok ? "LISTO" : "NO SE TERMINÓ";
+    const char* titulo = m_ok ? TR("LISTO") : TR("NO SE TERMINÓ");
     const float tw = violet::TitleWidth(vg, 64, titulo);
     float y = 150;
     violet::Title(vg, 640 - tw / 2, y, 64, m_ok ? violet::Text() : violet::Gold(), titulo);
@@ -191,17 +192,17 @@ void PantallaVariasConsolas::Draw(NVGcontext* vg, Theme* theme) {
     gfx::drawRect(vg, 0, 0, 1280, 720, violet::Background());
     violet::Logo(vg, 50, 22, 58);
     const auto fg = violet::Text(), muted = violet::Lilac(), acento = violet::Accent();
-    violet::Title(vg, 54, 108, 34, fg, "UN USB,");
-    violet::Title(vg, 54 + violet::TitleWidth(vg, 34, "UN USB, "), 108, 34, acento, "VARIAS CONSOLAS");
-    gfx::drawText(vg, 54, 154, 19, muted, "Tus juegos van en el USB; cada consola los agrega con un botón.");
+    violet::Title(vg, 54, 108, 34, fg, TR("UN USB,"));
+    violet::Title(vg, 54 + violet::TitleWidth(vg, 34, TR("UN USB, ")), 108, 34, acento, TR("VARIAS CONSOLAS"));
+    gfx::drawText(vg, 54, 154, 19, muted, TR("Tus juegos van en el USB; cada consola los agrega con un botón."));
 
     // El recorrido: tu consola → el USB → otra consola.
     violet::Card(vg, {54, 190, 1172, 240}, false);
     struct Nodo { float cx; const char* titulo; const char* texto; int tipo; };
     const Nodo nodos[] = {
-        {250, "Tu consola", "Mueves juegos al USB.\nSe guarda su permiso solo.", 0},
-        {640, "El USB", "Lleva los juegos\ny sus permisos.", 1},
-        {1030, "Otra consola", "Lo conectas y eliges\n«Agregar». Reinicias.", 0},
+        {250, TR("Tu consola"), TR("Mueves juegos al USB.\nSe guarda su permiso solo."), 0},
+        {640, TR("El USB"), TR("Lleva los juegos\ny sus permisos."), 1},
+        {1030, TR("Otra consola"), TR("Lo conectas y eliges\n«Agregar». Reinicias."), 0},
     };
     for (const auto& n : nodos) {
         const Vec4 caja{n.cx - 95, 212, 190, 116};
@@ -218,9 +219,9 @@ void PantallaVariasConsolas::Draw(NVGcontext* vg, Theme* theme) {
     // Qué viaja y qué no.
     struct Caja { const char* etiqueta; const char* texto; NVGcolor color; };
     const Caja cajas[] = {
-        {"VIAJA", "Los juegos, sus actualizaciones y DLC.", violet::Green()},
-        {"NO VIAJA", "Las partidas: cada consola tiene las suyas.", muted},
-        {"A VECES NO", "Lo comprado en la eShop de otra consola: necesita su archivo original.", violet::Gold()},
+        {TR("VIAJA"), TR("Los juegos, sus actualizaciones y DLC."), violet::Green()},
+        {TR("NO VIAJA"), TR("Las partidas: cada consola tiene las suyas."), muted},
+        {TR("A VECES NO"), TR("Lo comprado en la eShop de otra consola: necesita su archivo original."), violet::Gold()},
     };
     const float w = (1172 - 2 * 16) / 3.0f;
     for (int i = 0; i < 3; ++i) {
@@ -232,7 +233,7 @@ void PantallaVariasConsolas::Draw(NVGcontext* vg, Theme* theme) {
         nvgRestore(vg);
     }
 
-    const auto a = std::string(gfx::getButton(Button::A)) + "  Entendido";
+    const auto a = std::string(gfx::getButton(Button::A)) + TR("  Entendido");
     if (m_seguir.empty()) {
         nexusdialog::Button(vg, {490, 590, 300, 56}, a.c_str(), true);
     } else {

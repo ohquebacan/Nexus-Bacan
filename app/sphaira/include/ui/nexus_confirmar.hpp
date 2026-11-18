@@ -5,6 +5,7 @@
 // con el botón equivocado.
 #pragma once
 #include "ui/widget.hpp"
+#include "nexus_traduccion.hpp"
 #include <functional>
 #include <string>
 
@@ -41,7 +42,7 @@ public:
     auto Draw(NVGcontext* vg, Theme* theme) -> void override;
 private:
     bool m_ok;
-    std::string m_frase, m_detalle, m_aviso, m_boton_a{"Aceptar"}, m_boton_b;
+    std::string m_frase, m_detalle, m_aviso, m_boton_a{TR("Aceptar")}, m_boton_b;
 };
 
 // «Un USB, varias consolas»: cómo funciona, con el dibujo consola → USB → otra
