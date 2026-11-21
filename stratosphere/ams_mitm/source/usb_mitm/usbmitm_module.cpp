@@ -1741,28 +1741,45 @@ namespace ams::mitm::usb_storage {
         /* Use Atmosphere's original/current NCA driver. It retains the base
          * reader for indirect blocks rather than treating an update as a
          * standalone archive. Verification and compression layers stay active. */
-        Result OpenLaunchProgramStorage(std::shared_ptr<ams::fs::IStorage> *out,
-                ams::fs::CodeVerificationData *verification, const UsbLaunchSnapshot &snapshot,
-                fssystem::NcaFsHeader::FsType wanted_type, const LaunchPin &witness_pin = {}) {
+        Result OpenLaunchProgramStorage(std::shared_ptr<ams::fs::IStorage> *out, ams::fs::CodeVerificationData *verification,
+                                        const UsbLaunchSnapshot &snapshot, fssystem::NcaFsHeader::FsType wanted_type,
+                                        const LaunchPin &witness_pin = {}) {
             std::shared_ptr<fssystem::NcaReader> base, patch;
             const auto &content = snapshot.content;
-            R_TRY(OpenLaunchReader(std::addressof(base), snapshot, content.base,
-                fssystem::NcaHeader::ContentType::Program, content.program_id));
+            R_TRY(OpenLaunchReader(std::addressof(base), snapshot, content.base, fssystem::NcaHeader::ContentType::Program,
+                                   content.program_id));
             if (content.patch_id != 0) {
-                R_TRY(OpenLaunchReader(std::addressof(patch), snapshot, content.patch,
-                    fssystem::NcaHeader::ContentType::Program, content.program_id,
-                    content.patch_id + (content.program_id - content.application_id)));
+                R_TRY(OpenLaunchReader(std::addressof(patch), snapshot, content.patch, fssystem::NcaHeader::ContentType::Program,
+                                       content.program_id, content.patch_id + (content.program_id - content.application_id)));
             }
             /* An absent section inherits base. A present, invalid patch
              * section is an error and must not fall back to base. */
             auto current = patch ? patch : base;
             for (int pass = 0; pass < (patch ? 2 : 1); ++pass) {
                 for (s32 index = 0; index < fssystem::NcaHeader::FsCountMax; ++index) {
-                    if (!current->HasFsInfo(index)) continue;
+                    if (!current->HasFsInfo(index))
+                        continue;
                     fssystem::NcaFsHeaderReader header;
                     R_TRY(header.Initialize(*current, index));
-                    if (header.GetFsType() != wanted_type) continue;
+                    if (header.GetFsType() != wanted_type)
+                        continue;
                     std::shared_ptr<fssystem::IAsynchronousAccessSplitter> splitter;
+                    const auto trace_section = [&](u32 stage, Result result) {
+                        ams::usb::content::LoaderTraceInfo trace{};
+                        trace.program_id = content.program_id;
+                        trace.stage = stage;
+                        trace.result = result.GetValue();
+                        util::SNPrintf(trace.path, sizeof(trace.path),
+                                       "N4 section=%d kind=%u patch=%u compressed=%u crypto=%u hash=%u patch_meta=%u "
+                                       "base=%016llX update=%016llX",
+                                       index, static_cast<u32>(wanted_type), current == patch ? 1u : 0u,
+                                       header.ExistsCompressionLayer() ? 1u : 0u, static_cast<u32>(header.GetEncryptionType()),
+                                       static_cast<u32>(header.GetHashType()), header.ExistsPatchMetaHashLayer() ? 1u : 0u,
+                                       static_cast<unsigned long long>(content.application_id),
+                                       static_cast<unsigned long long>(content.patch_id));
+                        AppendLoaderTraceRecord(trace);
+                    };
+                    trace_section(205, ResultSuccess());
                     if (current == patch) {
                         if (base->HasFsInfo(index)) {
                             fssystem::NcaFsHeaderReader original_header;
@@ -1772,14 +1789,21 @@ namespace ams::mitm::usb_storage {
                         pw::Sample sample;
                         const auto epoch = game_wake::wake_epoch.load(std::memory_order_acquire);
                         const bool observing = wanted_type == fssystem::NcaFsHeader::FsType::RomFs &&
-                            witness_pin.get() == &snapshot && BeginPatchWitness(witness_pin, current.get(), sample);
-                        const Result created = fssystem::GetFileSystemCreatorInterfaces()->storage_on_nca_creator->CreateWithPatch(
-                            out, std::addressof(splitter), std::addressof(header), base, current, index);
-                        if (observing) FinishPatchWitness(witness_pin, index, epoch, sample, created, R_SUCCEEDED(CheckLaunchGeneration(snapshot)));
+                                               witness_pin.get() == &snapshot &&
+                                               BeginPatchWitness(witness_pin, current.get(), sample);
+                        const Result created =
+                            fssystem::GetFileSystemCreatorInterfaces()->storage_on_nca_creator->CreateWithPatch(
+                                out, std::addressof(splitter), std::addressof(header), base, current, index);
+                        trace_section(206, created);
+                        if (observing)
+                            FinishPatchWitness(witness_pin, index, epoch, sample, created,
+                                               R_SUCCEEDED(CheckLaunchGeneration(snapshot)));
                         R_TRY(created);
                     } else {
-                        R_TRY(fssystem::GetFileSystemCreatorInterfaces()->storage_on_nca_creator->Create(
-                            out, std::addressof(splitter), std::addressof(header), current, index));
+                        const auto created = fssystem::GetFileSystemCreatorInterfaces()->storage_on_nca_creator->Create(
+                            out, std::addressof(splitter), std::addressof(header), current, index);
+                        trace_section(206, created);
+                        R_TRY(created);
                     }
                     if (verification != nullptr) {
                         *verification = {};
@@ -2030,12 +2054,12 @@ namespace ams::mitm::usb_storage {
                     std::memcpy(path + 1, entries[i].name, name_length);
                     path[name_length + 1] = '\0';
 
-                    ams::usb::game_image::Reader reader;
-                    const auto open_result = reader.Open(std::addressof(g_filesystem_service), path);
+                    auto reader = std::unique_ptr<ams::usb::game_image::Reader>(new (std::nothrow) ams::usb::game_image::Reader);
+                    const auto open_result = reader ? reader->Open(std::addressof(g_filesystem_service), path) : Result(ams::usb::ResultMemAllocFailure());
                     auto result = open_result;
                     ams::usb::game_image::Info image_info{};
                     if (R_SUCCEEDED(result)) {
-                        result = reader.GetInfo(std::addressof(image_info));
+                        result = reader->GetInfo(std::addressof(image_info));
                     }
 
                     if (R_SUCCEEDED(result)) {
@@ -2054,7 +2078,7 @@ namespace ams::mitm::usb_storage {
                         record.size = R_SUCCEEDED(result) ? image_info.image_size : entries[i].size;
                         std::memcpy(record.path, path, sizeof(record.path));
                     }
-                    reader.Close();
+                    if (reader) reader->Close();
                 }
 
                 if (entry_count < util::size(entries)) {
