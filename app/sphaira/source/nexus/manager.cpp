@@ -404,7 +404,8 @@ Result Install(ui::ProgressBox* p,bool usb,u64 generation,const std::string& pat
     cfg.nexus_destination_generation=destination_generation;
     // Keep original hashes/crypto. The package remains untouched on the source.
     cfg.convert_to_standard_crypto=false; cfg.lower_master_key=false; cfg.lower_system_version=false;
-    cfg.ignore_distribution_bit=true;
+    // Lo de un XCI se instala como contenido normal, no «de cartucho» (Nexus Manager 0.2.19).
+    cfg.ignore_distribution_bit=false;
     InstallReceipt receipt;receipt.path=path;receipt.usb_source=usb;
     const auto run=[&](yati::source::Base& source,u64 size)->Result {
         if(target==Target::Usb){receipt.source_size=size;R_TRY(SaveInstallReceipt(receipt));cfg.receipt=&receipt;}

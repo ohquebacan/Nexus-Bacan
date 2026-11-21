@@ -2198,3 +2198,4 @@ Checking file {} of {}	Revisando archivo {} de {}
 ~ - Update	 - Actualización
 ~Tickets are saved for this Switch. Import will check them in the other SD/system.	Los permisos quedaron guardados para esta consola. Al agregarlo en la otra SD o consola se revisan.
 Incomplete on USB	Incompleto en el USB: restos de un movimiento cancelado
+This USB copy still has cartridge-only content from an earlier install. Delete this game's USB copy in Installed games, then install it again from your original XCI. Saved progress is kept. The original XCI has not been changed.	Esta copia del USB todavía tiene contenido «de cartucho» de una instalación anterior. Borra la copia del USB de este juego en Tus juegos y vuelve a instalarlo desde tu XCI original. Tus partidas se quedan. El XCI original no se cambió.
