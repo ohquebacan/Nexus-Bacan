@@ -534,3 +534,30 @@ Mover	Move
  y 	 and 
 Red (SMB / NFS)	Network (SMB / NFS)
 actual	current
+\n\nCódigo para soporte: 0x%08X	\n\nSupport code: 0x%08X
+Revisar el respaldo	Check the backup
+Se revisa antes de cambiar nada	Checked before changing anything
+Restaurar	Restore
+Restaurar las rutas del USB	Restore the USB routes
+Tus juegos y partidas se quedan	Your games and saves stay
+Respaldo de las rutas del USB	USB route backup
+Guardado en la consola, aparte de tus partidas	Stored on the console, apart from your saves
+Ver el estado del respaldo	See the backup status
+Leyendo la partida del sistema	Reading the system save
+No se pudo leer el respaldo de la consola. Probablemente el Atmosphère que arrancó no es el de esta versión de Nexus Bacán: reinstálalo desde OQB Updater. Tus juegos y partidas no se tocaron.	The console backup could not be read. The Atmosphère that started is probably not the one for this Nexus Bacán version: reinstall it from OQB Updater. Your games and saves were not touched.
+Esta consola tiene un respaldo revisado de las rutas del USB.\n\nSi se borra la carpeta atmosphere de la SD, sirve para recuperar las rutas: reinstala Nexus Bacán y después elige «Restaurar las rutas que faltan».	This console has a checked backup of the USB routes.\n\nIf the atmosphere folder is deleted from the SD, it recovers the routes: reinstall Nexus Bacán and then choose «Restore the missing routes».
+Todavía no hay respaldo. Se guarda solo al arrancar, cuando las rutas están bien. También puedes elegir «Guardar las rutas ahora».	There is no backup yet. It is saved automatically at startup when the routes are fine. You can also choose «Save the routes now».
+\n\nEl último intento de guardar no terminó, así que se mantuvo el respaldo anterior. Revisa la biblioteca del USB con Reparar y vuelve a guardar.	\n\nThe last save attempt didn't finish, so the previous backup was kept. Check the USB library with Repair and save again.
+Si esta sysNAND o emuNAND tiene una copia válida	Whether this sysNAND or emuNAND has a valid copy
+Guardar las rutas ahora	Save the routes now
+Guardar el respaldo	Save the backup
+Revisando las rutas actuales	Checking the current routes
+Respaldo al día, guardado en la partida propia de Nexus en esta consola. Los cambios nuevos se respaldan solos.	Backup up to date, stored in Nexus's own save on this console. New changes are backed up automatically.
+No se pudieron respaldar las rutas actuales; se mantuvo el respaldo anterior. Probablemente hay algo a medias en la biblioteca del USB: revísala con Reparar y vuelve a intentarlo.	The current routes could not be backed up; the previous backup was kept. Something in the USB library is probably half done: check it with Repair and try again.
+Actualiza el respaldo ya. No copia juegos, llaves, permisos ni partidas.	Updates the backup now. It doesn't copy games, keys, permissions or saves.
+Restaurar las rutas que faltan	Restore the missing routes
+Revisa el respaldo contra esta consola y el USB conectado antes de restaurar	Checks the backup against this console and the connected USB before restoring
+¿Qué se respalda?	What is backed up?
+Las tres tablas de rutas del USB.\n\nVan en una partida del sistema propia de Nexus, con dos revisiones comprobadas. No incluye juegos, llaves, permisos ni partidas. Cada sysNAND o emuNAND tiene su respaldo.\n\nBorrar la carpeta atmosphere no lo borra; borrar o rehacer la emuNAND, sí.\n\nRestaurar solo completa las rutas que faltan: las que ya están se quedan. Para arreglar esas, usa Reparar.	The three USB route tables.\n\nThey go in Nexus's own system save, with two checked revisions. It doesn't include games, keys, permissions or saves. Each sysNAND or emuNAND has its own backup.\n\nDeleting the atmosphere folder doesn't delete it; deleting or recreating the emuNAND does.\n\nRestoring only fills in missing routes: existing ones stay. To fix those, use Repair.
+Qué guarda y qué no	What it keeps and what it doesn't
+Guardado en la consola por si la SD pierde las suyas	Stored on the console in case the SD loses its own

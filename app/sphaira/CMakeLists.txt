@@ -92,6 +92,8 @@ add_executable(sphaira
     source/ui/menus/manager_tools_menu.cpp
     source/nexus/dump.cpp
     source/nexus/index_recovery.cpp
+    source/nexus/routing_backup.cpp
+    source/ui/menus/routing_backup_menu.cpp
     source/nexus/usb_import.cpp
     source/nexus/usb_import_scan.cpp
     source/nexus/usb_resumen.cpp

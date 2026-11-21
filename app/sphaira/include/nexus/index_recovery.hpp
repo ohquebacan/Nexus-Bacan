@@ -24,6 +24,7 @@ struct RecoveryIssue {
     u32 version{};
 };
 struct RecoveryPlan {
+    u64 console_backup_sequence{};
     u64 only_application{};
     u64 generation{};
     nexus::recovery::Maps maps;
@@ -41,5 +42,8 @@ struct RecoveryPlan {
 };
 Result ScanUsbRecovery(ui::ProgressBox*, RecoveryPlan&, u64 only_application=0);
 Result ApplyUsbRecovery(ui::ProgressBox*, RecoveryPlan&);
+// Restaurar las rutas del USB desde el respaldo de la consola (Nexus N4R2).
+Result ScanConsoleRoutingRestore(ui::ProgressBox*, RecoveryPlan&);
+Result ApplyConsoleRoutingRestore(ui::ProgressBox*, RecoveryPlan&);
 std::string RecoveryIssuePage(const RecoveryPlan&, size_t);
 }

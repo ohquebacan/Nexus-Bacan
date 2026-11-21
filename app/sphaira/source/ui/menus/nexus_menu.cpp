@@ -1,3 +1,4 @@
+#include "nexus/routing_backup.hpp"
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/nexus_temas.hpp"
 #include "nexus_traduccion.hpp"
@@ -1249,6 +1250,7 @@ void Menu::Updates(){
         g->Add<SidebarEntryCallback>(TR("Agregar ports del USB"),[this]{AgregarPortsDelUsb();},false,TR("Crea en esta consola el acceso de los ports del USB"));
         g->Add<SidebarEntryCallback>(TR("Llevar el USB a otra consola"),[]{nexusapp::DisplayUsbPrepare();},false,TR("Qué juegos del USB pueden usarse en otra consola"));
         g->Add<SidebarEntryCallback>(TR("Reparar"),[this]{Reparar();},false,TR("Revisa qué quedó a medias y te dice qué arreglar"));
+        g->Add<SidebarEntryCallback>(TR("Respaldo de las rutas del USB"),[]{nexusapp::DisplayConsoleRoutingBackup();},false,TR("Guardado en la consola por si la SD pierde las suyas"));
         App::Push(std::move(g));
     },false,TR("Conexión, reparar y otra consola"));
     options->Add<SidebarEntryCallback>(TR("Íconos del menú HOME"),[this]{
