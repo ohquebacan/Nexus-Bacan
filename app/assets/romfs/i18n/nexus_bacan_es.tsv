@@ -2211,3 +2211,17 @@ USB game links restored from the console backup.\n\nFully shut down and restart 
 Reading the console's USB library backup	Leyendo el respaldo de la consola
 Checking the backup against this system and USB drive	Comparando el respaldo con esta consola y el USB
 Restoring checked USB links	Restaurando las rutas revisadas
+A newer version is already registered. This older USB copy is kept and does not need repair.	Ya hay una versión más nueva registrada. Esta copia vieja del USB se queda y no hace falta repararla.
+The required ticket was not found in the current system. The USB backup cannot be used for this console. Reinstall from your original backup; do not delete a working game.	Esta consola no tiene el permiso que hace falta, y el que trae el USB no sirve aquí. Reinstálalo desde tu respaldo original; no borres un juego que funciona.
+The required ticket was not found in the current system. No usable backup is available on USB. Reinstall from your original backup if this game cannot launch; do not delete a working game.	Esta consola no tiene el permiso que hace falta y el USB no guarda uno que sirva. Si el juego no abre, reinstálalo desde tu respaldo original; no borres un juego que funciona.
+Game files, HOME records, USB links and permissions are present. No game repair is needed. Missing USB labels on HOME can be refreshed separately.	Están sus archivos, su registro en el HOME, su ruta al USB y su permiso. No hace falta repararlo. Si falta la marca USB en el HOME, se actualiza aparte.
+Ticket not found in system	Sin permiso en esta consola
+Finding installed USB files	Buscando los juegos instalados en el USB
+Content files were found in unexpected locations. Nothing was changed; review the drive before attempting repair.	Hay archivos de juegos en lugares inesperados. No se cambió nada; revisa el USB antes de reparar.
+No installed USB game content was found. No repair is needed. Package files such as NSP, NSZ and XCI belong in Install games.	No hay juegos instalados en el USB, así que no hace falta reparar nada. Los archivos NSP, NSZ y XCI se instalan desde Instalar.
+No USB game links are saved in this system. This is normal when no USB games are installed.\n\nTo check games already stored on the drive, choose Installed games > Repair USB games. Nothing was changed.	Esta consola no tiene rutas de juegos del USB guardadas. Es normal si no tienes juegos en el USB.\n\nPara revisar los juegos que ya están en el USB, usa Ayuda y opciones › Tu USB › Agregar juegos del USB. No se cambió nada.
+If the atmosphere folder was deleted, open Help & recovery > USB library backup to check this system's recovery copy.	Si se borró la carpeta atmosphere, revisa el respaldo de esta consola en Ayuda y opciones › Tu USB › Respaldo de las rutas del USB.
+Saved game links: {}	Rutas de juegos guardadas: {}
+Content links: {}	Rutas de archivos: {}
+USB check could not finish. Game health and ticket status are not confirmed. Nothing was changed.	La revisión del USB no terminó: no se pudo confirmar el estado de los juegos ni de sus permisos. No se cambió nada.
+Game files have not been fully checked. For a game that will not start, select it in Installed games and choose Check and repair.	No se revisaron todos los archivos de los juegos. Si un juego no abre, elígelo en Tus juegos y usa Revisar y reparar.
