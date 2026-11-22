@@ -41,7 +41,7 @@ struct ProgressBox final : Widget {
     auto NewTransfer(const std::string& transfer) -> ProgressBox&;
 private:
     void DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& action, const std::string& title,
-                      const std::string& stage, s64 offset, s64 size, s64 speed, s64 last_offset, bool finishing);
+                      const std::string& stage, s64 offset, s64 size, s64 speed, s64 last_offset, bool finishing, u64 bytes_reales=0);
 public:
     // zeros the saved offset.
     auto ResetTranfser() -> ProgressBox&;
@@ -52,6 +52,10 @@ public:
     // frase, sin saltar a la ventana chica con cada subpaso. Se suelta cuando empieza
     // otro traspaso (SetOverallTransfer desde 0).
     auto TraspasoTerminando(const std::string& etapa) -> ProgressBox&;
+    // Nexus Bacán: el total de la barra general cuenta el trabajo (cada archivo se
+    // copia y se vuelve a leer para comprobarlo), no el tamaño del juego. Con esto la
+    // pantalla muestra los GB del juego en proporción; el porcentaje no cambia.
+    auto SetBytesReales(u64 bytes) -> ProgressBox&;
     // Operation-owned progress stays stable while child tasks use this box.
     auto SetDetailedProgress(unsigned percent,const std::string& stage,const std::string& bytes,const std::string& note) -> ProgressBox&;
     // Weighted work is not bytes. Display this note instead of a fictitious
@@ -142,6 +146,7 @@ private:
     // Paso de las 3 barras del traspaso: no retrocede hasta que empieza otra copia.
     int m_paso_traspaso{};
     bool m_final_fijo{};
+    u64 m_bytes_reales{};
     std::string m_final_etapa;
     TimeStamp m_timestamp{};
     nexus::network::RateMeter m_network_rate{};

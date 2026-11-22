@@ -117,7 +117,7 @@ struct TransferProgress {
     bool finishing{};
     explicit TransferProgress(ui::ProgressBox* p):box(p){}
     void Show(){box->SetOverallTransfer(work.Offset(),work.Total(),label,finishing);}
-    bool Begin(u64 bytes){if(!work.Begin(bytes))return false;label="Preparing files";Show();return true;}
+    bool Begin(u64 bytes){if(!work.Begin(bytes))return false;label="Preparing files";Show();box->SetBytesReales(bytes);return true;}
     void Pass(const std::string& name){label=name;Show();}
     bool Advance(u64 bytes){if(!work.Advance(bytes))return false;Show();return true;}
     void Finish(unsigned percent,const std::string& name){

@@ -218,6 +218,7 @@ auto ProgressBox::Draw(NVGcontext* vg, Theme* theme) -> void {
     const auto overall = m_overall;
     const auto finishing = m_finishing;
     const auto final_fijo = m_final_fijo;
+    const auto bytes_reales = m_bytes_reales;
     const auto final_etapa = m_final_etapa;
     const auto progress_note = m_progress_note;
     const auto byte_detail = m_byte_detail;
@@ -241,11 +242,11 @@ auto ProgressBox::Draw(NVGcontext* vg, Theme* theme) -> void {
     // Nexus Bacán (maqueta 4): los traspasos con barra general usan la pantalla
     // completa: pasos, porcentaje grande y qué no hacer.
     if(final_fijo && !network.active){
-        DrawTraspaso(vg,theme,action,title,final_etapa,100,100,0,100,true);
+        DrawTraspaso(vg,theme,action,title,final_etapa,100,100,0,100,true,bytes_reales);
         return;
     }
     if(overall && size>0 && !network.active){
-        DrawTraspaso(vg,theme,action,title,transfer,offset,size,speed,last_offset,finishing);
+        DrawTraspaso(vg,theme,action,title,transfer,offset,size,speed,last_offset,finishing,bytes_reales);
         return;
     }
 
@@ -441,7 +442,7 @@ auto ProgressBox::SetOverallTransfer(s64 offset,s64 size,const std::string& stag
     if(size<=0 || offset<0 || offset>size)return *this;
     // Un traspaso nuevo (mover varios juegos) empieza desde 0: se acepta aunque otra
     // barra haya cambiado el tamaño entre medio, y se suelta la pantalla final fija.
-    if(offset==0 && !finishing){m_overall=false;m_final_fijo=false;}
+    if(offset==0 && !finishing){if(size!=m_size)m_bytes_reales=0;m_overall=false;m_final_fijo=false;}
     if(m_overall && (size!=m_size || offset<m_offset))return *this;
     if(!m_overall){m_last_offset=0;m_speed=0;m_timestamp.Update();}
     // Called by completed transfer chunks or bounded metadata/deletion steps,
@@ -455,6 +456,12 @@ auto ProgressBox::TraspasoTerminando(const std::string& etapa) -> ProgressBox& {
     SCOPED_MUTEX(&m_mutex);
     m_final_fijo=true;m_final_etapa=etapa;
     m_safety.Touch(armGetSystemTick());
+    return *this;
+}
+
+auto ProgressBox::SetBytesReales(u64 bytes) -> ProgressBox& {
+    SCOPED_MUTEX(&m_mutex);
+    m_bytes_reales=bytes;
     return *this;
 }
 
@@ -591,7 +598,7 @@ void ProgressBox::FreeImage() {
 
 namespace sphaira::ui {
 void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& action, const std::string& title,
-                               const std::string& stage, s64 offset, s64 size, s64 speed, s64 last_offset, bool finishing) {
+                               const std::string& stage, s64 offset, s64 size, s64 speed, s64 last_offset, bool finishing, u64 bytes_reales) {
     gfx::drawRect(vg, 0, 0, 1280, 720, violet::Background());
     violet::Logo(vg, 50, 22, 58);
     gfx::drawRect(vg, 30, 98, 1220, 1, violet::Line());
@@ -672,9 +679,12 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
 
     // A la derecha: cuánto va, velocidad y cuánto falta.
     const double gb = 1024.0 * 1024 * 1024;
+    // GB y velocidad del juego, no del trabajo (copiar + volver a leer cuenta doble).
+    const double escala = bytes_reales && size > 0 ? double(bytes_reales) / double(size) : 1.0;
+    const double ver_offset = double(offset) * escala, ver_size = double(size) * escala, ver_speed = double(speed) * escala;
     char det[160];
     if (finishing || speed <= 0) {
-        std::snprintf(det, sizeof(det), TR("%.1f de %.1f GB  ·  %s"), double(offset) / gb, double(size) / gb,
+        std::snprintf(det, sizeof(det), TR("%.1f de %.1f GB  ·  %s"), ver_offset / gb, ver_size / gb,
                       finishing ? TR("terminando") : TR("calculando el tiempo…"));
     } else {
         const s64 resto = std::max<s64>(0, size - last_offset) / speed;
@@ -682,8 +692,8 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
         if (resto >= 3600) std::snprintf(falta, sizeof(falta), TR("faltan %lld h %lld min"), (long long)(resto / 3600), (long long)(resto % 3600 / 60));
         else if (resto >= 60) std::snprintf(falta, sizeof(falta), TR("faltan %lld min"), (long long)((resto + 59) / 60));
         else std::snprintf(falta, sizeof(falta), TR("faltan %lld s"), (long long)resto);
-        std::snprintf(det, sizeof(det), TR("%.1f de %.1f GB  ·  %.0f MB/s  ·  %s"), double(offset) / gb, double(size) / gb,
-                      double(speed) / (1024.0 * 1024.0), falta);
+        std::snprintf(det, sizeof(det), TR("%.1f de %.1f GB  ·  %.0f MB/s  ·  %s"), ver_offset / gb, ver_size / gb,
+                      ver_speed / (1024.0 * 1024.0), falta);
     }
     gfx::drawText(vg, 1176, 386, 22, violet::Lilac(), det, NVG_ALIGN_RIGHT | NVG_ALIGN_MIDDLE);
 
