@@ -105,7 +105,10 @@ struct Session{
     Session(ui::ProgressBox* p,UsbImportScan& value,const std::atomic_bool* c=nullptr):progress(p),scan(value),cancel(c),routes(world.routes),tickets(world.tickets),installed(world.installed),applications(world.apps),home_applications(world.home){for(const auto& [id,h]:world.usb_headers)headers[id]={h.rights_id,h.size,h.content_type,h.valid};}
     // PRODUCTION_CANCEL
     // PRODUCTION_CHECK
-    Result Open(u64 expected){R_TRY(Cancelled());scan.generation=expected?expected:7;return Check();}
+    Result Probe(u64 expected){R_TRY(Cancelled());scan.generation=expected?expected:7;return Check();}
+    Result Open(u64 expected){return Probe(expected);}
+    // Los permisos del sistema no cambian durante una revisión de prueba.
+    Result CheckTicketsUnchanged(){return Check();}
     Result ReadSd(const std::string& path,nexus::repair::Image& out,size_t limit){++world.reads;R_TRY(Check());R_TRY(world.read_rc);out=world.files.contains(path)?world.files.at(path):nexus::repair::Image{};R_UNLESS(out.data.size()<=limit,nexus::Invalid);return 0;}
     Result RawFrom(NcmContentMetaDatabase& database,const NcmContentMetaKey& key,Bytes& out){R_TRY(world.read_rc);const auto it=world.metadata.find({database.location,MetaKey(key)});if(it==world.metadata.end())return Fault;out=it->second;return Check();}
     Result Raw(const NcmContentMetaKey& key,Bytes& out){return RawFrom(db,key,out);}
@@ -182,8 +185,10 @@ int Main(){
     for(int location:{4,5}){Reset();row=Row();Native(row,location);REQUIRE(ClassifyRow(row)==0&&row.registration==UsbImportRegistration::Native);REQUIRE(world.open_database==world.close_database&&world.open_storage==world.close_storage);}
     Reset();row=Row();Native(row,5);world.physical.erase({5,row.record.content[1].info.content_id});REQUIRE(ClassifyRow(row)==0&&row.status==UsbImportStatus::Incomplete);
     Reset();row=Row();Native(row,4);world.native_headers[{4,row.record.content.back().info.content_id}].rights_id=IdOf(77);REQUIRE(ClassifyRow(row)==0&&row.status==UsbImportStatus::TicketMissing&&row.missing_tickets);
-    Reset();row=Row();Registered(row);Routes(row);REQUIRE(ClassifyRow(row)==0&&row.status==UsbImportStatus::Ready&&row.reason.find("icon cache")!=std::string::npos);
-    Reset();row=Row();Registered(row);Routes(row);world.files["/atmosphere/usb_badges/0100000000010000-0.ubg"]={true,Bytes(200)};REQUIRE(ClassifyRow(row)==0&&row.status==UsbImportStatus::Ready);
+    // Desde c04f8e6 el icono USB del HOME es cosmetico: que falte o este dañado no
+    // pide reparar el juego (eso lo hace «Actualizar los iconos del HOME»).
+    Reset();row=Row();Registered(row);Routes(row);REQUIRE(ClassifyRow(row)==0&&row.status==UsbImportStatus::AlreadyRegistered&&row.reason.find("No game repair is needed")!=std::string::npos);
+    Reset();row=Row();Registered(row);Routes(row);world.files["/atmosphere/usb_badges/0100000000010000-0.ubg"]={true,Bytes(200)};REQUIRE(ClassifyRow(row)==0&&row.status==UsbImportStatus::AlreadyRegistered);
     Reset();row=Row();Registered(row);Routes(row);DisabledBadges();world.read_rc=Fault;REQUIRE(ClassifyRow(row)==Fault);
     Reset();row=Row();row.status=UsbImportStatus::Ready;auto update=Row(NcmContentMetaType_Patch,10);update.status=UsbImportStatus::AlreadyRegistered;update.registration=UsbImportRegistration::Usb;auto dlc=Row(NcmContentMetaType_AddOnContent,20);dlc.status=UsbImportStatus::AlreadyRegistered;dlc.registration=UsbImportRegistration::Usb;auto plan=Plan({row,update,dlc});REQUIRE(plan.summary.affected_games==1&&plan.summary.repairable_games==1&&plan.summary.selected_items==3);REQUIRE(std::all_of(plan.selected.begin(),plan.selected.end(),[](bool value){return value;}));
     for(auto blocked:{UsbImportStatus::Incomplete,UsbImportStatus::TicketMissing}){Reset();dlc.status=blocked;dlc.reason="Required member unavailable";plan=Plan({row,update,dlc});REQUIRE(plan.summary.blocked_games==1&&!plan.summary.repairable_games&&!plan.summary.selected_items);REQUIRE(!plan.family_reason[0].empty()&&!plan.family_reason[1].empty());}
