@@ -591,10 +591,21 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
     for (auto& c : low) c = (char)std::tolower((unsigned char)c);
     const bool mover = action.find("ov") != std::string::npos; // Moviendo / Moving / MOVER
     const bool copia_verif = action.find("opi") != std::string::npos || action.find("opy") != std::string::npos;
+    // Copiar incluye comprobar cada archivo recién copiado: si no, la barra 1 se
+    // ponía verde y volvía a morado con cada archivo chico. Verde = paso terminado.
+    const auto tiene = [&](const char* k) { return low.find(k) != std::string::npos; };
+    const auto empieza = [&](const char* k) { return low.rfind(k, 0) == 0; };
+    const bool por_archivo = empieza("copying to") || empieza("checking the copy on") ||
+                             empieza("checking existing files on") || empieza("preparing files");
     int paso = 0;
-    if (low.find("check") != std::string::npos || low.find("verif") != std::string::npos || low.find("compar") != std::string::npos) paso = 1;
-    if (low.find("remov") != std::string::npos || low.find("finish") != std::string::npos || low.find("saving") != std::string::npos ||
-        low.find("complete") != std::string::npos || low.find("borr") != std::string::npos || low.find("delet") != std::string::npos || finishing) paso = mover ? 2 : 1;
+    if (tiene("complete")) paso = 3;                                   // todo listo: las 3 en verde
+    else if (tiene("remov") || tiene("borr") || tiene("delet")) paso = mover ? 2 : 1;
+    else if (!por_archivo && (finishing || tiene("check") || tiene("verif") || tiene("compar") || tiene("saving") || tiene("finish")))
+        paso = (!mover && tiene("finishing transfer")) ? 2 : 1;
+    // Una copia nueva (mover varios juegos) empieza de cero; si no, nunca se retrocede.
+    if ((empieza("copying to") || empieza("preparing files")) && paso == 0) m_paso_traspaso = 0;
+    paso = std::max(paso, m_paso_traspaso);
+    m_paso_traspaso = paso;
     if (mover || copia_verif) {
         const char* nombres[] = {TR("1 · Copiar"), TR("2 · Verificar"), mover ? TR("3 · Borrar del origen") : TR("3 · Terminar")};
         const int total = 3;

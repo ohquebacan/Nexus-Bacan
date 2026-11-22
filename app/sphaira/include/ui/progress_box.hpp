@@ -134,6 +134,8 @@ private:
     std::string m_byte_detail;
     bool m_detailed{};
     bool m_finishing{};
+    // Paso de las 3 barras del traspaso: no retrocede hasta que empieza otra copia.
+    int m_paso_traspaso{};
     TimeStamp m_timestamp{};
     nexus::network::RateMeter m_network_rate{};
     std::vector<u8> m_image_data{};
