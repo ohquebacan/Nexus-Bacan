@@ -436,7 +436,8 @@ void Menu::MoverVarios(std::vector<u64> ids){
         for(size_t i=0;i<ids.size();++i){
             R_TRY(p->ShouldExitResult());
             char t[200];std::snprintf(t,sizeof(t),TR("Moviendo %zu de %zu  ·  %s"),i+1,ids.size(),nombres[i].c_str());
-            p->NewTransfer(t);
+            // Entre un juego y otro la pantalla del traspaso se queda fija (sin la ventana chica).
+            if(i)p->TraspasoTerminando(t);else p->NewTransfer(t);
             // Cada juego se vuelve a revisar justo antes de moverlo: la lista de Inicio no es prueba.
             nexusapp::Game g;nexusapp::TransferReport rep;
             Result rc=nexusapp::InspectGame(p,ids[i],g);
@@ -448,7 +449,7 @@ void Menu::MoverVarios(std::vector<u64> ids){
         }
         // Como al mover uno: su permiso se guarda en el USB para que viaje a otra consola.
         if(PrepararAlMover()&&!App::IsApplet()){
-            p->NewTransfer(TR("Preparando para otra consola"));
+            p->TraspasoTerminando(TR("Preparando para otra consola"));
             nexusapp::UsbImportScan scan;nexusapp::UsbTicketPreparePlan plan;nexusapp::UsbTicketPrepareResult res;
             Result r=nexusapp::ScanUsbImports(p,scan);
             if(R_SUCCEEDED(r)&&scan.complete)r=nexusapp::PlanUsbTicketPreparation(p,scan,plan);
@@ -1131,7 +1132,7 @@ void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,
             // ahí mismo para que otra consola lo pueda agregar. Si falla, el
             // movimiento ya terminó bien y se puede preparar después a mano.
             if(R_SUCCEEDED(rc)&&target==Target::Usb&&PrepararAlMover()&&!App::IsApplet()){
-                p->NewTransfer(TR("Preparando para otra consola"));
+                p->TraspasoTerminando(TR("Preparando para otra consola"));
                 nexusapp::UsbImportScan scan;nexusapp::UsbTicketPreparePlan plan;nexusapp::UsbTicketPrepareResult res;
                 Result r=nexusapp::ScanUsbImports(p,scan);
                 if(R_SUCCEEDED(r)&&scan.complete)r=nexusapp::PlanUsbTicketPreparation(p,scan,plan);

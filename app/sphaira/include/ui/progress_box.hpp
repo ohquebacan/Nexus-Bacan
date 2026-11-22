@@ -47,6 +47,11 @@ public:
     auto ResetTranfser() -> ProgressBox&;
     auto UpdateTransfer(s64 offset, s64 size) -> ProgressBox&;
     auto SetOverallTransfer(s64 offset, s64 size, const std::string& stage, bool finishing=false) -> ProgressBox&;
+    // Nexus Bacán: el traspaso ya terminó y queda un paso corto (p. ej. preparar para
+    // otra consola). La pantalla se queda en 100 % con las 3 barras en verde y esta
+    // frase, sin saltar a la ventana chica con cada subpaso. Se suelta cuando empieza
+    // otro traspaso (SetOverallTransfer desde 0).
+    auto TraspasoTerminando(const std::string& etapa) -> ProgressBox&;
     // Operation-owned progress stays stable while child tasks use this box.
     auto SetDetailedProgress(unsigned percent,const std::string& stage,const std::string& bytes,const std::string& note) -> ProgressBox&;
     // Weighted work is not bytes. Display this note instead of a fictitious
@@ -136,6 +141,8 @@ private:
     bool m_finishing{};
     // Paso de las 3 barras del traspaso: no retrocede hasta que empieza otra copia.
     int m_paso_traspaso{};
+    bool m_final_fijo{};
+    std::string m_final_etapa;
     TimeStamp m_timestamp{};
     nexus::network::RateMeter m_network_rate{};
     std::vector<u8> m_image_data{};

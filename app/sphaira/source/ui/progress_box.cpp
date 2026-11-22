@@ -217,6 +217,8 @@ auto ProgressBox::Draw(NVGcontext* vg, Theme* theme) -> void {
     const auto last_offset = m_last_offset;
     const auto overall = m_overall;
     const auto finishing = m_finishing;
+    const auto final_fijo = m_final_fijo;
+    const auto final_etapa = m_final_etapa;
     const auto progress_note = m_progress_note;
     const auto byte_detail = m_byte_detail;
     const auto network = m_network_rate.Sample(armTicksToNs(armGetSystemTick()));
@@ -238,6 +240,10 @@ auto ProgressBox::Draw(NVGcontext* vg, Theme* theme) -> void {
 
     // Nexus Bacán (maqueta 4): los traspasos con barra general usan la pantalla
     // completa: pasos, porcentaje grande y qué no hacer.
+    if(final_fijo && !network.active){
+        DrawTraspaso(vg,theme,action,title,final_etapa,100,100,0,100,true);
+        return;
+    }
     if(overall && size>0 && !network.active){
         DrawTraspaso(vg,theme,action,title,transfer,offset,size,speed,last_offset,finishing);
         return;
@@ -433,12 +439,22 @@ auto ProgressBox::SetOverallTransfer(s64 offset,s64 size,const std::string& stag
     SCOPED_MUTEX(&m_mutex);
     if(m_detailed)return *this;
     if(size<=0 || offset<0 || offset>size)return *this;
+    // Un traspaso nuevo (mover varios juegos) empieza desde 0: se acepta aunque otra
+    // barra haya cambiado el tamaño entre medio, y se suelta la pantalla final fija.
+    if(offset==0 && !finishing){m_overall=false;m_final_fijo=false;}
     if(m_overall && (size!=m_size || offset<m_offset))return *this;
     if(!m_overall){m_last_offset=0;m_speed=0;m_timestamp.Update();}
     // Called by completed transfer chunks or bounded metadata/deletion steps,
     // never an idle timer: repeated finishing steps are real worker activity.
     m_safety.Touch(armGetSystemTick());
     m_overall=true;m_finishing=finishing;m_offset=offset;m_size=size;m_transfer=stage;
+    return *this;
+}
+
+auto ProgressBox::TraspasoTerminando(const std::string& etapa) -> ProgressBox& {
+    SCOPED_MUTEX(&m_mutex);
+    m_final_fijo=true;m_final_etapa=etapa;
+    m_safety.Touch(armGetSystemTick());
     return *this;
 }
 
