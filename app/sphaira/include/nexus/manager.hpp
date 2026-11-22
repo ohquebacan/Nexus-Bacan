@@ -26,6 +26,10 @@ struct Game {
     bool usb_sin_conectar{};
     // Bytes de copias a medias en cada lugar (SD, consola, USB): restos de un movimiento cancelado.
     std::array<u64,3> restos{};
+    // El juego base está solo en el USB, pero su actualización o DLC quedó completo
+    // solo en la SD (lo instaló la eShop): cuánto ocupa y cuántas partes son.
+    u64 sueltos_sd{};
+    std::uint32_t sueltos_sd_n{};
     int badge_state{-1}; // unknown=-1, no USB=0, USB program=1, USB forwarder=2
     bool usb_forwarder{};
     bool forwarder_migratable{};

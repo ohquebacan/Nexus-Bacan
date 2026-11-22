@@ -575,3 +575,72 @@ Se vuelve a comprobar la copia en 	The copy on
 Terminar	Finish
 Terminando el movimiento	Finishing the move
  terminó de moverse	 finished moving
+# --- Cierres por el USB, revisar el disco, partes en la SD y reporte a OQB
+Ningún juego se cerró por el USB. Si un juego se cierra solo, aquí te explico qué pasó.	No game has closed because of the USB. If a game closes by itself, this explains what happened.
+Juegos que se cerraron por el USB\n\n	Games that closed because of the USB\n\n
+Los juegos guardan tu partida como siempre: lo normal es que baste con volver a abrirlos. Si se repite, revisa tu disco o envíanos un reporte.	Games save your progress as usual: usually opening them again is enough. If it happens again, check your drive or send us a report.
+Enviar reporte	Send report
+• y %zu más\n	• and %zu more\n
+Pasar al USB lo que quedó en la SD (%.1f GB)\n\n	Move what was left on the SD to the USB (%.1f GB)\n\n
+La eShop instala las actualizaciones y el DLC en la SD aunque el juego esté en el USB. Se copian al USB, se comprueban y recién ahí se borran de la SD. Tus partidas no se tocan.	The eShop installs updates and DLC on the SD even when the game is on the USB. They are copied to the USB, checked, and only then removed from the SD. Your saves are not touched.
+Pasar al USB	Move to USB
+Revisando tu disco	Checking your drive
+Solo se lee; no se escribe nada en el disco	Read only; nothing is written to the drive
+No se pudo terminar la revisión. No se cambió nada.	The check could not finish. Nothing was changed.
+Tu disco va bien.	Your drive is fine.
+¿Qué estabas haciendo cuando falló?	What were you doing when it failed?
+Cuéntalo en una o dos frases	Tell us in one or two sentences
+Cuéntanos un poco más (15 letras o más) para poder ayudarte.	Tell us a little more (15 characters or more) so we can help.
+Tu @ de Telegram (opcional)	Your Telegram @ (optional)
+Para escribirte si hace falta; puedes dejarlo vacío	So we can write to you if needed; you can leave it empty
+Enviar	Send
+Enviando el reporte	Sending the report
+Al equipo de OQB	To the OQB team
+Revisar mi disco	Check my drive
+Modelo, conexión, velocidad y fallos del disco	Drive model, connection, speed and errors
+Juegos que se cerraron por el USB	Games that closed because of the USB
+Qué pasó y si el juego está bien	What happened and whether the game is fine
+Enviar un reporte a OQB	Send a report to OQB
+Si algo falla, nos llega directo	If something fails, it reaches us directly
+ se cerró por el USB 	 closed because of the USB 
+ (y %zu más)	 (and %zu more)
+ · probablemente el juego no está dañado	 · the game is probably not damaged
+  Ver qué pasó	  See what happened
+de actualizaciones o DLC de juegos del USB quedaron en la SD · pásalos con el juego	of updates or DLC for USB games were left on the SD · move them with the game
+  Pasar al USB	  Move to USB
+El USB se volvió a montar mientras el juego lo leía: probablemente la consola entró en reposo, o el disco se desconectó un momento. Lo más probable es que el juego esté bien; ábrelo de nuevo.	The USB was mounted again while the game was reading it: probably the console went to sleep, or the drive disconnected for a moment. Most likely the game is fine; open it again.
+El disco rechazó una orden mientras el juego lo leía. Probablemente es el adaptador o el cable; también pasa con discos que se quedan sin corriente. Si se repite, revisa tu disco en Tu USB.	The drive rejected a command while the game was reading it. Probably the adapter or the cable; it also happens with drives that run out of power. If it happens again, check your drive in Your USB.
+Faltaba un archivo del juego en el USB. Probablemente se borró o se movió a medias. Revisa el juego en Tus juegos o usa Reparar.	A game file was missing on the USB. Probably it was deleted or only partly moved. Check the game in Installed games or use Repair.
+El sistema de archivos del USB tiene errores. Probablemente el disco se desconectó mientras se escribía. Revísalo en la PC antes de seguir usándolo.	The USB file system has errors. Probably the drive disconnected while writing. Check it on a PC before using it again.
+Se cortó la comunicación con el disco mientras el juego lo leía. Probablemente el cable o el adaptador; un disco duro necesita su propia corriente.	Communication with the drive was cut while the game was reading it. Probably the cable or the adapter; a hard drive needs its own power.
+El USB estaba ocupado y el juego no pudo leer a tiempo. Si se repite, cierra otras apps que usen el USB.	The USB was busy and the game could not read in time. If it happens again, close other apps using the USB.
+El juego se cerró por un error del USB. Si se repite, revisa tu disco en Tu USB y envía un reporte a OQB.	The game closed because of a USB error. If it happens again, check your drive in Your USB and send a report to OQB.
+hace poco	just now
+hace %d min	%d min ago
+hace %d h	%d h ago
+hace %d día	%d day ago
+hace %d días	%d days ago
+No hay un USB listo. Conéctalo, espera unos segundos y vuelve a revisar.	No USB is ready. Connect it, wait a few seconds and check again.
+Conecta como USB 2. Probablemente el puerto, el cable o el adaptador no son USB 3: los juegos cargan más lento. En la consola sin dock, prueba un adaptador USB-C 3.0.	It connects as USB 2. Probably the port, the cable or the adapter is not USB 3: games load more slowly. Without the dock, try a USB-C 3.0 adapter.
+Lee a %.0f MB/s, bastante lento. Probablemente un disco duro viejo, una memoria barata o una conexión USB 2.	It reads at %.0f MB/s, quite slow. Probably an old hard drive, a cheap flash drive or a USB 2 connection.
+Se desconectó o falló %llu veces desde que encendiste. Probablemente el cable, el adaptador o la corriente: un disco duro necesita su propia fuente.	It disconnected or failed %llu times since you turned the console on. Probably the cable, the adapter or the power: a hard drive needs its own power supply.
+Falló al entrar o salir del reposo. Si un juego del USB se cierra después de dormir la consola, es por esto: ciérralo antes de dormirla.	It failed when entering or leaving sleep. If a USB game closes after the console sleeps, this is why: close it before putting the console to sleep.
+Está en 	It uses 
+. Para juegos de más de 4 GB conviene exFAT.	. For games over 4 GB, exFAT is recommended.
+Encontré algo que revisar en tu disco.	I found something to check on your drive.
+Disco: 	Drive: 
+Conexión: 	Connection: 
+Lectura (prueba de ahora): %.0f MB/s\n	Read (test just now): %.0f MB/s\n
+Lectura (promedio): %.0f MB/s\n	Read (average): %.0f MB/s\n
+Escritura (promedio): %.0f MB/s\n	Write (average): %.0f MB/s\n
+Formato: 	Format: 
+Espacio: %.1f GB libres de %.1f GB\n	Space: %.1f GB free of %.1f GB\n
+No se cambió nada: solo se leyó.	Nothing was changed: it was only read.
+Se envía al equipo de OQB:\n• lo que escribas y tu @ de Telegram si lo pones\n• versión de la app, firmware e idioma\n• el estado del USB (modelo del disco, conexión, fallos)\n• los últimos cierres de juegos por el USB\n• el final de nexus.log\n\nNo se envían tus partidas, tu cuenta, el número de serie ni tus juegos.	Sent to the OQB team:\n• what you write and your Telegram @ if you add it\n• app version, firmware and language\n• the USB status (drive model, connection, errors)\n• the latest games that closed because of the USB\n• the end of nexus.log\n\nYour saves, account, serial number and games are not sent.
+No se pudo enviar el reporte. No se cambió nada.	The report could not be sent. Nothing was changed.
+No hay internet o la red está ocupada por otra función (por ejemplo, el FTP). Conéctate al Wi-Fi y vuelve a intentarlo.	There is no internet, or the network is in use by another feature (for example, FTP). Connect to Wi-Fi and try again.
+No se pudo conectar con OQB. Revisa el Wi-Fi y la hora de la consola. Detalle: 	Could not connect to OQB. Check the Wi-Fi and the console clock. Detail: 
+Reporte enviado. Gracias: el equipo de OQB lo revisa y, si dejaste tu @, te escribe por Telegram.	Report sent. Thanks: the OQB team will review it and, if you left your @, write to you on Telegram.
+Se enviaron muchos reportes seguidos. Espera unos minutos y vuelve a intentarlo.	Too many reports were sent in a row. Wait a few minutes and try again.
+Este equipo no puede enviar reportes.	This console cannot send reports.
+OQB respondió con un error (%ld). Prueba de nuevo más tarde.	OQB returned an error (%ld). Try again later.

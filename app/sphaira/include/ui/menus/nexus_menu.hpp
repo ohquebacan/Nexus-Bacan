@@ -5,6 +5,7 @@
 #include "nexus/manager.hpp"
 #include "nexus/mods.hpp"
 #include "nexus/release.hpp"
+#include "nexus/bacan_diagnostico.hpp"
 #include <map>
 #include <set>
 #include <atomic>
@@ -56,6 +57,18 @@ private:
     void AgregarPortsDelUsb();
     u64 RestosUsb() const;
     bool habia_restos{};
+    // Nexus Bacán: juegos que se cerraron por el USB (informes de Atmosphère),
+    // partes que la eShop dejó en la SD, revisar el disco y enviar un reporte.
+    std::vector<nexusapp::diag::Cierre> cierres;
+    u64 cierres_vistos{};
+    void CargarCierres();
+    size_t CierresNuevos() const;
+    void VerCierres(bool solo_nuevos);
+    void EnviarReporteOqb();
+    void RevisarMiDisco();
+    u64 SueltosSd(std::vector<u64>* ids=nullptr) const;
+    void PasarSueltosAlUsb();
+    bool habia_sueltos{};
     // Nexus Bacán, Inicio: «Moviendo estos N juegos liberas X GB». Un hilo revisa
     // en segundo plano cuánto ocupa cada juego en la SD y cuándo se abrió.
     struct SugJuego{u64 id{};u64 sd{};bool fuera{};u32 minutos{};bool minutos_ok{};};

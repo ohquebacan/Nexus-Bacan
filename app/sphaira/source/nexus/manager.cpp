@@ -835,7 +835,9 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
                     if(R_FAILED(ncmContentStorageGetSizeFromContentId(&stores[t]->cs,&physical_size,&info.content_id)) || physical_size<0 || static_cast<u64>(physical_size)!=size)return 0;
                     return 1;
                 };
+                bool base_solo_usb=false;u64 sueltos_bytes=0;std::uint32_t sueltos_n=0;
                 for(const auto& record:metas) {
+                    std::array<bool,3> completo_en{};u64 bytes_en_sd=0;
                     // En Nexus el USB usa la misma lista de juegos que la SD: un juego del USB
                     // está «registrado en la SD» sin sus archivos ahí. Por eso no basta con mirar
                     // un lugar: está bien si tiene una copia completa en alguno.
@@ -889,15 +891,20 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
                             if(can_identify && g.forwarder_path.empty() && info.content_type==NcmContentType_Program)
                                 g.forwarder_path=DetectForwarder(*stores[t],info,keys,g);
                         }
-                        if(todo)completo=true;
+                        if(todo){completo=true;completo_en[t]=true;if(t==0)for(const auto& pr:presentes)bytes_en_sd+=pr.second;}
                         if(duda)incierto=true;
                         if(!todo && (!faltan_n || fn<faltan_n)){faltan_bytes=fb;faltan_n=fn;}
                     }
+                    // Partes que la eShop dejó en la SD de un juego que vive en el USB.
+                    if(record.key.type==NcmContentMetaType_Application && completo_en[2] && !completo_en[0])base_solo_usb=true;
+                    if((record.key.type==NcmContentMetaType_Patch || record.key.type==NcmContentMetaType_AddOnContent) &&
+                       completo_en[0] && !completo_en[2] && !incierto){sueltos_bytes+=bytes_en_sd;++sueltos_n;}
                     if(!registrado || completo || incierto)continue;
                     // Va al USB según la tabla de ubicaciones y el USB no está: no falta, está desconectado.
                     if(ruta_vista && todo_en_ruta && !usb_ok){g.usb_sin_conectar=true;continue;}
                     g.faltan+=faltan_n?faltan_n:1;g.bytes_faltan+=faltan_bytes;
                 }
+                if(base_solo_usb && usb_ok){g.sueltos_sd=sueltos_bytes;g.sueltos_sd_n=sueltos_n;}
                 g.location_checked=true;
                 if(g.usb_forwarder)g.badge_state=2;
                 else if(usb_program)g.badge_state=1;

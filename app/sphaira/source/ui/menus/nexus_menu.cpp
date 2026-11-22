@@ -159,6 +159,7 @@ Menu::Menu(u32 flags):MenuBase("Nexus Manager",flags) {
     mutexInit(&det_mutex);
     sphaira::insignia::Precargar();
     SetTitleSubHeading(VersionBacan());
+    CargarCierres();
     SetAction(Button::A,Action{"Open",[this]{Activate();}});
     SetAction(Button::B,Action{"Back",[this]{Back();}});
     SetAction(Button::X,Action{"Refresh",[this]{Refresh();}});
@@ -612,6 +613,7 @@ void Menu::Back(){
 void Menu::Refresh(){
     DetenerDetalles();
     actions_dirty=true;
+    CargarCierres();
     GetPolledData(true);
     const auto previous_index=selected;
     const auto previous_key=page==Page::Installed && Elegido()?Elegido()->CacheKey():std::string{};
@@ -793,6 +795,78 @@ u64 Menu::RestosUsb() const{
     for(const auto& g:games)if(g.restos[2]&&!g.faltan&&(g.bytes[0]||g.bytes[1]))total+=g.restos[2];
     return total;
 }
+// ---- Nexus Bacán: cierres por el USB, partes en la SD, disco y reporte ----
+void Menu::CargarCierres(){
+    if(R_FAILED(nexusapp::diag::BuscarCierresUsb(cierres)))cierres.clear();
+    cierres_vistos=nexusapp::diag::CierresVistosHasta();
+    actions_dirty=true;
+}
+size_t Menu::CierresNuevos() const{
+    size_t n=0;for(const auto& c:cierres)if(c.cuando>cierres_vistos)++n;
+    return n;
+}
+void Menu::VerCierres(bool solo_nuevos){
+    std::string texto;size_t n=0;u64 ultimo=0;
+    for(const auto& c:cierres){
+        if(solo_nuevos&&c.cuando<=cierres_vistos)continue;
+        if(++n>6)break;
+        ultimo=std::max(ultimo,c.cuando);
+        char codigo[24];std::snprintf(codigo,sizeof(codigo),"2%03u-%04u",R_MODULE(c.resultado),R_DESCRIPTION(c.resultado));
+        texto+=NombreSug(c.programa&~0xFULL)+" · "+nexusapp::diag::Hace(c.cuando)+" · "+codigo+"\n"+nexusapp::diag::ExplicarCierre(c.resultado)+"\n\n";
+    }
+    for(const auto& c:cierres)ultimo=std::max(ultimo,c.cuando);
+    if(!n){App::Push<OptionBox>(TR("Ningún juego se cerró por el USB. Si un juego se cierra solo, aquí te explico qué pasó."),TR("Cerrar"),[](auto){});return;}
+    texto=std::string(TR("Juegos que se cerraron por el USB\n\n"))+texto+TR("Los juegos guardan tu partida como siempre: lo normal es que baste con volver a abrirlos. Si se repite, revisa tu disco o envíanos un reporte.");
+    App::Push<OptionBox>(texto,TR("Entendido"),TR("Enviar reporte"),0,[this,ultimo](auto choice){
+        nexusapp::diag::MarcarCierresVistos(ultimo);cierres_vistos=std::max(cierres_vistos,ultimo);actions_dirty=true;
+        if(choice&&*choice==1)EnviarReporteOqb();
+    });
+}
+u64 Menu::SueltosSd(std::vector<u64>* ids) const{
+    u64 total=0;
+    for(const auto& g:games)if(g.sueltos_sd&&!g.faltan&&g.location_checked){total+=g.sueltos_sd;if(ids)ids->push_back(g.id);}
+    return total;
+}
+void Menu::PasarSueltosAlUsb(){
+    std::vector<u64> ids;const u64 bytes=SueltosSd(&ids);
+    if(ids.empty())return;
+    std::string nombres;
+    for(size_t i=0;i<ids.size()&&i<5;++i)nombres+="• "+NombreSug(ids[i])+"\n";
+    if(ids.size()>5){char m[48];std::snprintf(m,sizeof(m),TR("• y %zu más\n"),ids.size()-5);nombres+=m;}
+    char t[200];std::snprintf(t,sizeof(t),TR("Pasar al USB lo que quedó en la SD (%.1f GB)\n\n"),double(bytes)/(1024.0*1024*1024));
+    const auto texto=std::string(t)+nombres+"\n"+TR("La eShop instala las actualizaciones y el DLC en la SD aunque el juego esté en el USB. Se copian al USB, se comprueban y recién ahí se borran de la SD. Tus partidas no se tocan.");
+    App::Push<OptionBox>(texto,TR("Cancelar"),TR("Pasar al USB"),1,[this,ids](auto choice){
+        if(choice&&*choice==1)MoverVarios(ids);
+    });
+}
+void Menu::RevisarMiDisco(){
+    auto d=std::make_shared<nexusapp::diag::Disco>();
+    App::Push<ProgressBox>(0,TR("Revisando tu disco"),TR("Solo se lee; no se escribe nada en el disco"),[d](ProgressBox* p){
+        return nexusapp::diag::RevisarDisco(p,*d);
+    },[this,d](Result rc){
+        if(R_FAILED(rc)){Report(rc,TR("No se pudo terminar la revisión. No se cambió nada."));return;}
+        const auto texto=nexusapp::diag::TextoDisco(*d);
+        if(texto.rfind(TR("Tu disco va bien."),0)==0){App::Push<OptionBox>(texto,TR("Cerrar"),[](auto){});return;}
+        App::Push<OptionBox>(texto,TR("Cerrar"),TR("Enviar reporte"),0,[this](auto choice){if(choice&&*choice==1)EnviarReporteOqb();});
+    },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
+}
+void Menu::EnviarReporteOqb(){
+    std::string mensaje;
+    if(R_FAILED(swkbd::ShowText(mensaje,TR("¿Qué estabas haciendo cuando falló?"),TR("Cuéntalo en una o dos frases"),nullptr,15,600)))return;
+    if(mensaje.size()<15){App::Push<OptionBox>(TR("Cuéntanos un poco más (15 letras o más) para poder ayudarte."),TR("Cerrar"),[](auto){});return;}
+    std::string contacto;
+    if(R_FAILED(swkbd::ShowText(contacto,TR("Tu @ de Telegram (opcional)"),TR("Para escribirte si hace falta; puedes dejarlo vacío"),nullptr,0,40)))contacto.clear();
+    App::Push<OptionBox>(nexusapp::diag::QueSeEnvia(),TR("Cancelar"),TR("Enviar"),1,[this,mensaje,contacto](auto choice){
+        if(!choice||*choice!=1)return;
+        auto detalle=std::make_shared<std::string>();
+        const std::string v=APP_DISPLAY_VERSION;const auto version=v.substr(0,v.find(' '));
+        App::Push<ProgressBox>(0,TR("Enviando el reporte"),TR("Al equipo de OQB"),[mensaje,contacto,detalle,version](ProgressBox* p){
+            return nexusapp::diag::EnviarReporte(p,version,mensaje,contacto,*detalle);
+        },[detalle](Result){
+            App::Push<OptionBox>(*detalle,TR("Cerrar"),[](auto){});
+        },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
+    });
+}
 void Menu::SetupActions(){
     actions_dirty=false;
     for(auto button:{Button::X,Button::Y,Button::START,Button::SELECT,Button::L,Button::R,Button::R2})RemoveAction(button);
@@ -836,7 +910,9 @@ void Menu::SetupActions(){
         // Y: refrescar el menú HOME (marcas USB e íconos). El tema está en Ayuda y opciones.
         // Y sigue a la franja de abajo: agregar lo que trae el USB, limpiar restos o, si no hay aviso, actualizar el HOME.
         if(page==Page::Home)SetAction(Button::Y,por_agregar?Action{[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}}:
-            RestosUsb()?Action{[this]{LimpiarRestos();}}:sug_caso==1?Action{[this]{AbrirLiberar(2);}}:Action{TR("Actualizar HOME"),[this]{RefreshBadges();}});
+            CierresNuevos()?Action{[this]{VerCierres(true);}}:
+            RestosUsb()?Action{[this]{LimpiarRestos();}}:SueltosSd()?Action{[this]{PasarSueltosAlUsb();}}:
+            sug_caso==1?Action{[this]{AbrirLiberar(2);}}:Action{TR("Actualizar HOME"),[this]{RefreshBadges();}});
     }
 }
 void Menu::TogglePackage(){
@@ -1246,6 +1322,8 @@ void Menu::Updates(){
                 });
             },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
         });
+        g->Add<SidebarEntryCallback>(TR("Revisar mi disco"),[this]{RevisarMiDisco();},false,TR("Modelo, conexión, velocidad y fallos del disco"));
+        g->Add<SidebarEntryCallback>(TR("Juegos que se cerraron por el USB"),[this]{VerCierres(false);},false,TR("Qué pasó y si el juego está bien"));
         g->Add<SidebarEntryCallback>(TR("Agregar juegos del USB"),[this]{OpenUsbRepair();},false,TR("Los que trae el USB de otra consola o de antes"));
         g->Add<SidebarEntryCallback>(TR("Agregar ports del USB"),[this]{AgregarPortsDelUsb();},false,TR("Crea en esta consola el acceso de los ports del USB"));
         g->Add<SidebarEntryCallback>(TR("Llevar el USB a otra consola"),[]{nexusapp::DisplayUsbPrepare();},false,TR("Qué juegos del USB pueden usarse en otra consola"));
@@ -1283,6 +1361,7 @@ void Menu::Updates(){
         g->Add<SidebarEntryCallback>(TR("Si algo deja de abrir"),[]{
             App::Push<OptionBox>(TR("Si algo deja de abrir\n\n1. Abre un juego de la memoria de la consola. Si abre y los de la SD no, probablemente es la SD: revísala en la PC y, si puede ser falsa, pruébala con h2testw o F3.\n2. Si solo fallan los del USB, desconéctalo, vuelve a conectarlo y entra a Tu USB → Revisar la conexión. Un disco duro necesita su propia fuente de corriente.\n3. Si se queda en el logo de Nintendo, arranca sin el USB. Si así arranca, probablemente es el disco; si no, la SD o el pack.\n\nLa lista de qué juego está en el USB se guarda en la SD: si la SD falla, los del USB tampoco abren.\n\nPara pedir ayuda: OQB Updater → Nexus USB → Diagnóstico para soporte."),TR("Cerrar"),[](auto){});
         });
+        g->Add<SidebarEntryCallback>(TR("Enviar un reporte a OQB"),[this]{EnviarReporteOqb();},false,TR("Si algo falla, nos llega directo"));
         g->Add<SidebarEntryCallback>(TR("Acerca de Nexus Bacán"),[]{
             App::Push<OptionBox>(VersionBacan()+TR(", de OH! QUÉ BACÁN\n\nBasado en Nexus Manager ")+nexus::updates::Version+TR(" de TR4UNEXUS y en Sphaira (GPL).\n\nSe actualiza con OQB Updater: la app no busca actualizaciones por su cuenta y no cambia tu firmware ni tus ajustes."),TR("Cerrar"),[](auto){});
         });
@@ -1619,6 +1698,7 @@ void Menu::Update(Controller* c,TouchInfo* touch){
     if(page==Page::Home){const int c=CalcularSugerencia().caso;if(c!=sug_caso){sug_caso=c;actions_dirty=true;}}
     // Los restos se conocen a medida que se revisa cada juego: Y cambia cuando aparecen o se van.
     {const bool hay=RestosUsb()>0;if(hay!=habia_restos){habia_restos=hay;actions_dirty=true;}}
+    {const bool hay=SueltosSd()>0;if(hay!=habia_sueltos){habia_sueltos=hay;actions_dirty=true;}}
     if(actions_dirty)SetupActions();
     const auto previous_selection=selected;
     MenuBase::Update(c,touch);
@@ -1752,6 +1832,18 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             BoundedLine(vg,{nx,540,1206-nx-200,56},19,fg,frase.c_str());
             const auto boton=std::string(gfx::getButton(Button::Y))+TR("  Agregar");
             nexusdialog::Button(vg,{1026,548,180,40},boton.c_str(),true);
+        }else if(const auto nuevos=CierresNuevos()){
+            // Un juego se cerró por el USB: se explica antes de que la persona lo borre o lo reinstale.
+            violet::Shape(vg,aviso,8);
+            auto f=violet::Gold();f.a=0.12f;nvgFillColor(vg,f);nvgFill(vg);
+            nvgStrokeColor(vg,violet::Gold());nvgStrokeWidth(vg,2);nvgStroke(vg);
+            const auto& c=cierres.front();
+            std::string frase=NombreSug(c.programa&~0xFULL)+TR(" se cerró por el USB ")+nexusapp::diag::Hace(c.cuando);
+            if(nuevos>1){char m[48];std::snprintf(m,sizeof(m),TR(" (y %zu más)"),nuevos-1);frase+=m;}
+            frase+=TR(" · probablemente el juego no está dañado");
+            BoundedLine(vg,{74,540,1206-74-220,56},19,fg,frase);
+            const auto boton=std::string(gfx::getButton(Button::Y))+TR("  Ver qué pasó");
+            nexusdialog::Button(vg,{1006,548,200,40},boton.c_str(),true);
         }else if(const auto restos=RestosUsb()){
             // Aviso solo: restos de movimientos cancelados que ocupan el USB.
             violet::Shape(vg,aviso,8);
@@ -1763,6 +1855,17 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             BoundedLine(vg,{nx,540,1206-nx-200,56},19,fg,TR("de restos de movimientos cancelados en el USB · se borran sin tocar tus juegos"));
             const auto boton=std::string(gfx::getButton(Button::Y))+TR("  Limpiar");
             nexusdialog::Button(vg,{1026,548,180,40},boton.c_str(),true);
+        }else if(const auto sueltos=SueltosSd()){
+            // La eShop instala las actualizaciones en la SD aunque el juego esté en el USB.
+            violet::Shape(vg,aviso,8);
+            auto f=violet::Accent();f.a=0.14f;nvgFillColor(vg,f);nvgFill(vg);
+            nvgStrokeColor(vg,violet::Accent());nvgStrokeWidth(vg,2);nvgStroke(vg);
+            char gb[32];std::snprintf(gb,sizeof(gb),"%.1f GB",double(sueltos)/(1024.0*1024*1024));
+            violet::Title(vg,74,552,30,violet::Accent(),gb);
+            const float nx=74+violet::TitleWidth(vg,30,gb)+16;
+            BoundedLine(vg,{nx,540,1206-nx-220,56},19,fg,TR("de actualizaciones o DLC de juegos del USB quedaron en la SD · pásalos con el juego"));
+            const auto boton=std::string(gfx::getButton(Button::Y))+TR("  Pasar al USB");
+            nexusdialog::Button(vg,{1006,548,200,40},boton.c_str(),true);
         }else if(const auto sg=CalcularSugerencia();sg.caso>=0){
             // Maqueta «Inicio que te dice qué hacer»: una franja según el caso.
             const double gb=1024.0*1024*1024;

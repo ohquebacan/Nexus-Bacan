@@ -105,6 +105,7 @@ add_executable(sphaira
     source/nexus/home_badges.cpp
     source/nexus/completion.cpp
     source/nexus/move_checkpoint.cpp
+    source/nexus/bacan_diagnostico.cpp
     source/nexus/mods.cpp
     source/nexus/mods_core.cpp
     source/ui/menus/nexus_mods_menu.cpp
