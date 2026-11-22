@@ -1979,6 +1979,10 @@ App::App(const char* argv0) {
         // try and load previous theme, default to previous version otherwise.
         // Nexus Bacán: el tema elegido en «Tema» se guarda en config.ini.
         fs::FsPath theme_path = m_theme_path.Get();
+        // Solo los temas de Nexus Bacán. El Nexus Manager oficial comparte este
+        // config.ini y guarda su propio tema (usb_loader_theme.ini, azul): sin esto,
+        // abrir el oficial dejaba esta app con sus colores.
+        if (!std::strstr(theme_path.s, "/bacan_")) theme_path = DEFAULT_THEME_PATH;
         ThemeMeta theme_meta;
         if (R_SUCCEEDED(romfsInit())) {
             ON_SCOPE_EXIT(romfsExit());
