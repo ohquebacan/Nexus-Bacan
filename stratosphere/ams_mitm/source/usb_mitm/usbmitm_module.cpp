@@ -5517,6 +5517,47 @@ namespace ams::mitm::usb_storage {
             }
         }
 
+        /* OQB: Nexus empieza cuando el HOME ya cargo, no a los 40 s fijos.
+         * Si el USB arrancaba mientras el HOME se estaba abriendo (con 10 s fijos),
+         * a veces la consola se quedaba en el logo; con 40 s nunca, pero el USB
+         * tardaba 15-20 s mas de lo necesario. Ahora: se espera a que exista el
+         * proceso del HOME (qlaunch), un margen para que termine de cargar, y
+         * nunca mas de 40 s en total (si el HOME no aparece, es lo de antes).
+         * El margen se puede probar sin recompilar con
+         * /atmosphere/config/oqb_nexus_espera.txt (segundos, 0 a 40). */
+        constexpr s64 OqbMargenHomeSegundos = 12;
+
+        s64 OqbLeerMargenHome() {
+            FsFile file;
+            if (R_FAILED(mitm::fs::OpenAtmosphereSdFile(std::addressof(file), "/config/oqb_nexus_espera.txt", ams::fs::OpenMode_Read))) return OqbMargenHomeSegundos;
+            ON_SCOPE_EXIT { fsFileClose(std::addressof(file)); };
+            char texto[16]{};
+            u64 leidos = 0;
+            if (R_FAILED(fsFileRead(std::addressof(file), 0, texto, sizeof(texto) - 1, FsReadOption_None, std::addressof(leidos)))) return OqbMargenHomeSegundos;
+            s64 valor = 0;
+            bool hay = false;
+            for (u64 i = 0; i < leidos && texto[i] >= '0' && texto[i] <= '9'; ++i) { valor = valor * 10 + (texto[i] - '0'); hay = true; }
+            if (!hay || valor > 40) return OqbMargenHomeSegundos;
+            return valor;
+        }
+
+        void OqbEsperarHome() {
+            const os::Tick inicio = os::GetSystemTick();
+            const auto ms = [&]() -> s64 { return (os::GetSystemTick() - inicio).ToTimeSpan().GetMilliSeconds(); };
+            const s64 tope = ContentMonitorBootDelay.GetMilliSeconds();
+            const s64 margen = OqbLeerMargenHome() * 1000;
+            bool home = false;
+            while (ms() < tope) {
+                os::ProcessId pid{};
+                if (R_SUCCEEDED(::ams::pm::dmnt::GetProcessId(std::addressof(pid), ::ams::ncm::SystemAppletId::Qlaunch))) { home = true; break; }
+                os::SleepThread(TimeSpan::FromMilliSeconds(250));
+            }
+            const s64 visto = ms();
+            oqb_arranque::Log("nexus: HOME %s a +%lld ms, margen %lld ms", home ? "abierto" : "no aparecio", static_cast<long long>(visto), static_cast<long long>(margen));
+            const s64 hasta = home ? std::min<s64>(tope, visto + margen) : tope;
+            while (ms() < hasta) os::SleepThread(TimeSpan::FromMilliSeconds(250));
+        }
+
         void LoaderTracePublisherThreadFunction(void *) {
             hang_capture::RegisterCurrentThread(hang_capture::Publisher);
             /* Sole trace writer, started after the existing post-boot delay.
@@ -5627,7 +5668,7 @@ namespace ams::mitm::usb_storage {
             /* Detection must work before an installer is opened. Start the
              * sole worker after Horizon initialization; EnsureUsbStarted is
              * serialized with ams:usb's Start handler by g_start_mutex. */
-            os::SleepThread(ContentMonitorBootDelay);
+            OqbEsperarHome();
             oqb_arranque::Log("nexus: fin de la espera inicial");
             bool oqb_esperando = false;
             for (;;) {
