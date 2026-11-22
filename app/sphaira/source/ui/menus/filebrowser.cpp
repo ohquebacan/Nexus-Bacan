@@ -1,3 +1,4 @@
+#include "nexus/package.hpp"
 #include "ui/menus/filebrowser.hpp"
 #include "ui/menus/homebrew.hpp"
 #include "ui/menus/file_viewer.hpp"
@@ -555,7 +556,7 @@ void FsView::Draw(NVGcontext* vg, Theme* theme) {
                 icon = ThemeEntryID_ICON_VIDEO;
             } else if (IsExtension(ext, IMAGE_EXTENSIONS)) {
                 icon = ThemeEntryID_ICON_IMAGE;
-            } else if (IsExtension(ext, INSTALL_EXTENSIONS)) {
+            } else if (IsExtension(ext, INSTALL_EXTENSIONS) || nexus::package::Supported(e.GetName())) {
                 // todo: maybe replace this icon with something else?
                 icon = ThemeEntryID_ICON_NRO;
             } else if (IsExtension(ext, ZIP_EXTENSIONS)) {
@@ -740,7 +741,7 @@ void FsView::OnClick() {
             }
         }
 #endif // ENABLE_LIBUSBDVD
-        else if (IsExtension(entry.GetExtension(), INSTALL_EXTENSIONS)) {
+        else if (IsExtension(entry.GetExtension(), INSTALL_EXTENSIONS) || nexus::package::Supported(entry.GetName())) {
             InstallFiles();
         } else if (IsSd()) {
             const auto assoc_list = m_menu->FindFileAssocFor();
@@ -1749,7 +1750,8 @@ void FsView::DisplayOptions() {
 
     if (m_menu->CanInstall()) {
         if (m_entries_current.size()) {
-            if (check_all_ext(INSTALL_EXTENSIONS)) {
+            const auto install_entries=GetSelectedEntries();
+            if (std::all_of(install_entries.begin(),install_entries.end(),[](const auto& e){return e.IsFile() && (nexus::package::Supported(e.GetName()) || IsExtension(e.GetExtension(), "msp"));})) {
                 auto entry = options->Add<SidebarEntryCallback>("Install"_i18n, [this](){
                     InstallFiles();
                 });

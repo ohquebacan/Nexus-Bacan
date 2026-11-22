@@ -2395,7 +2395,10 @@ Result InstallManagerUpdateFromLocalNsp(ui::ProgressBox* pbox,fs::Fs* fs,const f
 Result InstallFromFile(ui::ProgressBox* pbox, fs::Fs* fs, const fs::FsPath& path, const ConfigOverride& override) {
     if(override.diagnostic)override.diagnostic->Clear();
     auto source = std::make_unique<source::File>(fs, path);
-    R_TRY(source->GetOpenResult());
+    const auto open_result=source->GetOpenResult();
+    if(R_FAILED(open_result) && override.diagnostic && nexus::package::SplitPart(path.s))
+        override.diagnostic->text="Split XCI could not be opened. Keep every numbered part in the same folder, choose the first part (.xc0 or .xci.00), and check that no parts are missing or empty. The original files were not changed.";
+    R_TRY(open_result);
     s64 source_size{-1};
     if (R_FAILED(source->GetSize(&source_size))) {
         source_size = -1;
@@ -2414,6 +2417,10 @@ Result InstallFromSource(ui::ProgressBox* pbox, source::Base* source, const fs::
     }
 
     std::unique_ptr<container::Base> container;
+    if(nexus::package::SplitPart(path.s) && !source->HasJoinedParts()) {
+        if(override.diagnostic)override.diagnostic->text="This is one part of a split XCI. Put all parts in the same folder on SD or USB and choose the first part in Install games. A single part cannot be streamed as a complete game.";
+        return Result_XciInvalidHeader;
+    }
     const auto kind = nexus::package::Classify(path.s);
     if (kind == nexus::package::Kind::Nsp || kind == nexus::package::Kind::Nsz) {
         container = std::make_unique<container::Nsp>(source, source_size);
