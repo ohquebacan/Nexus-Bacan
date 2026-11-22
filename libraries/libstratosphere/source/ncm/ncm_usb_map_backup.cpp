@@ -326,6 +326,9 @@ void RequestUsbRoutingBackup() { requested.fetch_add(1, std::memory_order_relaxe
 void RunUsbRoutingBackupWorker() {
     u64 completed{}, previous{};
     unsigned quiet{}, periodic{};
+    // Same gate as ams_mitm: never reach the SD before pcv, gpio, pinmux and
+    // psc:m exist, or FS initializes it without power and stays failed.
+    cfg::WaitSdCardRequiredServicesReady();
     for (;;) {
         os::SleepThread(TimeSpan::FromSeconds(2));
         const auto revision = requested.load(std::memory_order_relaxed);

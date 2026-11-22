@@ -113,6 +113,9 @@ template <class T> bool ReserveMap(T *&p, u32 &capacity, u32 needed) {
 
 Result EnsureTitleMapStorageMounted() {
     R_SUCCEED_IF(g_title_map_storage_mounted);
+    // NCM starts before the SD card's power/GPIO services. Touching the SD
+    // earlier makes FS fail its initialization for every later client.
+    R_UNLESS(cfg::IsSdCardRequiredServicesReady(), fs::ResultSdCardNotPresent());
     R_TRY(fs::MountSdCard(TitleMapMountName));
     g_title_map_storage_mounted = true;
     R_SUCCEED();
