@@ -2227,3 +2227,11 @@ USB check could not finish. Game health and ticket status are not confirmed. Not
 Game files have not been fully checked. For a game that will not start, select it in Installed games and choose Check and repair.	No se revisaron todos los archivos de los juegos. Si un juego no abre, elígelo en Tus juegos y usa Revisar y reparar.
 Split XCI could not be opened. Keep every numbered part in the same folder, choose the first part (.xc0 or .xci.00), and check that no parts are missing or empty. The original files were not changed.	No se pudo abrir el XCI partido. Deja todas las partes numeradas en la misma carpeta, elige la primera (.xc0 o .xci.00) y revisa que no falte ninguna ni haya una vacía. Los archivos originales no se tocaron.
 This is one part of a split XCI. Put all parts in the same folder on SD or USB and choose the first part in Install games. A single part cannot be streamed as a complete game.	Esta es solo una parte de un XCI partido. Pon todas las partes en la misma carpeta de la SD o del USB y elige la primera en Instalar juegos. Una parte sola no se puede instalar como juego completo.
+# --- Punto de control al mover (Nexus Manager 0.2.28)
+Saving the move recovery checkpoint	Guardando el punto de control del movimiento
+Checking current game records	Revisando los registros del juego
+Rechecking the destination before removing originals	Volviendo a comprobar el destino antes de borrar el original
+Checking remaining originals	Comprobando lo que queda del original
+Finish this game's interrupted move in Repair first	Primero termina el movimiento cortado de este juego en Reparar
+To finish it, open Help and options > Your USB > Repair > Finish interrupted moves.	Para terminarlo, abre Ayuda y opciones › Tu USB › Reparar › Terminar movimientos cortados.
+The destination is checked again and only the remaining originals are removed; the game is not copied again.	Se vuelve a comprobar el destino y solo se borra lo que queda del original; el juego no se copia otra vez.

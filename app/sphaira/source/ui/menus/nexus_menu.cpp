@@ -1415,9 +1415,11 @@ static void ShowRecoveryResult(std::shared_ptr<nexusapp::RecoveryPlan> plan,Resu
 // lo que encontró; la biblioteca del USB siempre se puede reparar.
 void Menu::Reparar(){
     DetenerDetalles();
-    struct Hallazgos{std::vector<nexusapp::RestoUsb> restos;std::vector<nexusapp::InstallReceipt> cortadas;std::vector<nexusapp::Placeholder> medias;};
+    struct Hallazgos{std::vector<nexusapp::RestoUsb> restos;std::vector<nexusapp::InstallReceipt> cortadas;std::vector<nexusapp::Placeholder> medias;std::vector<nexusapp::MoveCheckpoint> movimientos;};
     auto h=std::make_shared<Hallazgos>();
     App::Push<ProgressBox>(0,TR("Revisando qué hace falta reparar"),TR("Solo se lee; todavía no se cambia nada"),[h](ProgressBox* p)->Result{
+        if(R_FAILED(nexusapp::PendingMoves(h->movimientos)))h->movimientos.clear();
+        R_TRY(p->ShouldExitResult());
         if(R_FAILED(nexusapp::BuscarRestosUsb(p,h->restos)))h->restos.clear();
         R_TRY(p->ShouldExitResult());
         if(R_FAILED(nexusapp::PendingInstalls(h->cortadas)))h->cortadas.clear();
@@ -1429,9 +1431,14 @@ void Menu::Reparar(){
         return 0;
     },[this,h](Result rc){
         if(R_FAILED(rc))return;
-        const bool algo=!h->restos.empty()||!h->cortadas.empty()||!h->medias.empty();
+        const bool algo=!h->restos.empty()||!h->cortadas.empty()||!h->medias.empty()||!h->movimientos.empty();
         auto s=std::make_unique<Sidebar>(TR("Reparar"),algo?TR("Esto es lo que encontré"):TR("No quedó nada a medias"),Sidebar::Side::RIGHT);
         char t[96];
+        // Primero lo más importante: un movimiento cortado deja el original a medias.
+        if(!h->movimientos.empty()){
+            std::snprintf(t,sizeof(t),h->movimientos.size()==1?TR("%zu movimiento se cortó"):TR("%zu movimientos se cortaron"),h->movimientos.size());
+            s->Add<SidebarEntryCallback>(TR("Terminar movimientos cortados"),[this]{TerminarMovimientos();},false,t);
+        }
         if(!h->restos.empty()){
             u64 b=0;for(const auto& r:h->restos)b+=r.size;
             std::snprintf(t,sizeof(t),TR("%.1f GB de movimientos cancelados"),double(b)/(1024.0*1024*1024));
@@ -1447,6 +1454,37 @@ void Menu::Reparar(){
             s->Add<SidebarEntryCallback>(TR("Limpiar instalaciones a medias"),[this,h]{placeholders=h->medias;page=Page::Cleanup;selected=0;actions_dirty=true;},false,t);
         }
         s->Add<SidebarEntryCallback>(TR("Reparar la biblioteca del USB"),[this]{RecoverUsbIndexes();},false,TR("Si un juego del USB no aparece o no abre"));
+        App::Push(std::move(s));
+    },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
+}
+// Un movimiento que se cortó mientras se borraba el original (luz, USB
+// desconectado). Se vuelve a comprobar el destino y lo que queda del original
+// con los hashes guardados, y solo entonces se borra lo que falta. No se copia otra vez.
+void Menu::TerminarMovimientos(){
+    auto filas=std::make_shared<std::vector<nexusapp::MoveCheckpoint>>();
+    App::Push<ProgressBox>(0,TR("Buscando movimientos cortados"),TR("Solo se lee; todavía no se borra nada"),[filas](ProgressBox*){return nexusapp::PendingMoves(*filas);},[this,filas](Result rc){
+        if(R_FAILED(rc)){Report(rc,TR("No se pudo leer un punto de control de movimiento. No se borró nada."));return;}
+        if(filas->empty()){App::Notify(TR("No hay movimientos cortados"));return;}
+        const auto lugar=[](Target t){return std::string(t==Target::Usb?TR("el USB"):t==Target::Internal?TR("la consola"):TR("la SD"));};
+        auto s=std::make_unique<Sidebar>(TR("Terminar movimientos cortados"),TR("Elige cuál terminar"),Sidebar::Side::RIGHT);
+        for(const auto& fila:*filas){
+            const auto nombre=NombreSug(fila.application);
+            const auto ruta=lugar(fila.source)+TR(" → ")+lugar(fila.destination);
+            s->Add<SidebarEntryCallback>(nombre,[this,fila,nombre,ruta,lugar]{
+                App::Push<OptionBox>(nombre+"\n"+ruta+"\n\n"+TR("Se vuelve a comprobar la copia en ")+lugar(fila.destination)+TR(" y se borra lo que quedó del original. No se copia otra vez. Deja conectados la SD y el USB. Si algo cambió, se detiene sin borrar. Tus partidas no se tocan."),
+                    TR("Cancelar"),TR("Terminar"),0,[this,fila,nombre](auto respuesta){
+                    if(!respuesta||*respuesta!=1)return;
+                    auto report=std::make_shared<nexusapp::TransferReport>();
+                    App::Push<ProgressBox>(0,TR("Terminando el movimiento"),nombre,[fila,report](ProgressBox* p){return nexusapp::ResumeMove(p,fila,*report);},
+                        [this,report,nombre,fila](Result r){
+                            refresh_pending=true;
+                            if(R_FAILED(r)){Report(r,report->Message());return;}
+                            if(const auto b=nexusapp::RefreshHomeBadgeFor(fila.application);R_FAILED(b))nexus::Log("home-badge-after-resume",b,fila.application);
+                            App::Push<PantallaListo>(true,nombre+TR(" terminó de moverse"),report->Message(),TR("Ábrelo desde el menú HOME como siempre. Tus partidas siguen en la consola."));
+                        },ProgressBoxOption::None,nexus::safety::Operation::MayWrite);
+                });
+            });
+        }
         App::Push(std::move(s));
     },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
 }

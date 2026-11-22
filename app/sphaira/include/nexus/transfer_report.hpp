@@ -33,7 +33,7 @@ struct TransferReport {
     CopyReport copy;
     RemovalReport removal;
     TransferPhase phase{TransferPhase::Copy};
-    bool move{};
+    bool move{},recovery_saved{};
     std::string Message() const {
         if(phase==TransferPhase::Complete){
             if(!move)return "Copy complete. Both copies were kept.\n\nYour save data is unchanged.";
@@ -45,6 +45,7 @@ struct TransferReport {
         return std::string("The destination copy was verified and kept.\nStopped during: ")+removal.stage+".\n\n"+
             (removal.removal_started?"Source cleanup started. The original may now be incomplete.\nUse the destination copy. Do not delete leftover files manually or start another move to finish cleanup.":
                 "The original was not removed. Both copies were kept.")+
+            (recovery_saved?"\n\nTo finish it, open Help and options > Your USB > Repair > Finish interrupted moves. The destination is checked again and only the remaining originals are removed; the game is not copied again.":"")+
             "\n\nYour save data is unchanged. Details saved to switch/nexusmanager/nexus.log.";
     }
 };

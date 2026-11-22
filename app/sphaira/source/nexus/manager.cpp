@@ -91,7 +91,10 @@ struct TransferSession {
     Storage source,destination;
     std::vector<Meta> verified_metas;
     u64 application{},verified_bytes{};
-    bool ready{};
+    bool ready{},resuming{};
+    // SHA-256 of every file verified in this operation (copied or reused),
+    // saved in the move checkpoint before any original is removed.
+    std::map<std::string,std::array<u8,32>> hashes;
     TransferSession()=default;
     TransferSession(const TransferSession&)=delete;
     TransferSession& operator=(const TransferSession&)=delete;
@@ -288,7 +291,7 @@ Result VerifyCopied(ui::ProgressBox* p,Storage& dst,const NcmContentInfo& i,cons
     R_UNLESS(copied_hash==actual,Invalid);
     R_SUCCEED();
 }
-Result VerifyPair(ui::ProgressBox* p, Target source, Storage& src, Storage& dst, const NcmContentInfo& i, CopyReport* report=nullptr,TransferProgress* progress=nullptr) {
+Result VerifyPair(ui::ProgressBox* p, Target source, Storage& src, Storage& dst, const NcmContentInfo& i, CopyReport* report=nullptr,TransferProgress* progress=nullptr,std::array<u8,32>* digest=nullptr) {
     std::array<u8,32> a{},b{};
     const auto original=std::string("Checking existing files on ")+nexus::TargetName(source);
     if(progress)progress->Pass(original);else p->NewTransfer(original);
@@ -300,6 +303,7 @@ Result VerifyPair(ui::ProgressBox* p, Target source, Storage& src, Storage& dst,
     R_TRY(HashContent(p,dst.target,dst,i,b,report,progress));
     if(report)report->At("Comparing the original and copied file","move-compare-hashes");
     R_UNLESS(a == b,Invalid);
+    if(digest)*digest=a;
     R_SUCCEED();
 }
 class UsbSource final : public yati::source::Base {
@@ -587,6 +591,10 @@ Result BuscarRestosUsb(ui::ProgressBox* p,std::vector<RestoUsb>& restos){
     nexus::repair::Indexes rutas;
     // Sin la tabla de ubicaciones no se puede saber qué está en uso: no se borra nada.
     R_UNLESS(CargarRutasUsb(rutas),Invalid);
+    // Un juego con un movimiento cortado se termina desde Reparar (vuelve a
+    // comprobar cada archivo); sus restos no se tocan desde aquí.
+    std::vector<MoveCheckpoint> pendientes;R_TRY(PendingMoves(pendientes));
+    std::set<u64> con_movimiento;for(const auto& c:pendientes)con_movimiento.insert(c.application);
     std::set<std::string> protegidos;   // archivos de copias completas en el USB
     std::map<std::string,RestoUsb> candidatos;
     std::array<NsApplicationRecord,128> records{};
@@ -598,6 +606,7 @@ Result BuscarRestosUsb(ui::ProgressBox* p,std::vector<RestoUsb>& restos){
         for(s32 r=0;r<count;++r){
             const u64 app=records[r].application_id;
             if(p)p->NewTransfer(std::to_string(offset+r+1)+" / "+std::to_string(offset+count));
+            if(con_movimiento.count(app))continue;
             std::vector<ncm::ContentStorageRecord> metas;
             if(R_FAILED(ns::GetApplicationRecords(app,metas)))continue;
             for(const auto& record:metas){
@@ -1011,7 +1020,7 @@ static Result CopyGameInSession(ui::ProgressBox* p,u64 app,Target source,Target 
         u64 size{};ncmContentInfoSizeToU64(&info,&size);
         bool has{};R_TRY(InspectContent(dst,info,has));
         if(has){
-            {CopyTimer time{report.reuse_verify_us};R_TRY(VerifyPair(p,source,src,dst,info,&report,progress));}
+            {CopyTimer time{report.reuse_verify_us};R_TRY(VerifyPair(p,source,src,dst,info,&report,progress,&session.hashes[id]));}
             report.At("Registering the verified destination file","move-register-existing");
             R_TRY(destination.EnsureRegistered(info.content_id,size));
             ++report.verified;
@@ -1071,6 +1080,7 @@ static Result CopyGameInSession(ui::ProgressBox* p,u64 app,Target source,Target 
         R_TRY(InspectContent(dst,info,has));R_UNLESS(has,Invalid);
         std::array<u8,32> copied_hash{};sha256ContextGetHash(&copied,copied_hash.data());
         {CopyTimer time{report.verify_us};R_TRY(VerifyCopied(p,dst,info,copied_hash,report,progress));}
+        session.hashes[id]=copied_hash;
         report.saved_source_bytes+=size;
         report.At("Confirming destination registration","move-ensure-registration");
         R_TRY(destination.EnsureRegistered(info.content_id,size));
@@ -1157,7 +1167,11 @@ static Result RemoveVerifiedSourceInSession(ui::ProgressBox* p,u64 app,Target so
         R_TRY(CheckStorage(src));R_TRY(CheckStorage(dst));
     }else{R_TRY(src.Open(source));R_TRY(dst.Open(target));}
     stage("Find complete source records","remove-source-records");
-    std::vector<Meta> metas;R_TRY(AppMetas(app,src,metas));
+    // Resuming an interrupted move: the source may already be partly removed,
+    // so the records are the checked destination ones (bound to the checkpoint).
+    std::vector<Meta> metas;
+    if(verified && session.resuming)metas=session.verified_metas;
+    else R_TRY(AppMetas(app,src,metas));
     if(verified){
         R_UNLESS(metas.size()==session.verified_metas.size(),Invalid);
         for(const auto& m:metas)R_UNLESS(std::ranges::any_of(session.verified_metas,[&](const Meta& checked){
@@ -1176,7 +1190,7 @@ static Result RemoveVerifiedSourceInSession(ui::ProgressBox* p,u64 app,Target so
     for(const auto& [id,info]:contents){
         R_TRY(p->ShouldExitResult());R_TRY(CheckStorage(src));R_TRY(CheckStorage(dst));
         bool exists{};R_TRY(InspectContent(dst,info,exists));R_UNLESS(exists,Invalid);
-        if(verified){R_TRY(InspectContent(src,info,exists));R_UNLESS(exists,Invalid);}
+        if(verified){R_TRY(InspectContent(src,info,exists));R_UNLESS(exists || session.resuming,Invalid);}
         else R_TRY(VerifyPair(p,source,src,dst,info));
     }
     // Validate every pair first, then ensure every destination registration
@@ -1213,8 +1227,12 @@ static Result RemoveVerifiedSourceInSession(ui::ProgressBox* p,u64 app,Target so
     stage("Recheck metadata and device","remove-recheck-metadata");
     R_TRY(CheckStorage(src));R_TRY(CheckStorage(dst));
     for(const auto& m:metas){
-        Meta a,b;R_TRY(LoadMeta(src.db,m.key,a));R_TRY(LoadMeta(dst.db,m.key,b));
-        R_UNLESS(a.raw==m.raw && b.raw==m.raw,Invalid);
+        // The source record may already be gone only when finishing an
+        // interrupted move from the console (its own metadata is removed first).
+        Meta a,b;bool present{};R_TRY(ncmContentMetaDatabaseHas(&src.db,&present,&m.key));
+        if(present){R_TRY(LoadMeta(src.db,m.key,a));R_UNLESS(a.raw==m.raw,Invalid);}
+        else R_UNLESS(session.resuming && source==Target::Internal,Invalid);
+        R_TRY(LoadMeta(dst.db,m.key,b));R_UNLESS(b.raw==m.raw,Invalid);
     }
     std::vector<ncm::ContentStorageRecord> published;R_TRY(ns::GetApplicationRecords(app,published));
     stage("Confirm destination launch records","remove-check-launch-records");
@@ -1226,6 +1244,9 @@ static Result RemoveVerifiedSourceInSession(ui::ProgressBox* p,u64 app,Target so
     std::map<std::string,std::string> source_paths;
     stage("Validate physical source deletion paths","remove-preflight-paths");
     if(source==Target::Usb)for(const auto& [id,info]:contents){
+        // Already removed by the interrupted run: only allowed when resuming.
+        bool exists{};R_TRY(InspectContent(src,info,exists));
+        if(!exists){R_UNLESS(session.resuming,Invalid);continue;}
         char common[FS_MAX_PATH]{};std::string path;u64 size{};ncmContentInfoSizeToU64(&info,&size);
         R_TRY(ncmContentStorageGetPath(&src.cs,common,sizeof(common),&info.content_id));
         R_UNLESS(nexus::ContentPath(common,false,path) && nexus::RegisteredFilePath(path),Invalid);
@@ -1244,13 +1265,19 @@ static Result RemoveVerifiedSourceInSession(ui::ProgressBox* p,u64 app,Target so
     if(source==Target::Internal && !nexus::ShareMetadata(source,target)){
         stage("Remove original internal metadata","remove-internal-metadata");
         report.removal_started=true;
-        for(const auto& m:metas)R_TRY(ncmContentMetaDatabaseRemove(&src.db,&m.key));
+        for(const auto& m:metas){
+            bool present{};R_TRY(ncmContentMetaDatabaseHas(&src.db,&present,&m.key));
+            if(present){R_TRY(ncmContentMetaDatabaseRemove(&src.db,&m.key));}
+            else R_UNLESS(session.resuming,Invalid);
+        }
         R_TRY(ncmContentMetaDatabaseCommit(&src.db));
     }
     for(const auto& [id,info]:contents) {
         stage("Remove verified source file","remove-file",report.removed);
         R_TRY(p->ShouldExitResult());R_TRY(CheckStorage(src));R_TRY(CheckStorage(dst));
         if(source==Target::Usb || target==Target::Usb)R_TRY(nexus::CheckUsbMutationAllowed());
+        bool present{};R_TRY(InspectContent(src,info,present));
+        if(!present){R_UNLESS(session.resuming,Invalid);continue;}
         report.removal_started=true;
         if(source==Target::Usb){
             const auto& path=source_paths.at(id);u64 size{};ncmContentInfoSizeToU64(&info,&size);
@@ -1258,6 +1285,8 @@ static Result RemoveVerifiedSourceInSession(ui::ProgressBox* p,u64 app,Target so
         }else{
             R_TRY(ncmContentStorageDelete(&src.cs,&info.content_id));
         }
+        // Confirm it is really gone before counting it as removed.
+        bool remaining{};R_TRY(InspectContent(src,info,remaining));R_UNLESS(!remaining,Invalid);
         ++report.removed;
         if(progress)progress->Finish(60+static_cast<unsigned>(35*report.removed/std::max<size_t>(1,contents.size())),
             std::string("Removing original from ")+nexus::TargetName(source));
@@ -1278,23 +1307,80 @@ Result TransferGame(ui::ProgressBox* p,u64 app,Target source,Target target,bool 
     report={};report.move=move;
     p->SetActionName(std::string(move?"Moving: ":"Copying: ")+nexus::TargetName(source)+" -> "+nexus::TargetName(target));
     TransferSession session;TransferProgress progress(p);
+    // A game with an interrupted move must be finished from Reparar first:
+    // starting over could remove the only complete copy.
+    std::vector<MoveCheckpoint> pending;R_TRY(PendingMoves(pending));
+    if(std::any_of(pending.begin(),pending.end(),[&](const auto& c){return c.application==app;})){
+        report.copy.At("Finish this game's interrupted move in Repair first","move-pending-checkpoint");return Invalid;
+    }
     R_TRY(p->ShouldExitResult());
     R_TRY(CopyGameInSession(p,app,source,target,&report.copy,session,&progress));
     // No UI gap or unprotected second worker between copy and removal. CopyGame
     // must finish registration AND HOME publication before cleanup is allowed.
     if(move){
         report.phase=TransferPhase::Remove;
+        // Save what was verified (records + SHA-256 of every file) before any
+        // original is removed. If power or the USB is lost, Reparar finishes it.
+        MoveCheckpoint checkpoint;checkpoint.application=app;checkpoint.source=source;checkpoint.destination=target;
+        std::map<std::string,NcmContentInfo> files;
+        for(const auto& m:session.verified_metas){checkpoint.records.push_back({m.key,m.raw});for(const auto& i:m.infos)files.emplace(HexId(&i.content_id),i);}
+        for(const auto& [id,info]:files){const auto h=session.hashes.find(id);R_UNLESS(h!=session.hashes.end(),Invalid);checkpoint.files.push_back({info,h->second});}
+        report.removal.stage="Saving the move recovery checkpoint";
+        R_TRY(SaveMoveCheckpoint(checkpoint));report.recovery_saved=true;
         R_TRY(p->ShouldExitResult());
         const auto start=armGetSystemTick();
         const auto result=RemoveVerifiedSourceInSession(p,app,source,target,report.removal,&session,&progress);
         nexus::Log("move-finish-remove-total-us-M4",result,armTicksToNs(armGetSystemTick()-start)/1000);
         R_TRY(result);
+        R_TRY(CompleteMoveCheckpoint(checkpoint));report.recovery_saved=false;
         report.copy.final_reread_saved_bytes=session.verified_bytes*2;
         nexus::Log("move-final-reread-saved-bytes-M4",0,report.copy.final_reread_saved_bytes);
     }
     report.phase=TransferPhase::Complete;
     progress.Finish(100,move?"Move complete":"Copy complete");
     R_SUCCEED();
+}
+// Finish a move whose originals were being removed when it stopped. The
+// checkpoint is only a record of what was verified: everything is checked
+// again (records, HOME publication, every hash) before removing anything.
+Result ResumeMove(ui::ProgressBox* p,const MoveCheckpoint& selected,TransferReport& report){
+    report={};report.move=true;report.phase=TransferPhase::Remove;report.recovery_saved=true;
+    // Load again from disk: a UI row is not an authorization token.
+    std::vector<MoveCheckpoint> pending;R_TRY(PendingMoves(pending));
+    auto it=std::find_if(pending.begin(),pending.end(),[&](const auto& c){return c.application==selected.application && c.sequence==selected.sequence;});
+    R_UNLESS(it!=pending.end(),Invalid);const auto& c=*it;
+    R_TRY(ns::Initialize());ON_SCOPE_EXIT(ns::Exit());
+    if(c.source==Target::Usb || c.destination==Target::Usb)R_TRY(nexus::CheckUsbMutationAllowed());
+    TransferSession session;session.application=c.application;session.resuming=true;
+    auto& src=session.source;auto& dst=session.destination;R_TRY(src.Open(c.source));R_TRY(dst.Open(c.destination));
+    report.removal.stage="Checking current game records";
+    R_TRY(AppMetas(c.application,dst,session.verified_metas));R_UNLESS(session.verified_metas.size()==c.records.size(),Invalid);
+    std::map<std::string,NcmContentInfo> contents;
+    for(const auto& m:session.verified_metas){
+        R_UNLESS(std::any_of(c.records.begin(),c.records.end(),[&](const auto& r){return nexus::SameMetaKey(r.key,m.key)&&r.raw==m.raw;}),Invalid);
+        bool present{};R_TRY(ncmContentMetaDatabaseHas(&src.db,&present,&m.key));
+        if(present){Meta original;R_TRY(LoadMeta(src.db,m.key,original));R_UNLESS(SameVerifiedMeta(original,m),Invalid);}
+        else R_UNLESS(c.source==Target::Internal,Invalid);
+        for(const auto& info:m.infos){auto [found,added]=contents.emplace(HexId(&info.content_id),info);R_UNLESS(added||!memcmp(&found->second,&info,sizeof(info)),Invalid);}
+    }
+    R_UNLESS(contents.size()==c.files.size(),Invalid);u64 bytes{};
+    for(const auto& f:c.files){const auto found=contents.find(HexId(&f.info.content_id));R_UNLESS(found!=contents.end()&&!memcmp(&found->second,&f.info,sizeof(f.info)),Invalid);
+        u64 size{};ncmContentInfoSizeToU64(&f.info,&size);R_UNLESS(size&&size<=UINT64_MAX-bytes,Invalid);bytes+=size;}
+    TransferProgress progress(p);R_UNLESS(progress.Begin(bytes),Invalid);
+    for(const auto& f:c.files){
+        R_TRY(p->ShouldExitResult());R_TRY(CheckStorage(src));R_TRY(CheckStorage(dst));
+        report.removal.stage="Rechecking the destination before removing originals";
+        progress.Pass(report.removal.stage);std::array<u8,32> hash{};R_TRY(HashContent(p,c.destination,dst,f.info,hash,nullptr,&progress));R_UNLESS(hash==f.hash,Invalid);
+        bool present{};R_TRY(InspectContent(src,f.info,present));
+        if(present){progress.Pass("Checking remaining originals");R_TRY(HashContent(p,c.source,src,f.info,hash,nullptr,&progress));R_UNLESS(hash==f.hash,Invalid);}
+        else {u64 size{};ncmContentInfoSizeToU64(&f.info,&size);R_UNLESS(progress.Advance(size),Invalid);}
+    }
+    session.ready=true;
+    R_TRY(RemoveVerifiedSourceInSession(p,c.application,c.source,c.destination,report.removal,&session,&progress));
+    R_TRY(CompleteMoveCheckpoint(c));report.recovery_saved=false;report.phase=TransferPhase::Complete;
+    progress.Finish(100,"Move complete");
+    nexus::Log("move-resumed",0,c.application);
+    return 0;
 }
 Result ScanPlaceholders(ui::ProgressBox* p,Target target,std::vector<Placeholder>& result) {
     result.clear();Storage s;R_TRY(s.Open(target,false));

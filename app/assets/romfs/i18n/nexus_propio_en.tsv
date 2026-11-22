@@ -561,3 +561,17 @@ Revisa el respaldo contra esta consola y el USB conectado antes de restaurar	Che
 Las tres tablas de rutas del USB.\n\nVan en una partida del sistema propia de Nexus, con dos revisiones comprobadas. No incluye juegos, llaves, permisos ni partidas. Cada sysNAND o emuNAND tiene su respaldo.\n\nBorrar la carpeta atmosphere no lo borra; borrar o rehacer la emuNAND, sí.\n\nRestaurar solo completa las rutas que faltan: las que ya están se quedan. Para arreglar esas, usa Reparar.	The three USB route tables.\n\nThey go in Nexus's own system save, with two checked revisions. It doesn't include games, keys, permissions or saves. Each sysNAND or emuNAND has its own backup.\n\nDeleting the atmosphere folder doesn't delete it; deleting or recreating the emuNAND does.\n\nRestoring only fills in missing routes: existing ones stay. To fix those, use Repair.
 Qué guarda y qué no	What it keeps and what it doesn't
 Guardado en la consola por si la SD pierde las suyas	Stored on the console in case the SD loses its own
+# --- Movimientos cortados (punto de control, Nexus Manager 0.2.28)
+%zu movimiento se cortó	%zu move was cut off
+%zu movimientos se cortaron	%zu moves were cut off
+Terminar movimientos cortados	Finish interrupted moves
+Buscando movimientos cortados	Looking for interrupted moves
+No se pudo leer un punto de control de movimiento. No se borró nada.	A move checkpoint could not be read. Nothing was removed.
+No hay movimientos cortados	No interrupted moves
+Elige cuál terminar	Choose which one to finish
+ → 	 → 
+Se vuelve a comprobar la copia en 	The copy on 
+ y se borra lo que quedó del original. No se copia otra vez. Deja conectados la SD y el USB. Si algo cambió, se detiene sin borrar. Tus partidas no se tocan.	 is checked again and what is left of the original is removed. It is not copied again. Keep the SD and the USB connected. If anything changed, it stops without removing anything. Your saves are not touched.
+Terminar	Finish
+Terminando el movimiento	Finishing the move
+ terminó de moverse	 finished moving
