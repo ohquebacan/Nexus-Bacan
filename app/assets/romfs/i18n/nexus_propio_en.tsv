@@ -644,3 +644,5 @@ Reporte enviado. Gracias: el equipo de OQB lo revisa y, si dejaste tu @, te escr
 Se enviaron muchos reportes seguidos. Espera unos minutos y vuelve a intentarlo.	Too many reports were sent in a row. Wait a few minutes and try again.
 Este equipo no puede enviar reportes.	This console cannot send reports.
 OQB respondió con un error (%ld). Prueba de nuevo más tarde.	OQB returned an error (%ld). Try again later.
+# --- Disco que se desconecta a mitad de instalar o mover
+El disco USB se desconectó a mitad de la operación. Si no lo desconectaste tú, probablemente le falta corriente: los discos duros de 2.5" se alimentan solo del cable USB y suelen caerse con juegos grandes. Prueba un hub con su propia fuente o un cable en Y, y revisa tu disco en Tu USB › Revisar mi disco. Tus otros juegos no se tocaron.	The USB drive disconnected in the middle of the operation. If you did not unplug it, it is probably short on power: 2.5" hard drives are powered only by the USB cable and often drop out with large games. Try a hub with its own power supply or a Y cable, and check your drive in Your USB › Check my drive. Your other games were not touched.

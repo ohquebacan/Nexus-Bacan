@@ -53,6 +53,14 @@ std::string TextoDisco(const Disco& d);
 // manda al bot de OQB. `mensaje` es lo que estaba haciendo la persona (15+ letras).
 Result EnviarReporte(ui::ProgressBox* p, const std::string& version, const std::string& mensaje,
                      const std::string& contacto, std::string& detalle);
+// Huella del USB antes de instalar o mover: con qué conexión se empezó y cuántos
+// cortes llevaba. Si al fallar cambió, el disco se desconectó a mitad de camino.
+struct HuellaUsb { bool leida{}; u64 generacion{}; u64 cortes{}; };
+HuellaUsb TomarHuella();
+// La explicación para la persona si hay señales de que el USB se cortó durante la
+// operación (por el error o por la huella); vacía si no hay ninguna.
+std::string ExplicarCorteUsb(const HuellaUsb& antes, Result rc);
+
 // Lo que se va a mandar, para mostrarlo antes de pedir permiso.
 std::string QueSeEnvia();
 

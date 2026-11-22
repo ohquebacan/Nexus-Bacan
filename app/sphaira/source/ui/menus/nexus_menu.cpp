@@ -432,7 +432,9 @@ void Menu::MoverVarios(std::vector<u64> ids){
     auto e=std::make_shared<Estado>();
     std::vector<std::string> nombres;for(const u64 id:ids)nombres.push_back(NombreSug(id));
     const s64 sd_antes=GetPolledData().sd_free;
-    App::Push<ProgressBox>(0,TR("Moviendo juegos al USB"),nombres.front(),[ids,nombres,e](ProgressBox* p)->Result{
+    auto huella=std::make_shared<nexusapp::diag::HuellaUsb>();
+    App::Push<ProgressBox>(0,TR("Moviendo juegos al USB"),nombres.front(),[ids,nombres,e,huella](ProgressBox* p)->Result{
+        *huella=nexusapp::diag::TomarHuella();
         for(size_t i=0;i<ids.size();++i){
             R_TRY(p->ShouldExitResult());
             char t[200];std::snprintf(t,sizeof(t),TR("Moviendo %zu de %zu  ·  %s"),i+1,ids.size(),nombres[i].c_str());
@@ -458,12 +460,13 @@ void Menu::MoverVarios(std::vector<u64> ids){
             if(R_FAILED(r))nexus::Log("preparar-al-mover",r,0);
         }
         return 0;
-    },[this,e,total=ids.size(),sd_antes](Result rc){
+    },[this,e,total=ids.size(),sd_antes,huella](Result rc){
         refresh_pending=true;sug_listo=false;sug_intentada=false;
         const double gb=1024.0*1024*1024;
         if(R_FAILED(rc)){
-            std::string t;
-            if(e->hechos){char b[160];std::snprintf(b,sizeof(b),TR("Se movieron %zu de %zu juegos (%.1f GB liberados en la SD). "),e->hechos,total,double(e->bytes)/gb);t=b;}
+            std::string t=nexusapp::diag::ExplicarCorteUsb(*huella,rc);
+            if(!t.empty())t+="\n\n";
+            if(e->hechos){char b[160];std::snprintf(b,sizeof(b),TR("Se movieron %zu de %zu juegos (%.1f GB liberados en la SD). "),e->hechos,total,double(e->bytes)/gb);t+=b;}
             if(!e->nombre_fallo.empty())t+=e->nombre_fallo+TR(" no se movió y sigue completo en la SD.");
             else t+=TR("Se detuvo antes de seguir con el próximo juego.");
             if(!e->fallo.empty())t+="\n\n"+e->fallo;
@@ -956,9 +959,22 @@ void Menu::StartBatch(Target target,const std::vector<nexus::batch::Entry>& entr
     App::Push<OptionBox>(message,"Cancel","Install",0,[this,target,entries,from_usb,source_generation](auto choice){
         if(!choice || *choice!=1)return;
         auto result=std::make_shared<nexus::batch::Report>(entries,target);
-        App::Push<ProgressBox>(0,"Prepare batch",nexus::TargetName(target),[result,from_usb,source_generation](ProgressBox* p){
+        auto huella=std::make_shared<nexusapp::diag::HuellaUsb>();
+        App::Push<ProgressBox>(0,"Prepare batch",nexus::TargetName(target),[result,from_usb,source_generation,huella](ProgressBox* p){
+            *huella=nexusapp::diag::TomarHuella();
             return nexusapp::InstallBatch(p,from_usb,source_generation,*result);
-        },[this,result,from_usb](Result rc){
+        },[this,result,from_usb,huella,target](Result rc){
+            // Si el disco se desconectó a mitad de camino, se dice en palabras (y la causa probable).
+            if(target==Target::Usb||from_usb){
+                Result fallo=rc;for(const auto& row:result->items)if(row.result){fallo=row.result;break;}
+                if(R_FAILED(fallo)){
+                    const auto corte=nexusapp::diag::ExplicarCorteUsb(*huella,fallo);
+                    if(!corte.empty()){
+                        for(auto& row:result->items)if(row.result)row.detail=corte+"\n\n"+row.detail;
+                        App::Push<OptionBox>(corte,TR("Entendido"),[](auto){});
+                    }
+                }
+            }
             result->result=rc;batch_result=result;batch_source=from_usb?"USB":"SD";
             for(const auto& row:result->items)if(row.state==nexus::batch::State::Installed)packages.Remove(row.entry.path);
             // Failed and unattempted items remain selected; never retry successes automatically.
@@ -1124,7 +1140,9 @@ void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,
     App::Push<ConfirmarMover>(std::string(move?TR("MOVER "):TR("COPIAR "))+hacia(target),sub,o,d,aviso,move?TR("Mover"):TR("Copiar"),cabe,[this,game,source,target,route,move,hacia]{
         auto report=std::make_shared<nexusapp::TransferReport>();
         auto viaja=std::make_shared<int>(-1);  // -1 no se intentó, 0 no quedó listo, 1 listo para otra consola
-        App::Push<ProgressBox>(0,std::string(move?TR("Moviendo "):TR("Copiando "))+hacia(target),game.name,[game,source,target,move,report,viaja](ProgressBox* p){
+        auto huella=std::make_shared<nexusapp::diag::HuellaUsb>();
+        App::Push<ProgressBox>(0,std::string(move?TR("Moviendo "):TR("Copiando "))+hacia(target),game.name,[game,source,target,move,report,viaja,huella](ProgressBox* p){
+            *huella=nexusapp::diag::TomarHuella();
             const auto rc=nexusapp::TransferGame(p,game.id,source,target,move,*report);
             // El icono del HOME con la insignia USB, sin esperar a reiniciar (es cosmético: si falla, no cambia el resultado).
             if(R_SUCCEEDED(rc)){const auto b=nexusapp::RefreshHomeBadgeFor(game.id);if(R_FAILED(b))nexus::Log("home-badge-after-move",b,game.id);}
@@ -1141,10 +1159,13 @@ void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,
                 if(R_FAILED(r))nexus::Log("preparar-al-mover",r,game.id);
             }
             return rc;
-        },[this,route,report,game,target,move,viaja](Result rc){
+        },[this,route,report,game,source,target,move,viaja,huella](Result rc){
             refresh_pending=true;
             const auto text=route+"\n\n"+report->Message();
-            if(R_FAILED(rc)){Report(rc,text);return;}
+            if(R_FAILED(rc)){
+                const auto corte=source==Target::Usb||target==Target::Usb?nexusapp::diag::ExplicarCorteUsb(*huella,rc):std::string{};
+                Report(rc,corte.empty()?text:corte+"\n\n"+text);return;
+            }
             const std::string donde=target==Target::Usb?TR("en el USB"):target==Target::Internal?TR("en la consola"):TR("en la SD");
             App::Push<PantallaListo>(true,game.name+(move?TR(" ya está "):TR(" ya tiene una copia "))+donde,report->Message(),
                 std::string(TR("Ábrelo desde el menú HOME como siempre. Tus partidas siguen en la consola."))+

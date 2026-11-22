@@ -366,6 +366,38 @@ std::string TextoDisco(const Disco& d) {
     return texto;
 }
 
+HuellaUsb TomarHuella() {
+    HuellaUsb h;
+    std::string estado;
+    if (Leer(EstadoUsb, estado, 64 * 1024)) {
+        const auto c = Campos(estado);
+        if (!c.empty()) {
+            h.leida = true;
+            h.cortes = Numero(c, "usb_reconnect_requests") + Numero(c, "usb_transport_failures") +
+                       Numero(c, "usb_keep_alive_failures") + Numero(c, "usb_link_missing_events");
+        }
+    }
+    nexus::Client usb;
+    nexus::Status s{};
+    if (R_SUCCEEDED(usb.Query(s)) && s.Available()) h.generacion = s.generation;
+    return h;
+}
+
+std::string ExplicarCorteUsb(const HuellaUsb& antes, Result rc) {
+    bool corte = false;
+    if (R_FAILED(rc) && R_MODULE(rc) == ModuloUsb) {
+        // 0 NotInitialized (el USB ya no está), 208 MediaChanged, 214 ScsiCommandFailed,
+        // 401 TransactionError, 409 Interrupted: el disco dejó de responder.
+        const u32 d = R_DESCRIPTION(rc);
+        corte = d == 0 || d == 208 || d == 214 || d == 401 || d == 409;
+    }
+    const auto ahora = TomarHuella();
+    if (antes.leida && ahora.leida && ahora.cortes > antes.cortes) corte = true;
+    if (antes.generacion && ahora.generacion != antes.generacion) corte = true;
+    if (!corte) return {};
+    return TR("El disco USB se desconectó a mitad de la operación. Si no lo desconectaste tú, probablemente le falta corriente: los discos duros de 2.5\" se alimentan solo del cable USB y suelen caerse con juegos grandes. Prueba un hub con su propia fuente o un cable en Y, y revisa tu disco en Tu USB › Revisar mi disco. Tus otros juegos no se tocaron.");
+}
+
 std::string QueSeEnvia() {
     return TR("Se envía al equipo de OQB:\n• lo que escribas y tu @ de Telegram si lo pones\n• versión de la app, firmware e idioma\n• el estado del USB (modelo del disco, conexión, fallos)\n• los últimos cierres de juegos por el USB\n• el final de nexus.log\n\nNo se envían tus partidas, tu cuenta, el número de serie ni tus juegos.");
 }
