@@ -443,31 +443,7 @@ namespace ams::ldr {
         for (size_t i = 0; i < count; ++i) {
             const auto cap = kac[i];
             switch (GetCapabilityId(cap)) {
-                case CapabilityId::DebugFlags:
-                    {
-                        /* OQB: 19.0.0+ no permite mas de un flag de depuracion en el NPDM.
-                           Upstream solo lo corrige para hbl (FixDebugCapabilityForHbl); el
-                           resto de aplicaciones cuyo NPDM traiga varios se quedan sin la
-                           capacidad y acaban reventando mas tarde en su propio codigo.
-                           Tinfoil era justo ese caso: arrancaba y moria con puntero nulo.
-                           Aqui lo normalizamos para cualquier programa, pero SOLO si hay
-                           mas de uno: si trae exactamente uno se respeta tal cual, para no
-                           cambiar el comportamiento de lo que ya funcionaba.
-                           Portado de CostelaCNX/Atmosphere-CNX. */
-                        const auto debug_cap = CapabilityDebugFlags::Decode(cap);
-
-                        u32 total_flags = 0;
-                        if (debug_cap.GetAllowDebug())     { ++total_flags; }
-                        if (debug_cap.GetForceDebugProd()) { ++total_flags; }
-                        if (debug_cap.GetForceDebug())     { ++total_flags; }
-
-                        if (total_flags > 1) {
-                            /* ForceDebug es el mas permisivo y el kernel siempre esta en
-                               DebugMode, asi que es el que conserva mas capacidades. */
-                            kac[i] = CapabilityDebugFlags::Encode(false, false, true);
-                        }
-                    }
-                    break;
+                /* NOTE: Currently, there is no pre-processing necessary. */
                 default:
                     break;
             }

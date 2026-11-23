@@ -14,7 +14,6 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include <stratosphere.hpp>
-#include "ldr_embedded_patches.hpp"
 #include "ldr_patcher.hpp"
 
 namespace ams::ldr {
@@ -37,7 +36,6 @@ namespace ams::ldr {
         constinit os::SdkMutex g_embedded_patch_lock;
         constinit bool g_got_embedded_patch_settings;
         constinit bool g_force_enable_usb30;
-        constinit u32 g_disabled_embedded_patches;
 
         bool EnsureSdCardMounted() {
             std::scoped_lock lk(g_ldr_sd_lock);
@@ -57,116 +55,17 @@ namespace ams::ldr {
             return (g_mounted_sd = true);
         }
 
-        void EnsureEmbeddedPatchSettings() {
+        bool IsUsb30ForceEnabled() {
             std::scoped_lock lk(g_embedded_patch_lock);
 
             if (!g_got_embedded_patch_settings) {
-                g_force_enable_usb30          = spl::IsUsb30ForceEnabled();
-                g_disabled_embedded_patches   = spl::GetDisabledEmbeddedPatchesMask();
+                g_force_enable_usb30 = spl::IsUsb30ForceEnabled();
                 g_got_embedded_patch_settings = true;
             }
-        }
 
-        bool IsUsb30ForceEnabled() {
-            EnsureEmbeddedPatchSettings();
             return g_force_enable_usb30;
         }
 
-        bool IsEmbeddedPatchDisabled(u32 disable_flag) {
-            EnsureEmbeddedPatchSettings();
-            return (g_disabled_embedded_patches & disable_flag) != 0;
-        }
-
-        exefs::ModuleType ToExefsModuleType(PatchModuleType module_type) {
-            switch (module_type) {
-                case PatchModuleType::Any:
-                    return exefs::ModuleType::Any;
-                case PatchModuleType::Rtld:
-                    return exefs::ModuleType::Rtld;
-                case PatchModuleType::Main:
-                    return exefs::ModuleType::Main;
-                case PatchModuleType::Sdk:
-                    return exefs::ModuleType::Sdk;
-                case PatchModuleType::Subsdk:
-                    return exefs::ModuleType::Subsdk;
-                case PatchModuleType::BrowserDll:
-                    return exefs::ModuleType::BrowserDll;
-                AMS_UNREACHABLE_DEFAULT_CASE();
-            }
-        }
-
-        bool IsVersionInRange(hos::Version version, hos::Version min_version, hos::Version max_version) {
-            return min_version <= version && version <= max_version;
-        }
-
-        bool MatchesModuleType(exefs::ModuleType expected, exefs::ModuleType actual) {
-            return expected == exefs::ModuleType::Any || expected == actual;
-        }
-
-        bool TryApplyPatternPatch(const exefs::PatternPatch &patch, uintptr_t mapped_nso, size_t mapped_size) {
-            const auto version = hos::GetVersion();
-            if (!IsVersionInRange(version, patch.min_version, patch.max_version)) {
-                return false;
-            }
-
-            u8 *mapped = reinterpret_cast<u8 *>(mapped_nso);
-            u32 match_count = 0;
-            for (size_t i = 0; i + patch.pattern.size <= mapped_size; ++i) {
-                size_t matched = 0;
-                while (matched < patch.pattern.size) {
-                    const auto expected = patch.pattern.data[matched];
-                    if (expected != exefs::PatternWildcard && expected != mapped[i + matched]) {
-                        break;
-                    }
-                    ++matched;
-                }
-
-                if (matched != patch.pattern.size) {
-                    continue;
-                }
-                if (match_count++ != patch.match_index) {
-                    continue;
-                }
-
-                const ptrdiff_t instruction_offset = static_cast<ptrdiff_t>(i) + static_cast<ptrdiff_t>(patch.instruction_offset);
-                if (instruction_offset < 0 || instruction_offset + static_cast<ptrdiff_t>(sizeof(u32)) > static_cast<ptrdiff_t>(mapped_size)) {
-                    continue;
-                }
-
-                u32 instruction = 0;
-                std::memcpy(std::addressof(instruction), mapped + instruction_offset, sizeof(instruction));
-                if (!patch.condition(instruction)) {
-                    continue;
-                }
-
-                const ptrdiff_t write_offset = instruction_offset + static_cast<ptrdiff_t>(patch.patch_offset);
-                if (write_offset < 0 || write_offset > static_cast<ptrdiff_t>(mapped_size)) {
-                    continue;
-                }
-
-                const auto patch_data = patch.patch(instruction);
-                if (write_offset + patch_data.size > static_cast<ptrdiff_t>(mapped_size)) {
-                    continue;
-                }
-
-                u8 *write_ptr = mapped + write_offset;
-                if (patch.applied(write_ptr, instruction)) {
-                    return true;
-                }
-
-                std::memcpy(write_ptr, patch_data.data, patch_data.size);
-                return true;
-            }
-
-            return false;
-        }
-
-        /* OQB: los parches de am, del navegador y del USB 3.0 son los de
-           Atmosphere oficial, con su mismo mecanismo: van atados al module_id
-           exacto de cada programa, asi que solo se aplican sobre el binario que
-           upstream verifico. El fork de borntohonk los convertia en patrones con
-           rangos de version; el de am quedo solo en 22.0.0 y en 22.1.0 el
-           homebrew del Album tumbaba al menu HOME (2144-0001). */
         consteval u8 ParseNybble(char c) {
             AMS_ASSUME(('0' <= c && c <= '9') || ('A' <= c && c <= 'F') || ('a' <= c && c <= 'f'));
             if ('0' <= c && c <= '9') {
@@ -212,60 +111,6 @@ namespace ams::ldr {
         #include "ldr_embedded_am_patches.inc"
         #include "ldr_embedded_web_patches.inc"
 
-        void ApplyEmbeddedPatchList(const EmbeddedPatch *patches, size_t num_patches, const ro::ModuleId &module_id, uintptr_t mapped_nso, size_t mapped_size) {
-            for (size_t p = 0; p < num_patches; ++p) {
-                const auto &patch = patches[p];
-                if (std::memcmp(std::addressof(patch.module_id), std::addressof(module_id), sizeof(module_id)) == 0) {
-                    for (size_t i = 0; i < patch.num_entries; ++i) {
-                        const auto &entry = patch.entries[i];
-                        if (entry.offset + entry.size <= mapped_size) {
-                            std::memcpy(reinterpret_cast<void *>(mapped_nso + entry.offset), entry.data, entry.size);
-                        }
-                    }
-                }
-            }
-        }
-
-    }
-
-    void ApplyProgramPatchesToModule(ncm::ProgramId program_id, PatchModuleType module_type, const u8 *module_id_data, uintptr_t mapped_nso, size_t mapped_size) {
-        ro::ModuleId module_id{};
-        std::memcpy(std::addressof(module_id.data), module_id_data, sizeof(module_id.data));
-
-        const auto exefs_module_type = ToExefsModuleType(module_type);
-        const auto version           = hos::GetVersion();
-
-        for (const auto &target : exefs::GetPatchTargets()) {
-            if (target.program_id != program_id) {
-                continue;
-            }
-            if (!MatchesModuleType(target.module_type, exefs_module_type)) {
-                continue;
-            }
-            if (!IsVersionInRange(version, target.min_version, target.max_version)) {
-                continue;
-            }
-            if (target.requires_usb30_force_enabled && !IsUsb30ForceEnabled()) {
-                continue;
-            }
-            if (target.disable_flag != exefs::EmbeddedPatchDisableFlag_None && IsEmbeddedPatchDisabled(target.disable_flag)) {
-                continue;
-            }
-            if (target.match_module_id && std::memcmp(std::addressof(target.module_id), std::addressof(module_id), sizeof(module_id)) != 0) {
-                continue;
-            }
-
-            for (size_t i = 0; i < target.num_patterns; ++i) {
-                static_cast<void>(TryApplyPatternPatch(target.patterns[i], mapped_nso, mapped_size));
-            }
-        }
-
-        /* Parches oficiales (ver arriba), igual que ApplyEmbeddedPatchesToModule de upstream. */
-        if (IsUsb30ForceEnabled()) {
-            ApplyEmbeddedPatchList(Usb30ForceEnablePatches, util::size(Usb30ForceEnablePatches), module_id, mapped_nso, mapped_size);
-        }
-        ApplyEmbeddedPatchList(AmDisableTeardownPatches, util::size(AmDisableTeardownPatches), module_id, mapped_nso, mapped_size);
-        ApplyEmbeddedPatchList(WebMemoryPatches, util::size(WebMemoryPatches), module_id, mapped_nso, mapped_size);
     }
 
     /* Apply IPS patches. */
@@ -278,4 +123,49 @@ namespace ams::ldr {
         std::memcpy(std::addressof(module_id.data), module_id_data, sizeof(module_id.data));
         ams::patcher::LocateAndApplyIpsPatchesToModule(LoaderSdMountName, NsoPatchesDirectory, NsoPatchesProtectedSize, NsoPatchesProtectedOffset, std::addressof(module_id), reinterpret_cast<u8 *>(mapped_nso), mapped_size);
     }
+
+    /* Apply embedded patches. */
+    void ApplyEmbeddedPatchesToModule(const u8 *module_id_data, uintptr_t mapped_nso, size_t mapped_size) {
+        /* Make module id. */
+        ro::ModuleId module_id;
+        std::memcpy(std::addressof(module_id.data), module_id_data, sizeof(module_id.data));
+
+        if (IsUsb30ForceEnabled()) {
+            for (const auto &patch : Usb30ForceEnablePatches) {
+                if (std::memcmp(std::addressof(patch.module_id), std::addressof(module_id), sizeof(module_id)) == 0) {
+                    for (size_t i = 0; i < patch.num_entries; ++i) {
+                        const auto &entry = patch.entries[i];
+                        if (entry.offset + entry.size <= mapped_size) {
+                            std::memcpy(reinterpret_cast<void *>(mapped_nso + entry.offset), entry.data, entry.size);
+                        }
+                    }
+                }
+            }
+        }
+        
+        /* TODO: Remove this if/when a cleaner solution is implemented by hbmenu/libnx. */
+        for (const auto &patch : AmDisableTeardownPatches) {
+            if (std::memcmp(std::addressof(patch.module_id), std::addressof(module_id), sizeof(module_id)) == 0) {
+                for (size_t i = 0; i < patch.num_entries; ++i) {
+                    const auto &entry = patch.entries[i];
+                    if (entry.offset + entry.size <= mapped_size) {
+                        std::memcpy(reinterpret_cast<void *>(mapped_nso + entry.offset), entry.data, entry.size);
+                    }
+                }
+            }
+        }
+        
+        /* TODO: Remove this if/when a cleaner solution is figured out. */
+        for (const auto &patch : WebMemoryPatches) {
+            if (std::memcmp(std::addressof(patch.module_id), std::addressof(module_id), sizeof(module_id)) == 0) {
+                for (size_t i = 0; i < patch.num_entries; ++i) {
+                    const auto &entry = patch.entries[i];
+                    if (entry.offset + entry.size <= mapped_size) {
+                        std::memcpy(reinterpret_cast<void *>(mapped_nso + entry.offset), entry.data, entry.size);
+                    }
+                }
+            }
+        }
+    }
+
 }
