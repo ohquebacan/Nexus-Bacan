@@ -5525,7 +5525,7 @@ namespace ams::mitm::usb_storage {
          * nunca mas de 40 s en total (si el HOME no aparece, es lo de antes).
          * El margen se puede probar sin recompilar con
          * /atmosphere/config/oqb_nexus_espera.txt (segundos, 0 a 40). */
-        constexpr s64 OqbMargenHomeSegundos = 12;
+        constexpr s64 OqbMargenHomeSegundos = 5;
 
         s64 OqbLeerMargenHome() {
             FsFile file;
