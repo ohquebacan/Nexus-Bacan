@@ -15,6 +15,7 @@
  */
 #include <stratosphere.hpp>
 #include "ldr_launch_record.hpp"
+#include "ldr_backend.hpp"
 
 namespace ams::ldr {
 
@@ -74,6 +75,15 @@ namespace ams::pm::info {
 
     Result HasLaunchedBootProgram(bool *out, ncm::ProgramId program_id) {
         *out = ldr::HasLaunchedBootProgram(program_id);
+        /* Nexus Bacán: the backend Loader (stock/HOC) launches the ordinary
+         * system modules, hid among them. cfg's override check and hid's
+         * lazy init ask this before reading the buttons; answering only from
+         * the local record said "hid never started", so hold-R, the Album
+         * and content mods were all off. Ask the backend too, as the
+         * HasLaunchedBootProgram service command already does. */
+        if (!*out) {
+            R_DISCARD(::ams::ldr::backend::HasLaunchedBootProgram(out, program_id));
+        }
         R_SUCCEED();
     }
 
