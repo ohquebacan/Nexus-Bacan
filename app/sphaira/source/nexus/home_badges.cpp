@@ -17,6 +17,11 @@
 
 namespace sphaira::nexusapp {
 namespace {
+#ifdef NEXUS_BADGE_HELPER
+inline void BadgeLog(const char*,Result,u64){}
+#else
+inline void BadgeLog(const char* phase,Result rc,u64 value){nexus::Log(phase,rc,value);}
+#endif
 constexpr Result Invalid=nexus::Invalid;
 struct NativePath {char value[FS_MAX_PATH]{};explicit NativePath(const char* p){snprintf(value,sizeof(value),"%s",p);}};
 struct Sd {
@@ -62,6 +67,21 @@ struct Sd {
         R_TRY(Remove(p));R_TRY(fsFsRenameFile(&fs,from.value,to.value));return fsFsCommit(&fs);
     }
 };
+// Nexus Bacán: icono propio de IconGrabber (el mismo archivo que usaba
+// sys-icon). Nexus lo pone en el HOME en lugar del original, así que la
+// insignia se arma sobre él. Mismas condiciones que en ams_mitm
+// (ns_usb_badge.cpp): JPEG con SOI/EOI y como mucho MaxJpeg bytes.
+bool CustomIcon(Sd& sd,u64 id,unsigned variant,std::vector<u8>& out){
+    out.clear();char path[96];
+    snprintf(path,sizeof(path),"/atmosphere/contents/%016llX/icon%s.jpg",static_cast<unsigned long long>(id),variant?"174":"");
+    FsFile f{};if(R_FAILED(sd.ReadOpen(path,f)))return false;
+    s64 size{};u64 got{};bool ok=R_SUCCEEDED(fsFileGetSize(&f,&size)) && size>=4 && static_cast<u64>(size)<=nexus_badge::MaxJpeg;
+    if(ok){out.resize(size);ok=R_SUCCEEDED(fsFileRead(&f,0,out.data(),out.size(),FsReadOption_None,&got)) && got==out.size();}
+    fsFileClose(&f);
+    ok=ok && out[0]==0xff && out[1]==0xd8 && out[out.size()-2]==0xff && out[out.size()-1]==0xd9;
+    if(!ok)out.clear();
+    return ok;
+}
 void Path(char* out,size_t size,u64 id,unsigned variant){snprintf(out,size,"%s/%016llx-%u.ubg",nexus_badge::Directory,static_cast<unsigned long long>(id),variant);}
 Result Original(u64 id,unsigned variant,NsApplicationControlData& data,u32& actual){
     actual=0;
@@ -148,12 +168,16 @@ Result UpdateHomeBadge(const Game& game){
         const auto result=[&]() -> Result {
             u32 actual{};R_TRY(Original(game.id,variant,*data,actual));
             R_UNLESS(nexus_badge::Fits(actual,sizeof(*data),4),Invalid);
-            const size_t original_size=actual-nexus_badge::NacpSize;
+            std::vector<u8> custom;
+            const bool has_custom=CustomIcon(sd,game.id,variant,custom);
+            if(has_custom)BadgeLog(variant?"badge-custom-icon-174":"badge-custom-icon",static_cast<Result>(custom.size()),game.id);
+            const u8* base=has_custom?custom.data():data->icon;
+            const size_t original_size=has_custom?custom.size():actual-nexus_badge::NacpSize;
             const unsigned dimension=variant?174:256;
             nexus_badge::Header h{};memcpy(h.magic,"NXUBDG1",8);h.version=1;h.header_size=sizeof(h);
             h.title=game.id;h.original_size=original_size;h.dimension=dimension;
             h.flags=game.badge_state==2?2:3; // 1=B1 game, 2=USB homebrew, 3=B2 game
-            sha256CalculateHash(h.original_hash,data->icon,original_size);
+            sha256CalculateHash(h.original_hash,base,original_size);
             Path(path,sizeof(path),game.id,variant);
             // Do not decode/re-encode an unchanged, validated cache.
             FsFile old{};
@@ -170,7 +194,7 @@ Result UpdateHomeBadge(const Game& game){
                     if(read && !memcmp(hash,previous.jpeg_hash,32) && nexus_badge::Jpeg(jpg.data(),jpg.size(),dimension))return 0;
                 }else fsFileClose(&old);
             }
-            auto image=ImageLoadIcon({data->icon,original_size});
+            auto image=ImageLoadIcon({base,original_size});
             R_UNLESS(!image.data.empty(),Invalid);
             if(image.w!=static_cast<int>(dimension) || image.h!=static_cast<int>(dimension))image=ImageResize(image.data,image.w,image.h,dimension,dimension);
             #ifdef NEXUS_BADGE_HELPER
@@ -182,7 +206,7 @@ Result UpdateHomeBadge(const Game& game){
             R_UNLESS(jpeg.data.size()<=nexus_badge::MaxJpeg && nexus_badge::Jpeg(jpeg.data.data(),jpeg.data.size(),dimension),Invalid);
             h.jpeg_size=jpeg.data.size();sha256CalculateHash(h.jpeg_hash,jpeg.data.data(),jpeg.data.size());
             std::vector<u8> cache(sizeof(h)+jpeg.data.size());memcpy(cache.data(),&h,sizeof(h));memcpy(cache.data()+sizeof(h),jpeg.data.data(),jpeg.data.size());
-            R_TRY(sd.Publish(path,cache));changed=true;return 0;
+            R_TRY(sd.Publish(path,cache));changed=true;BadgeLog(variant?"badge-published-174":"badge-published",0,game.id);return 0;
         }();
         if(R_FAILED(result) && !first_error)first_error=result;
     }
