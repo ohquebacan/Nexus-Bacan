@@ -40,6 +40,81 @@ namespace {
         if(h.jpeg_size<h.original_size)std::memset(icon+h.jpeg_size,0,h.original_size-h.jpeg_size);
         return nexus_badge::NacpSize+h.jpeg_size;
     }
+    // sys-icon files (IconGrabber): /atmosphere/contents/<tid>/icon.jpg,
+    // icon174.jpg and config.ini [override_nacp]. sys-icon cannot run with
+    // Nexus because both need the single ns:am2 mitm slot, so Nexus applies
+    // the same files here, with the same layout and limits as sys-icon 4.0.5.
+    constexpr size_t NacpDisplayVersionOffset=0x3060, NacpTitlesDataFormatOffset=0x3215;
+    constexpr size_t NacpLanguageEntrySize=0x300, NacpNameSize=0x200, NacpAuthorSize=0x100, NacpLanguageCount=16;
+
+    bool ReadSdFile(const char* path,void* dst,size_t capacity,size_t* out) {
+        FsFile file{};
+        if(R_FAILED(mitm::fs::OpenSdFile(&file,path,FsOpenMode_Read)))return false;
+        ON_SCOPE_EXIT {fsFileClose(&file);};
+        s64 length{};u64 got{};
+        if(R_FAILED(fsFileGetSize(&file,&length)) || length<=0 || static_cast<u64>(length)>capacity)return false;
+        if(R_FAILED(fsFileRead(&file,0,dst,static_cast<u64>(length),FsReadOption_None,&got)) || got!=static_cast<u64>(length))return false;
+        *out=got;return true;
+    }
+
+    void PatchNacp(u64 id,u8* nacp) {
+        char path[96];char ini[1024];size_t n{};
+        util::SNPrintf(path,sizeof(path),"/atmosphere/contents/%016llx/config.ini",static_cast<unsigned long long>(id));
+        if(!ReadSdFile(path,ini,sizeof(ini)-1,&n))return;
+        ini[n]=0;
+        if(std::memcmp(ini,"[override_nacp]",15)!=0)return;
+        const char* name=std::strstr(ini,"name=");
+        const char* author=std::strstr(ini,"author=");
+        if(name && author) {
+            name+=5;author+=7;
+            const size_t name_len=std::strcspn(name,"\r\n"), author_len=std::strcspn(author,"\r\n");
+            if(name_len<=NacpNameSize && author_len<=NacpAuthorSize) {
+                std::memset(nacp,0,NacpLanguageEntrySize*NacpLanguageCount);
+                for(size_t i=0;i<NacpLanguageCount;++i) {
+                    std::memcpy(nacp+i*NacpLanguageEntrySize,name,name_len);
+                    std::memcpy(nacp+i*NacpLanguageEntrySize+NacpNameSize,author,author_len);
+                }
+                nacp[NacpTitlesDataFormatOffset]=0;
+            }
+        }
+        if(const char* version=std::strstr(ini,"display_version=")) {
+            version+=16;
+            const size_t len=std::strcspn(version,"\r\n");
+            if(len<=0x10) {
+                std::memset(nacp+NacpDisplayVersionOffset,0,0x10);
+                std::memcpy(nacp+NacpDisplayVersionOffset,version,len);
+            }
+        }
+    }
+
+    // Returns the new size and sets *icon_replaced when a custom icon was copied.
+    u32 ApplySysIconFiles(ncm::ProgramId client,ncm::ProgramId id,const sf::OutBuffer &buffer,u32 actual,u8 variant,bool* icon_replaced) {
+        *icon_replaced=false;
+        if(client!=ncm::SystemAppletId::Qlaunch || !nexus_badge::Title(id.value) || variant>1 ||
+            buffer.GetSize()<nexus_badge::NacpSize || actual<nexus_badge::NacpSize || actual>buffer.GetSize())return actual;
+        std::scoped_lock lock(g_badge_mutex);
+        auto* base=static_cast<u8*>(buffer.GetPointer());
+        PatchNacp(id.value,base);
+        char path[96];size_t n{};
+        util::SNPrintf(path,sizeof(path),"/atmosphere/contents/%016llx/icon%s.jpg",static_cast<unsigned long long>(id.value),variant?"174":"");
+        const size_t capacity=std::min(buffer.GetSize()-nexus_badge::NacpSize,sizeof(g_badge_jpeg));
+        if(!ReadSdFile(path,g_badge_jpeg,capacity,&n) || n<4 ||
+            g_badge_jpeg[0]!=0xff || g_badge_jpeg[1]!=0xd8 || g_badge_jpeg[n-2]!=0xff || g_badge_jpeg[n-1]!=0xd9)return actual;
+        std::memcpy(base+nexus_badge::NacpSize,g_badge_jpeg,n);
+        *icon_replaced=true;
+        return static_cast<u32>(nexus_badge::NacpSize+n);
+    }
+
+    u32 ApplyAll(ncm::ProgramId client,ncm::ProgramId id,const sf::OutBuffer &buffer,u32 actual,u8 variant) {
+        bool icon_replaced=false;
+        const u32 size=ApplySysIconFiles(client,id,buffer,actual,variant,&icon_replaced);
+        // The badge header carries the hash of the icon it was drawn on.
+        // NexusManager draws it on the custom icon when there is one, so it
+        // matches here; a badge drawn on another image is left out.
+        AMS_UNUSED(icon_replaced);
+        return Apply(client,id,buffer,size,variant);
+    }
+
     struct Request {u8 source,flag,index,pad[5];u64 id;};
     static_assert(sizeof(Request)==16);
 }
@@ -50,7 +125,7 @@ Result NsControlDataTraceMitmService::GetBadgeControlData(u8 source,ncm::Program
         .buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_Out},.buffers={{buffer.GetPointer(),buffer.GetSize()}});
     handoff::Record(call,id,0,0,"control-return",rc);R_TRY(rc);
     handoff::Record(call,id,0,0,"badge-begin");
-    size.SetValue(Apply(m_client_info.program_id,id,buffer,out,0));
+    size.SetValue(ApplyAll(m_client_info.program_id,id,buffer,out,0));
     handoff::Record(call,id,0,0,"badge-end");R_SUCCEED();
 }
 Result NsControlDataTraceMitmService::GetBadgeControlData2(u8 source,u8 flag,u8 index,ncm::ProgramId id,const sf::OutBuffer &buffer,sf::Out<u64> reply) {
@@ -72,7 +147,7 @@ Result NsControlDataTraceMitmService::GetBadgeControlData3(u8 source,u8 flag,ncm
         .buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_Out},.buffers={{buffer.GetPointer(),buffer.GetSize()}});
     handoff::Record(call,id,19,0,"control-return",rc);R_TRY(rc);
     handoff::Record(call,id,19,0,"badge-begin");
-    out.size=Apply(m_client_info.program_id,id,buffer,out.size,flag);
+    out.size=ApplyAll(m_client_info.program_id,id,buffer,out.size,flag);
     reply.SetValue(out);handoff::Record(call,id,19,0,"badge-end");R_SUCCEED();
 }
 }
