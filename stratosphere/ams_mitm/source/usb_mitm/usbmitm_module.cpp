@@ -1,8 +1,10 @@
+#include <stratosphere/usb/usb_package_blocks.hpp>
+#include <vapours/nexus_version.h>
 #include <stratosphere/ncm/ncm_usb_map_write_lease.hpp>
 #include "fs_session_stats.hpp"
 #include "sd_io_hooks.hpp"
 /*
- * Copyright (c) Atmosphère-NX
+ * Copyright (c) AtmosphÃ¨re-NX
  *
  * This program is free software; you can redistribute it and/or modify it
  * under the terms and conditions of the GNU General Public License,
@@ -17,10 +19,12 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include <stratosphere.hpp>
+#include <stratosphere/usb/usb_command_health.hpp>
 #include "../../../../libraries/libstratosphere/source/ncm/ncm_usb_limits.hpp"
 #include "../../../../libraries/libstratosphere/source/fssystem/fssystem_patch_witness.hpp"
 #include <stratosphere/usb/usb_runtime_diagnostics.hpp>
 #include <stratosphere/usb/usb_io_diagnostics.hpp>
+#include <stratosphere/usb/usb_sleep_diagnostics.hpp>
 #include <stratosphere/usb/usb_pause_diagnostics.hpp>
 #include <stratosphere/usb/usb_completion_diagnostics.hpp>
 #include <stratosphere/usb/usb_write_cache_diagnostics.hpp>
@@ -66,8 +70,9 @@
 #include "usb_verification_addon.hpp"
 #include <stratosphere/usb/usb_launch_content.hpp>
 #include <stratosphere/usb/usb_eject_protocol.hpp>
+#include <stratosphere/usb/usb_cached_control_filesystem.hpp>
 
-namespace ams::mitm::fs { size_t PurgeUnreferencedLayeredRomfsStorages(); size_t DescribeLayeredRomfsStorages(char *out, size_t size); }
+namespace ams::mitm::fs { size_t PurgeUnreferencedLayeredRomfsStorages(); }
 
 namespace ams::mitm::usb_storage {
 
@@ -81,6 +86,9 @@ namespace ams::mitm::usb_storage {
     namespace {
 
         constexpr const char *SettingName = "enable_usb_storage";
+        // Byte 3 of ams:usb command 0. Bit 0 enables 4 MiB requests; the
+        // package reader defines the bits for raw and block-compressed files.
+        constexpr u8 UsbStatusCapabilities = 1 | ams::usb::package_ref::Capability | ams::usb::package_blocks::BlockCapability | ams::usb::package_ref::SolidIndexCapability;
         constexpr const char *ContentSettingName = "enable_usb_content";
         constexpr const char *ContentNativePathSettingName = "enable_usb_content_native_path";
         constexpr const char *ContentForcePathSettingName = "enable_usb_content_force_path";
@@ -101,13 +109,15 @@ namespace ams::mitm::usb_storage {
         constexpr const char *UltrahandNotificationDirectory = "/config/ultrahand/notifications";
         /* R83 also accepts NS patch status from a late generic Loader request
          * when the failing title aborts before its mapped resolver executes. */
-    constexpr const char *BuildId = "NEXUS-1.12.2-HS3R1-independent-loader-oqb";
+    constexpr const char *BuildId = NEXUS_FIRMWARE_BUILD_ID;
         int FormatUsbMetadataOptimizationStatus(char *out, size_t capacity) {
             return util::SNPrintf(out, capacity,
+                "usb_package_status_flags=0x%02X\n"
                 "io_metadata_cache=SD9\nio_metadata_cache_slots=64\n"
                 "io_metadata_cache_hits=%llu\nio_metadata_cache_misses=%llu\n"
                 "io_metadata_cache_invalidations=%llu\nio_metadata_stat_calls=%llu\n"
                 "io_virtual_sd_append_writes=%llu\n",
+                static_cast<unsigned>(UsbStatusCapabilities),
                 static_cast<unsigned long long>(usb::io_diagnostics::metadata_cache_hits.load(std::memory_order_relaxed)),
                 static_cast<unsigned long long>(usb::io_diagnostics::metadata_cache_misses.load(std::memory_order_relaxed)),
                 static_cast<unsigned long long>(usb::io_diagnostics::metadata_cache_invalidations.load(std::memory_order_relaxed)),
@@ -386,8 +396,8 @@ namespace ams::mitm::usb_storage {
                 if (entry.pin_id == 0) {
                     auto lease=std::make_shared<usb::storage::EjectLease>();
                     R_UNLESS(lease,ams::fs::ResultAllocationMemoryFailed());
-                    char tag[40];util::SNPrintf(tag,sizeof(tag),"game:%016llX",static_cast<unsigned long long>(binding.program_id));
-                    R_TRY(lease->Acquire(&g_storage_service,snapshot->generation,tag));
+                    R_TRY(lease->Acquire(&g_storage_service, snapshot->generation,
+                        {"loader_process_binding", nullptr, binding.process_id, binding.program_id}));
                     entry = {binding.pin_id, binding.process_id, snapshot, std::move(lease)};
                     R_SUCCEED();
                 }
@@ -479,6 +489,7 @@ namespace ams::mitm::usb_storage {
         os::SdkMutex g_loader_trace_mutex{};
         char g_loader_trace_buffer[LoaderTraceBufferSize]{};
         LoaderTraceRecord g_ns_pre_pgl_patch_diagnostic_record{};
+        LoaderTraceRecord g_first_nonzero_trace{};
         bool g_ns_pre_pgl_patch_diagnostic_valid{};
         std::atomic<u64> g_active_usb_launch_program_id{};
         std::atomic<u64> g_active_launch_trace_program_id{};
@@ -1595,12 +1606,10 @@ namespace ams::mitm::usb_storage {
         Result EnsureUsbStarted();
         Result CheckImageScanGeneration(u64 expected_generation);
 
-        // Nexus Bacán: `origen` is the caller's line (filled in by the compiler);
-        // the file lease taken below carries it, to find readers that stay open.
-        Result OpenUsbNcaReader(std::shared_ptr<fssystem::NcaReader> *out, const char *mounted_path, bool apply_external_key, bool already_started = false, bool require_signed = false, u32 origen = __builtin_LINE()) {
+        Result OpenUsbNcaReader(std::shared_ptr<fssystem::NcaReader> *out, const char *mounted_path, bool apply_external_key, bool already_started = false, bool require_signed = false,
+                                usb::filesystem::ReadLease lease = usb::filesystem::ReadLease::OpenFile,
+                                u64 title = 0, u64 pid = 0, const char *reader_origin = __builtin_FUNCTION()) {
             R_UNLESS(out != nullptr && mounted_path != nullptr, usb::ResultInvalidParameter());
-            usb::storage::SetEjectLeaseHint(origen);
-            ON_SCOPE_EXIT { usb::storage::SetEjectLeaseHint(0); };
             if (!already_started) { R_TRY(EnsureUsbStarted()); }
 
             const size_t prefix_length = std::strlen(UsbContentMountPrefix);
@@ -1609,7 +1618,8 @@ namespace ams::mitm::usb_storage {
             R_UNLESS(IsSafeHomebrewPath(relative_path, std::strlen(relative_path)), ams::fs::ResultInvalidPath());
 
             std::unique_ptr<ams::fs::fsa::IFileSystem> unique_base_fs;
-            R_TRY(ams::usb::filesystem::CreateReadOnlyFileSystem(std::addressof(unique_base_fs), std::addressof(g_filesystem_service)));
+            R_TRY(ams::usb::filesystem::CreateReadOnlyFileSystem(std::addressof(unique_base_fs), std::addressof(g_filesystem_service), lease,
+                {reader_origin, nullptr, pid, title}));
             std::shared_ptr<ams::fs::fsa::IFileSystem> base_fs(std::move(unique_base_fs));
             R_UNLESS(base_fs != nullptr, ams::fs::ResultAllocationMemoryFailed());
 
@@ -1721,11 +1731,11 @@ namespace ams::mitm::usb_storage {
 
         Result OpenLaunchReader(std::shared_ptr<fssystem::NcaReader> *out,
                 const UsbLaunchSnapshot &snapshot, const ncm::ContentId &id,
-                fssystem::NcaHeader::ContentType type, u64 expected_id, u64 alternate_id = 0) {
+                const char *owner, u64 pid, fssystem::NcaHeader::ContentType type, u64 expected_id, u64 alternate_id = 0) {
             R_TRY(CheckLaunchGeneration(snapshot));
             char path[ams::fs::EntryNameLengthMax + 1]{};
             R_TRY(MakeLaunchContentPath(path, sizeof(path), id));
-            R_TRY(OpenUsbNcaReader(out, path, true));
+            R_TRY(OpenUsbNcaReader(out, path, true, false, false, usb::filesystem::ReadLease::OpenFile, expected_id, pid, owner));
             /* NCM's Data category may refer to an NCA Data OR PublicData
              * archive. Only the add-on path requests Data here: Program
              * readers must still match exactly. Identity, generation, crypto
@@ -1743,13 +1753,13 @@ namespace ams::mitm::usb_storage {
          * standalone archive. Verification and compression layers stay active. */
         Result OpenLaunchProgramStorage(std::shared_ptr<ams::fs::IStorage> *out, ams::fs::CodeVerificationData *verification,
                                         const UsbLaunchSnapshot &snapshot, fssystem::NcaFsHeader::FsType wanted_type,
-                                        const LaunchPin &witness_pin = {}) {
+                                        const LaunchPin &witness_pin = {}, u64 pid = 0) {
             std::shared_ptr<fssystem::NcaReader> base, patch;
             const auto &content = snapshot.content;
-            R_TRY(OpenLaunchReader(std::addressof(base), snapshot, content.base, fssystem::NcaHeader::ContentType::Program,
+            R_TRY(OpenLaunchReader(std::addressof(base), snapshot, content.base, "game_base_archive", pid, fssystem::NcaHeader::ContentType::Program,
                                    content.program_id));
             if (content.patch_id != 0) {
-                R_TRY(OpenLaunchReader(std::addressof(patch), snapshot, content.patch, fssystem::NcaHeader::ContentType::Program,
+                R_TRY(OpenLaunchReader(std::addressof(patch), snapshot, content.patch, "game_update_archive", pid, fssystem::NcaHeader::ContentType::Program,
                                        content.program_id, content.patch_id + (content.program_id - content.application_id)));
             }
             /* An absent section inherits base. A present, invalid patch
@@ -1923,7 +1933,7 @@ namespace ams::mitm::usb_storage {
             R_UNLESS(out != nullptr && out_verification != nullptr, usb::ResultInvalidParameter());
 
             std::shared_ptr<fssystem::NcaReader> reader;
-            R_TRY(OpenUsbNcaReader(std::addressof(reader), mounted_path, true));
+            R_TRY(OpenUsbNcaReader(std::addressof(reader), mounted_path, true, false, false, usb::filesystem::ReadLease::OpenFile, program_id.value));
             R_UNLESS(reader->GetContentType() == fssystem::NcaHeader::ContentType::Program, ams::fs::ResultPreconditionViolation());
             R_UNLESS(reader->GetProgramId() == program_id.value, ams::fs::ResultInvalidArgument());
 
@@ -2445,6 +2455,12 @@ namespace ams::mitm::usb_storage {
                 static_cast<unsigned long long>(g_loader_trace_next_sequence));
             R_UNLESS(header_written > 0 && static_cast<size_t>(header_written) < sizeof(g_loader_trace_buffer), usb::ResultInvalidParameter());
             written = static_cast<size_t>(header_written);
+            const auto first_written=util::SNPrintf(g_loader_trace_buffer+written,sizeof(g_loader_trace_buffer)-written,
+                "first_nonzero_event=%llu\nfirst_nonzero_stage=%u\nfirst_nonzero_result=0x%08X\nfirst_nonzero_program=%016llX\n",
+                static_cast<unsigned long long>(g_first_nonzero_trace.sequence),g_first_nonzero_trace.info.stage,
+                g_first_nonzero_trace.info.result,static_cast<unsigned long long>(g_first_nonzero_trace.info.program_id));
+            R_UNLESS(first_written>0 && static_cast<size_t>(first_written)<sizeof(g_loader_trace_buffer)-written,usb::ResultInvalidParameter());
+            written+=static_cast<size_t>(first_written);
 
             const auto vsd_written=util::SNPrintf(g_loader_trace_buffer+written,sizeof(g_loader_trace_buffer)-written,
                 "vsd_cleanup=C26\nvsd_snapshot_valid=%u\nvsd_reaper_running=%u\nvsd_init_result=0x%08X\n"
@@ -2745,6 +2761,12 @@ namespace ams::mitm::usb_storage {
                 capture_valid ? snapshot.dropped : 0u);
             R_UNLESS(header_written > 0 && static_cast<size_t>(header_written) < sizeof(g_ncm_launch_trace_buffer), usb::ResultInvalidParameter());
             size_t written = static_cast<size_t>(header_written);
+            const auto first_written=util::SNPrintf(g_loader_trace_buffer+written,sizeof(g_loader_trace_buffer)-written,
+                "first_nonzero_event=%llu\nfirst_nonzero_stage=%u\nfirst_nonzero_result=0x%08X\nfirst_nonzero_program=%016llX\n",
+                static_cast<unsigned long long>(g_first_nonzero_trace.sequence),g_first_nonzero_trace.info.stage,
+                g_first_nonzero_trace.info.result,static_cast<unsigned long long>(g_first_nonzero_trace.info.program_id));
+            R_UNLESS(first_written>0 && static_cast<size_t>(first_written)<sizeof(g_loader_trace_buffer)-written,usb::ResultInvalidParameter());
+            written+=static_cast<size_t>(first_written);
 
             for (u32 i = 0; i < record_count; ++i) {
                 const auto &record = snapshot.records[i];
@@ -2839,7 +2861,7 @@ namespace ams::mitm::usb_storage {
             dst[copied] = '\0';
         }
 
-        void WriteUltrahandNotification(const char *title, const char *text) {
+        bool WriteUltrahandNotification(const char *title, const char *text, const char *icon = "ams-usb") {
             /* Ultrahand consumes API notifications from SD-root
              * /config/ultrahand/notifications. The AtmosphereSd helpers add an
              * /atmosphere prefix and therefore write to a directory Ultrahand
@@ -2860,24 +2882,35 @@ namespace ams::mitm::usb_storage {
                 text,
                 title);
             if (written <= 0 || static_cast<size_t>(written) >= sizeof(notification)) {
-                return;
+                return false;
             }
 
-            char path[ams::fs::EntryNameLengthMax + 1]{};
-            util::SNPrintf(path, sizeof(path), "%s/ams-usb-%u.notify", UltrahandNotificationDirectory, g_notification_sequence++);
+            // Ultrahand reads the icon name up to the last dash. Publish only
+            // after close so its watcher sees one complete, playable event.
+            constexpr const char *temp = "/config/ultrahand/notifications/ams-usb.tmp";
+            char from[128]{}, to[160]{};
+            const auto *mount = ams::fs::impl::SdCardFileSystemMountName;
+            util::SNPrintf(from, sizeof(from), "%s:%s", mount, temp);
+            util::SNPrintf(to, sizeof(to), "%s:%s/%s-%llx_%u.notify", mount,
+                           UltrahandNotificationDirectory, icon, static_cast<unsigned long long>(::armGetSystemTick()), g_notification_sequence++);
+            static_cast<void>(ams::fs::DeleteFile(from));
+            if (R_FAILED(mitm::fs::CreateSdFile(temp, written, ams::fs::CreateOption_None))) return false;
+            ON_SCOPE_EXIT { static_cast<void>(ams::fs::DeleteFile(from)); };
+            {
+                FsFile file{};
+                if (R_FAILED(mitm::fs::OpenSdFile(&file, temp, ams::fs::OpenMode_ReadWrite))) return false;
+                ON_SCOPE_EXIT { fsFileClose(&file); };
+                if (R_FAILED(fsFileWrite(&file, 0, notification, static_cast<size_t>(written), FsWriteOption_Flush))) return false;
+            }
+            return R_SUCCEEDED(ams::fs::RenameFile(from, to));
+        }
 
-            FsFile file{};
-            if (R_FAILED(mitm::fs::OpenSdFile(std::addressof(file), path, ams::fs::OpenMode_ReadWrite))) {
-                if (R_FAILED(mitm::fs::CreateSdFile(path, 0, ams::fs::CreateOption_None)) ||
-                    R_FAILED(mitm::fs::OpenSdFile(std::addressof(file), path, ams::fs::OpenMode_ReadWrite))) {
-                    return;
-                }
-            }
-            ON_SCOPE_EXIT { static_cast<void>(fsFileClose(std::addressof(file))); };
-            if (R_FAILED(fsFileSetSize(std::addressof(file), static_cast<s64>(written)))) {
-                return;
-            }
-            static_cast<void>(fsFileWrite(std::addressof(file), 0, notification, static_cast<size_t>(written), FsWriteOption_Flush));
+        void NotifyUsbConnection(bool connected, const char *detail) {
+            // Safe removal has its own completion event. Losing readiness
+            // while unmounting is too early to tell the user to unplug.
+            if (!connected && g_storage_service.GetEjectStatus().phase != usb::eject::Phase::Online) return;
+            WriteUltrahandNotification(connected ? "USB connected" : "USB disconnected", detail,
+                                       connected ? "ams-usb-connected" : "ams-usb-disconnected");
         }
 
         void SetContentRouteAppliedState(bool enabled) {
@@ -3006,7 +3039,10 @@ namespace ams::mitm::usb_storage {
                     }
                     char safe_text[sizeof(text)]{};
                     CopyNotificationField(safe_text, sizeof(safe_text), text);
-                    WriteUltrahandNotification("USB storage", safe_text);
+                    if (ready && storage_status.state != ams::usb::storage::State::Error)
+                        NotifyUsbConnection(true, safe_text);
+                    else
+                        WriteUltrahandNotification("USB storage", safe_text);
                 }
                 return;
             }
@@ -3039,7 +3075,7 @@ namespace ams::mitm::usb_storage {
                 const char *title = "USB storage";
                 if (startup_error) {
                     util::SNPrintf(text, sizeof(text), "USB startup failed: 0x%08X", storage_status.last_result);
-                } else if (connected) {
+                } else if (connected || media_changed) {
                     util::SNPrintf(text, sizeof(text), "Connected: %s (%s)", safe_device, GetFilesystemName(storage_status.filesystem_type));
                 } else if (disconnected) {
                     util::SNPrintf(text, sizeof(text), "Disconnected: %s", safe_device);
@@ -3049,7 +3085,10 @@ namespace ams::mitm::usb_storage {
 
                 char safe_text[sizeof(text)]{};
                 CopyNotificationField(safe_text, sizeof(safe_text), text);
-                WriteUltrahandNotification(title, safe_text);
+                if (!startup_error && (connected || media_changed || disconnected))
+                    NotifyUsbConnection(!disconnected, safe_text);
+                else
+                    WriteUltrahandNotification(title, safe_text);
             }
 
             g_notification_last_mounted = mounted;
@@ -3089,7 +3128,7 @@ namespace ams::mitm::usb_storage {
                     util::SNPrintf(text, sizeof(text), "Mounted: %s %s", device, total);
                     char safe_text[sizeof(text)]{};
                     CopyNotificationField(safe_text, sizeof(safe_text), text);
-                    WriteUltrahandNotification("USB content storage", safe_text);
+                    NotifyUsbConnection(true, safe_text);
                 }
                 return;
             }
@@ -3109,7 +3148,7 @@ namespace ams::mitm::usb_storage {
 
                 if (disconnected) {
                     FormatCapacity(total, sizeof(total), g_content_notification_last_total_space);
-                    util::SNPrintf(text, sizeof(text), "Ejected: %s %s", device, total);
+                    util::SNPrintf(text, sizeof(text), "%s %s", device, total);
                 } else {
                     FormatCapacity(total, sizeof(total), status.total_space);
                     util::SNPrintf(text, sizeof(text), "Mounted: %s %s", device, total);
@@ -3117,7 +3156,7 @@ namespace ams::mitm::usb_storage {
 
                 char safe_text[sizeof(text)]{};
                 CopyNotificationField(safe_text, sizeof(safe_text), text);
-                WriteUltrahandNotification("USB content storage", safe_text);
+                NotifyUsbConnection(!disconnected, safe_text);
             }
 
             g_content_notification_last_ready = ready;
@@ -3201,6 +3240,7 @@ namespace ams::mitm::usb_storage {
                 "native_path_enabled=%u\n"
                 "metadata_route_enabled=%u\n"
                 "build_id=%s\n"
+                "usb_eject_owner_logging=1\n"
                 "io_read_cache_slots=8\n"
                 "io_same_drive_cache=S1\n"
                 "io_performance=S2\n"
@@ -3272,6 +3312,15 @@ namespace ams::mitm::usb_storage {
                 "usb_keep_alive_slow_successes=%llu\n"
                 "usb_last_command_ns=%llu\n"
                 "usb_transport_failures=%llu\n"
+                "usb_command_health_schema=1\n"
+                "usb_startup_tur_rejections=%llu\n"
+                "usb_startup_other_failures=%llu\n"
+                "usb_wake_command_failures=%llu\n"
+                "usb_live_read_failures=%llu\n"
+                "usb_live_write_failures=%llu\n"
+                "usb_live_control_failures=%llu\n"
+                "usb_first_live_command=0x%016llX\n"
+                "usb_first_live_failure_ns=%llu\n"
                 "usb_last_failed_opcode=0x%02X\n"
                 "usb_last_failed_result=0x%08X\n"
                 "usb_last_failure_ns=%llu\n"
@@ -3477,6 +3526,14 @@ namespace ams::mitm::usb_storage {
                 static_cast<unsigned long long>(usb::io_diagnostics::keep_alive_slow_successes.load()),
                 static_cast<unsigned long long>(usb::io_diagnostics::last_command_ns.load()),
                 static_cast<unsigned long long>(usb::io_diagnostics::transport_failures.load()),
+                static_cast<unsigned long long>(usb::command_health::startup_ready.load()),
+                static_cast<unsigned long long>(usb::command_health::startup_other.load()),
+                static_cast<unsigned long long>(usb::command_health::wake.load()),
+                static_cast<unsigned long long>(usb::command_health::live_read.load()),
+                static_cast<unsigned long long>(usb::command_health::live_write.load()),
+                static_cast<unsigned long long>(usb::command_health::live_control.load()),
+                static_cast<unsigned long long>(usb::command_health::first_live_command.load(std::memory_order_acquire)),
+                static_cast<unsigned long long>(usb::command_health::first_live_ns.load()),
                 usb::io_diagnostics::last_failed_opcode.load(),
                 usb::io_diagnostics::last_failed_result.load(),
                 static_cast<unsigned long long>(usb::io_diagnostics::last_failure_ns.load()),
@@ -4248,7 +4305,7 @@ namespace ams::mitm::usb_storage {
         R_UNLESS(out != nullptr && snapshot != nullptr, ams::fs::ResultPathNotFound());
         /* No fallback on ejection, integrity or IO errors: code and resources
          * must remain from the same immutable USB launch. */
-        R_TRY(OpenLaunchProgramStorage(out, nullptr, *snapshot, fssystem::NcaFsHeader::FsType::RomFs, pin ? snapshot : LaunchPin{}));
+        R_TRY(OpenLaunchProgramStorage(out, nullptr, *snapshot, fssystem::NcaFsHeader::FsType::RomFs, pin ? snapshot : LaunchPin{}, process_id));
         if (pin) *pin = snapshot;
         R_SUCCEED();
     }
@@ -4419,7 +4476,7 @@ namespace ams::mitm::usb_storage {
                 && storage_id != static_cast<u8>(ncm::StorageId::None))) continue;
             std::shared_ptr<fssystem::NcaReader> reader;
             R_TRY(OpenLaunchReader(std::addressof(reader), *snapshot, addon.content_id,
-                fssystem::NcaHeader::ContentType::Data, data_id.value));
+                "game_dlc_archive", process_id, fssystem::NcaHeader::ContentType::Data, data_id.value));
             R_TRY(OpenUsbNcaStorage(out, std::move(reader), fssystem::NcaFsHeader::FsType::RomFs));
             R_RETURN(CheckLaunchGeneration(*snapshot));
         }
@@ -4615,7 +4672,7 @@ namespace ams::mitm::usb_storage {
         std::shared_ptr<ams::fs::fsa::IFileSystem> *out,
         ncm::ProgramId *out_resolved_program_id,
         const char *content_path,
-        ncm::ProgramId requested_program_id) {
+        ncm::ProgramId requested_program_id, u64 caller_pid) {
         R_UNLESS(out != nullptr && out_resolved_program_id != nullptr
             && content_path != nullptr, usb::ResultInvalidParameter());
         R_UNLESS(ncm::IsApplicationId(requested_program_id)
@@ -4633,7 +4690,10 @@ namespace ams::mitm::usb_storage {
         /* Snapshot-only route: do not start USB, scan a library, or consult
          * NCM/SD maps recursively from an FS hook. Keep the existing header
          * policy and the normal decrypted, integrity-checked RomFS reader. */
-        R_TRY(OpenUsbNcaReader(std::addressof(reader), mounted_path, true, true));
+        // HOME can retain this Control filesystem after displaying the icon.
+        // Use the same generation-bound, per-read lease as the mapped Control route.
+        R_TRY(OpenUsbNcaReader(std::addressof(reader), mounted_path, true, true, false,
+            usb::filesystem::ReadLease::CachedControl, requested_program_id.value, caller_pid));
         R_UNLESS(reader->GetContentType() == fssystem::NcaHeader::ContentType::Control,
             ams::fs::ResultPreconditionViolation());
         const ncm::ProgramId resolved_program_id{reader->GetProgramId()};
@@ -4655,7 +4715,7 @@ namespace ams::mitm::usb_storage {
         R_SUCCEED();
     }
 
-    Result OpenUsbControlFileSystem(std::shared_ptr<ams::fs::fsa::IFileSystem> *out, ncm::ProgramId *out_resolved_program_id, const char *content_path, ncm::ProgramId requested_program_id) {
+    Result OpenUsbControlFileSystem(std::shared_ptr<ams::fs::fsa::IFileSystem> *out, ncm::ProgramId *out_resolved_program_id, const char *content_path, ncm::ProgramId requested_program_id, u64 caller_pid) {
         R_UNLESS(out != nullptr && out_resolved_program_id != nullptr && content_path != nullptr, usb::ResultInvalidParameter());
         R_UNLESS(IsUsbContentLaunchPathEnabled(), usb::ResultOperationDenied());
         *out_resolved_program_id = requested_program_id;
@@ -4677,7 +4737,7 @@ namespace ams::mitm::usb_storage {
         R_UNLESS(ResolveMappedControlProgramId(std::addressof(mapped_program_id), mounted_path, requested_program_id), ams::fs::ResultPathNotFound());
 
         std::shared_ptr<fssystem::NcaReader> reader;
-        R_TRY(OpenUsbNcaReader(std::addressof(reader), mounted_path, true));
+        R_TRY(OpenUsbNcaReader(std::addressof(reader), mounted_path, true, false, false, usb::filesystem::ReadLease::CachedControl, mapped_program_id.value, caller_pid));
         R_UNLESS(reader->GetContentType() == fssystem::NcaHeader::ContentType::Control, ams::fs::ResultPreconditionViolation());
         const ncm::ProgramId resolved_program_id{reader->GetProgramId()};
         R_UNLESS(resolved_program_id == mapped_program_id, ams::fs::ResultInvalidArgument());
@@ -4729,9 +4789,7 @@ namespace ams::mitm::usb_storage {
         const auto result = g_filesystem_service.GetStatus(std::addressof(status));
 
         HomebrewServiceStatus service_status{};
-        /* Status byte 3, bit 0: commands 7/14 accept up to 4 MiB.
-         * Old clients ignore this formerly-reserved byte and remain valid. */
-        service_status.reserved = 1;
+        service_status.reserved = UsbStatusCapabilities;
         service_status.mounted = R_SUCCEEDED(result) && status.mounted;
         service_status.ready = R_SUCCEEDED(result) && status.ready;
         service_status.state = static_cast<u8>(storage_status.state);
@@ -4907,6 +4965,19 @@ namespace ams::mitm::usb_storage {
         R_SUCCEED();
     }
 
+    Result HomebrewService::ReadPackagePreview(sf::Out<u64> out_read, const sf::OutBuffer &out,
+                                               const sf::InBuffer &descriptor, ams::usb::content::IoRequest request) {
+        R_UNLESS(descriptor.GetPointer() && descriptor.GetSize() == sizeof(ams::usb::package_ref::Descriptor), usb::ResultInvalidParameter());
+        R_TRY(EnsureUsbStarted());
+        // Copy from client memory before validating. Other client threads may mutate it.
+        ams::usb::package_ref::Descriptor local;
+        std::memcpy(&local,descriptor.GetPointer(),sizeof(local));
+        size_t got{};
+        R_TRY(g_storage_service.PreviewPackageAtGeneration(local,request.offset,out.GetPointer(),out.GetSize(),&got,request.media_generation));
+        out_read.SetValue(got);
+        R_SUCCEED();
+    }
+
     Result HomebrewService::ReadFile(sf::Out<u64> out_read, const sf::OutBuffer &out, const sf::InBuffer &path, ams::usb::content::IoRequest request) {
         const ams::usb::pause_diagnostics::Scope pause(ams::usb::pause_diagnostics::Stage::RequestRead, out.GetSize());
         nexus_sd_io::Scope sd_scope(nexus_sd_io::Origin::UsbRequest);
@@ -5059,12 +5130,9 @@ namespace ams::mitm::usb_storage {
         R_TRY(g_filesystem_service.GetMediaGeneration(std::addressof(snapshot->generation)));
         std::shared_ptr<ams::fs::IStorage> code_storage;
         g_runtime_code_attempts.fetch_add(1, std::memory_order_relaxed);
-        // Diagnóstico de Expulsar: «/cC0DEC0DEC0DEC0DE» = el código que se lleva el loader.
-        usb::storage::SetEjectLeaseClient(0xC0DEC0DEC0DEC0DEull);
         const Result result = OpenLaunchProgramStorage(std::addressof(code_storage),
             reinterpret_cast<ams::fs::CodeVerificationData *>(verification.GetPointer()),
             *snapshot, fssystem::NcaFsHeader::FsType::PartitionFs);
-        usb::storage::SetEjectLeaseClient(0);
         g_runtime_code_last_result.store(result.GetValue(), std::memory_order_relaxed);
         char detail[128]{};
         util::SNPrintf(detail, sizeof(detail), "R159 patch=%016llx v=%u addons=%u gen=%llu",
@@ -5122,6 +5190,73 @@ namespace ams::mitm::usb_storage {
         const Result result = open();
         content_stats::ResultRecorded(result.GetValue());
         R_RETURN(result);
+    }
+
+    Result HomebrewService::GetReportSnapshot(const sf::OutBuffer &out) {
+        // Read-only atomic counters and current state; no disk I/O, log files,
+        // device commands or user paths. Sample at report capture, not boot.
+        R_UNLESS(out.GetPointer()!=nullptr && out.GetSize()==8192,usb::ResultInvalidParameter());
+        auto *text=reinterpret_cast<char *>(out.GetPointer());std::memset(text,0,out.GetSize());
+        usb::storage::Status state{};R_TRY(g_storage_service.GetStatus(&state));
+        namespace io=usb::io_diagnostics;namespace health=usb::command_health;
+        const int n=util::SNPrintf(text,out.GetSize(),
+            "usb_live_snapshot_version=1\nusb_live_snapshot_current=1\nbuild_id=%s\n"
+            "usb_live_snapshot_uptime_ns=%llu\nusb_live_snapshot_generation=%llu\n"
+            "usb_live_snapshot_state=%u\nusb_transport_failures=%llu\n"
+            "usb_last_failed_opcode=%u\nusb_last_failed_result=0x%08X\nusb_last_failure_ns=%llu\n"
+            "usb_live_read_failures=%llu\nusb_live_write_failures=%llu\nusb_live_control_failures=%llu\n"
+            "usb_startup_other_failures=%llu\nusb_wake_command_failures=%llu\n",
+            BuildId,static_cast<unsigned long long>(os::GetSystemTick().ToTimeSpan().GetNanoSeconds()),
+            static_cast<unsigned long long>(state.media_generation),static_cast<u32>(state.state),
+            static_cast<unsigned long long>(io::transport_failures.load()),io::last_failed_opcode.load(),io::last_failed_result.load(),
+            static_cast<unsigned long long>(io::last_failure_ns.load()),static_cast<unsigned long long>(health::live_read.load()),
+            static_cast<unsigned long long>(health::live_write.load()),static_cast<unsigned long long>(health::live_control.load()),
+            static_cast<unsigned long long>(health::startup_other.load()),static_cast<unsigned long long>(health::wake.load()));
+        R_UNLESS(n>0&&static_cast<size_t>(n)<out.GetSize(),usb::ResultInvalidParameter());
+        const int added=system_power::Format(text+n,out.GetSize()-n);
+        R_UNLESS(added>=0&&static_cast<size_t>(added)<out.GetSize()-n,usb::ResultInvalidParameter());
+        size_t used=n+added;
+        NexusUsbCompletionSnapshot completion{};
+        const bool captured=usb::completion_diagnostics::Snapshot(&completion,state.media_generation);
+        auto append=[&](const char *name,u64 value) {
+            const int count=util::SNPrintf(text+used,out.GetSize()-used,"%s=%llu\n",name,static_cast<unsigned long long>(value));
+            if(count<=0 || static_cast<size_t>(count)>=out.GetSize()-used)return false;
+            used+=count;return true;
+        };
+        const auto sync=usb::sleep_diagnostics::LastSyncFailure();
+        if(sync.when) {
+            R_UNLESS(append("usb_sleep_sync_failure_ns",sync.when) &&
+                append("usb_sleep_sync_failure_result",sync.result) &&
+                append("usb_sleep_sync_failure_transport",sync.transport) &&
+                append("usb_sleep_sync_failure_context",sync.context) &&
+                append("usb_sleep_sync_failure_elapsed_ns",sync.elapsed) &&
+                append("usb_sleep_sync_failure_remaining_ns",sync.remaining) &&
+                append("usb_sleep_sync_failure_sense_status",static_cast<u32>(sync.sense)) &&
+                append("usb_sleep_sync_failure_sense_key",sync.key) &&
+                append("usb_sleep_sync_failure_asc",sync.asc) &&
+                append("usb_sleep_sync_failure_ascq",sync.ascq),usb::ResultInvalidParameter());
+        }
+        R_UNLESS(append("usb_completion_current",captured),usb::ResultInvalidParameter());
+        if(captured){
+            R_UNLESS(append("usb_completion_commands",completion.command_count) &&
+                append("usb_completion_dropped",completion.dropped) &&
+                append("usb_completion_sampled_ns",completion.sampled_ns),usb::ResultInvalidParameter());
+            // Retain one precise failed command without publishing LBAs,
+            // paths or drive identifiers. Timestamp distinguishes old failures.
+            for(u32 i=completion.event_count;i>0;--i){
+                const auto &event=completion.events[i-1];if(!event.result)continue;
+                R_UNLESS(append("usb_completion_failure_start_ns",event.start_ns) &&
+                    append("usb_completion_failure_opcode",event.opcode) &&
+                    append("usb_completion_failure_result",event.result) &&
+                    append("usb_completion_failure_bytes",event.bytes) &&
+                    append("usb_completion_failure_submit_ns",event.submit_ns) &&
+                    append("usb_completion_failure_wait_ns",event.wait_ns) &&
+                    append("usb_completion_failure_report_ns",event.report_ns) &&
+                    append("usb_completion_failure_max_wait_result",event.max_wait_result),usb::ResultInvalidParameter());
+                break;
+            }
+        }
+        R_SUCCEED();
     }
 
     Result HomebrewService::OpenPinnedUsbContentFileSystem(sf::Out<sf::SharedPointer<ams::fssrv::sf::IFileSystem>> out, u64 generation) {
@@ -5280,6 +5415,10 @@ namespace ams::mitm::usb_storage {
         auto &record = g_loader_trace_records[(sequence - 1) % MaxLoaderTraceRecords];
         record.sequence = sequence;
         record.info = info;
+        // Independent of the rolling ring. This is evidence, not a diagnosis:
+        // an expected fallback may also return nonzero. UINT32_MAX is unseen.
+        if(!g_first_nonzero_trace.sequence && info.result && info.result!=UINT32_MAX)
+            g_first_nonzero_trace=record;
         if (info.stage == static_cast<u32>(ams::usb::content::LoaderProbeStage::NsPrePglPatchDiagnostic)) {
             g_ns_pre_pgl_patch_diagnostic_record = record;
             g_ns_pre_pgl_patch_diagnostic_valid = true;

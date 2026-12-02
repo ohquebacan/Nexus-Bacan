@@ -46,6 +46,8 @@ namespace ams::mitm::usb_storage {
     };
 
     static_assert(sizeof(HomebrewServiceStatus) == 0x10);
+    static_assert(offsetof(HomebrewServiceStatus, reserved) == 3);
+    static_assert(offsetof(HomebrewServiceStatus, media_generation) == 8);
     static_assert(sizeof(HomebrewDirectoryEntry) == 0x110);
 
 }
@@ -69,6 +71,7 @@ namespace ams::mitm::usb_storage {
     AMS_SF_METHOD_INFO(C, H, NEXUS_VSD_BEGIN_LOAD, Result, BeginVirtualSdLoad, (sf::Out<NexusVsdStatus> out, const sf::ClientProcessId &pid, sf::CopyHandle &&process, const sf::InBuffer &path), (out, pid, std::move(process), path)) \
     AMS_SF_METHOD_INFO(C, H, NEXUS_VSD_CANCEL, Result, CancelVirtualSd, (const sf::ClientProcessId &pid), (pid)) \
     AMS_SF_METHOD_INFO(C, H, ams::usb::content::CommandId_OpenNativeSdContentFileSystem, Result, OpenNativeSdContentFileSystem, (sf::Out<sf::SharedPointer<ams::fssrv::sf::IFileSystem>> out), (out)) \
+    AMS_SF_METHOD_INFO(C, H, 65040, Result, GetReportSnapshot, (const sf::OutBuffer &out), (out)) \
     AMS_SF_METHOD_INFO(C, H, ams::usb::content::CommandId_GetLegacyStatus, Result, GetStatus,      (sf::Out<ams::mitm::usb_storage::HomebrewServiceStatus> out),                                           (out)) \
     AMS_SF_METHOD_INFO(C, H, ams::usb::content::CommandId_GetNroInfo, Result, GetNroInfo,     (sf::Out<ams::usb::homebrew::NroInfo> out, const sf::InBuffer &path),                                    (out, path)) \
     AMS_SF_METHOD_INFO(C, H, ams::usb::content::CommandId_ReadNro, Result, ReadNro,        (sf::Out<u64> out_read, const sf::OutBuffer &out, const sf::InBuffer &path, u64 offset, u64 media_generation), (out_read, out, path, offset, media_generation)) \
@@ -76,6 +79,7 @@ namespace ams::mitm::usb_storage {
     AMS_SF_METHOD_INFO(C, H, ams::usb::content::CommandId_Start, Result, Start,          (),                                                                                                         ()) \
     AMS_SF_METHOD_INFO(C, H, ams::usb::content::CommandId_GetStorageStatus, Result, GetStorageStatus, (sf::Out<ams::usb::storage::Status> out),                                                                  (out)) \
     AMS_SF_METHOD_INFO(C, H, ams::usb::content::CommandId_GetFileInfo, Result, GetFileInfo,      (sf::Out<ams::usb::volume::FileInfo> out, const sf::InBuffer &path, ams::usb::content::GenerationRequest request), (out, path, request)) \
+    AMS_SF_METHOD_INFO(C, H, 92, Result, ReadPackagePreview,         (sf::Out<u64> out_read, const sf::OutBuffer &out, const sf::InBuffer &descriptor, ams::usb::content::IoRequest request), (out_read, out, descriptor, request)) \
     AMS_SF_METHOD_INFO(C, H, ams::usb::content::CommandId_ReadFile, Result, ReadFile,         (sf::Out<u64> out_read, const sf::OutBuffer &out, const sf::InBuffer &path, ams::usb::content::IoRequest request), (out_read, out, path, request)) \
     AMS_SF_METHOD_INFO(C, H, ams::usb::content::CommandId_ReadDirectory, Result, ReadContentDirectory, (sf::Out<u64> out_count, const sf::OutBuffer &out, const sf::InBuffer &path, ams::usb::content::DirectoryRequest request), (out_count, out, path, request)) \
     AMS_SF_METHOD_INFO(C, H, ams::usb::content::CommandId_GetSpaceSize, Result, GetSpaceSize,      (sf::Out<ams::usb::content::SpaceInfo> out),                                                              (out)) \
@@ -119,6 +123,7 @@ namespace ams::mitm::usb_storage {
             Result QueryUsbPauses(const sf::OutBuffer &out);
             Result QueryUsbCompletion(const sf::OutBuffer &out);
             Result ControlKeepAlive(sf::Out<NexusUsbKeepAliveStatus> out, const sf::ClientProcessId &pid, NexusUsbKeepAliveRequest request);
+            Result GetReportSnapshot(const sf::OutBuffer &out);
             Result SubmitStartupTiming(sf::Out<u64> out,const sf::ClientProcessId &pid,const sf::InBuffer &in);
             Result QueryStartupTiming(const sf::OutBuffer &out,u32 index);
             Result QueryStartupIoTiming(const sf::OutBuffer &out,u32 index);
@@ -139,6 +144,7 @@ namespace ams::mitm::usb_storage {
             Result ReadDirectory(sf::Out<u32> out_count, const sf::OutBuffer &out, const sf::InBuffer &path, u32 skip_entries);
             Result GetStorageStatus(sf::Out<ams::usb::storage::Status> out);
             Result GetFileInfo(sf::Out<ams::usb::volume::FileInfo> out, const sf::InBuffer &path, ams::usb::content::GenerationRequest request);
+            Result ReadPackagePreview(sf::Out<u64> out_read, const sf::OutBuffer &out, const sf::InBuffer &descriptor, ams::usb::content::IoRequest request);
             Result ReadFile(sf::Out<u64> out_read, const sf::OutBuffer &out, const sf::InBuffer &path, ams::usb::content::IoRequest request);
             Result ReadContentDirectory(sf::Out<u64> out_count, const sf::OutBuffer &out, const sf::InBuffer &path, ams::usb::content::DirectoryRequest request);
             Result GetSpaceSize(sf::Out<ams::usb::content::SpaceInfo> out);

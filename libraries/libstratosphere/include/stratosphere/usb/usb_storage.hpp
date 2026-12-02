@@ -26,10 +26,13 @@
 #include <stratosphere/os/os_thread_types.hpp>
 #include <stratosphere/usb/usb_volume.hpp>
 #include <stratosphere/usb/usb_eject.hpp>
+#include <stratosphere/usb/usb_eject_owners.hpp>
 #include <stratosphere/usb/usb_keep_alive_test_protocol.h>
 #include <stratosphere/usb/usb_write_transfer_protocol.h>
 #include <stratosphere/usb/usb_completion_probe_protocol.h>
 #include <stratosphere/usb/usb_host_write_protocol.h>
+
+namespace ams::usb::package_ref { struct Descriptor; }
 
 namespace ams::usb::storage {
 
@@ -128,7 +131,6 @@ namespace ams::usb::storage {
             bool m_checkpoint_valid{};
             bool m_skip_checkpoint_on_next_mount{};
             bool m_resume_in_progress{};
-            bool m_failed_wake_recovery_allowed{}; // m_power_mutex; set only while fully awake.
             os::ThreadType m_thread{};
             alignas(os::ThreadStackAlignment) u8 m_thread_stack[ThreadStackSize]{};
             bool m_thread_created{false};
@@ -138,7 +140,7 @@ namespace ams::usb::storage {
             u64 m_media_generation{0};
             Status m_status{};
             eject::Gate m_eject{}; // m_mutex; no new threads or global waits.
-            u64 m_eject_failed_ns{}; // m_mutex; when the last eject attempt failed.
+            eject::Owners m_eject_owners{};
 
             host::Client m_client;
             mass_storage::Device m_device;
@@ -163,11 +165,7 @@ namespace ams::usb::storage {
             Result ReserveSystemWake();
             Result ResumeSystemSleep();
             void FailSystemPower(Result result);
-            /* Called by the PSC watcher: allow only at FullAwake, deny on any
-             * other power state. The worker performs the actual recovery. */
-            void AllowFailedWakeRecovery();
-            void DenyFailedWakeRecovery();
-            bool IsRecoveredFromFailedWake() const;
+            Result RestartAfterFailedSystemPower();
             bool IsSystemPowerPaused() const;
             bool IsSystemPowerQuiescent() const;
             Result GetStatus(Status *out) const;
@@ -177,6 +175,7 @@ namespace ams::usb::storage {
             Result ReadDirectory(const char *path, volume::DirectoryEntryInfo *out, size_t max_entries, size_t skip_entries, bool include_directories, bool include_files, size_t *out_count);
             Result GetFileInfoAtGeneration(const char *path, volume::FileInfo *out, u64 media_generation);
             Result InvalidateReadCacheAtGeneration(u64 media_generation);
+            Result PreviewPackageAtGeneration(const package_ref::Descriptor &descriptor, u64 offset, void *out, size_t size, size_t *out_read, u64 generation);
             Result ReadFileAtGeneration(const char *path, u64 offset, void *buffer, size_t size, size_t *out_read, u64 media_generation, bool use_game_cache = false);
             Result ReadDirectoryAtGeneration(const char *path, volume::DirectoryEntryInfo *out, size_t max_entries, size_t skip_entries, bool include_directories, bool include_files, size_t *out_count, u64 media_generation);
             Result GetSpaceSize(u64 *out_free_size, u64 *out_total_size);
@@ -189,10 +188,11 @@ namespace ams::usb::storage {
             Result CreateDirectoryAtGeneration(const char *path, u64 media_generation);
             Result FlushAtGeneration(u64 media_generation);
             bool IsRunning() const;
-            Result AcquireEjectLease(u64 generation);
-            void ReleaseEjectLease(u64 generation);
+            Result AcquireEjectLease(u64 generation, eject::OwnerLink &link, eject::Origin origin);
+            void ReleaseEjectLease(u64 generation, eject::OwnerLink &link);
+            void SnapshotEjectOwners(eject::Attempt &attempt) const;
             eject::Status GetEjectStatus() const;
-            Result RequestEject(u64 request, u64 generation);
+            Result RequestEject(u64 request, u64 generation, eject::Attempt &attempt);
             Result ResumeAfterEject();
             Result ControlKeepAliveTest(NexusUsbKeepAliveStatus *out, u64 caller_pid, const NexusUsbKeepAliveRequest &request);
             Result ControlWriteTransferTest(NexusUsbWriteTransferStatus *out, u64 caller_pid, const NexusUsbWriteTransferRequest &request);
@@ -209,7 +209,6 @@ namespace ams::usb::storage {
             Result VerifySleepMarker();
             Result RebindAfterSleep(const Status &saved, u64 deadline);
             void InvalidateFailedWake(Result result);
-            bool TryRecoverFailedWake(); // Worker only.
             void WorkerThread();
             bool ProcessEject(); // Worker only. Never called from FS/launch IPC.
             void RunIdleKeepAlive();
@@ -221,6 +220,22 @@ namespace ams::usb::storage {
             void SetLastIoResult(Result result);
             /* Caller owns m_volume_mutex. Quarantine before releasing it. */
             void CompleteIoLocked(Result result);
+            // Accessed only with m_volume_mutex held. Normal reads still go
+            // through the same media generation, cache and safe-eject gates.
+            struct PackageRoute;
+            struct PackageRouteCache;
+            PackageRouteCache *m_package_routes{};
+            void ClearReadCachesLocked();
+            Result GetRawInfoLocked(const char *path, volume::FileInfo *out);
+            Result ReadRawLocked(const char *path, u64 offset, void *buffer, size_t size, size_t *out);
+            Result EnsurePackageCacheLocked();
+            Result ValidatePackageLocked(PackageRoute &out, const package_ref::Descriptor &descriptor);
+            Result ReadPackageLocked(PackageRoute &route, u64 offset, void *data, size_t size, size_t *out);
+            Result ResolveFileLocked(const char *path, volume::FileInfo *out, PackageRoute **route);
+            Result CheckPackageWriteLocked(const char *path);
+            Result TranslateReadLocked(const char **path, u64 *offset, size_t *size, void *buffer, size_t *out_read, bool *handled);
+            Result ResolveListedSizesLocked(const char *parent, volume::DirectoryEntryInfo *entries, size_t count);
+
             void RequestReconnect();
             bool ConsumeReconnectRequest();
             Result CheckMediaGenerationLocked(u64 media_generation) const;
@@ -228,33 +243,23 @@ namespace ams::usb::storage {
             void Disconnect();
     };
 
-    /* Nexus Bacán: who holds each eject lease ("file:/path", "nro:/path",
-     * "game:0100..."), so a refused eject can say what keeps the USB busy.
-     * Diagnostic only: a full table never blocks a lease. */
-    void NoteEjectLease(const void *lease, const char *tag);
-    void ForgetEjectLease(const void *lease);
-    size_t DescribeEjectLeases(char *out, size_t size);
-    /* Optional source line for leases taken next on this thread ("@L1234" in
-     * the tag), so a lease that outlives its game points at the code that
-     * opened it. 0 clears it. */
-    void SetEjectLeaseHint(u32 line);
-    /* Program ID of the client this thread is serving ("/c0100..." in the tag). 0 clears it. */
-    void SetEjectLeaseClient(u64 program_id);
-
     class EjectLease {
         NON_COPYABLE(EjectLease);
         NON_MOVEABLE(EjectLease);
         Service *service{};
         u64 generation{};
+        eject::OwnerLink link{};
     public:
         EjectLease() = default;
         ~EjectLease() { Reset(); }
-        void Reset() { if(service){ForgetEjectLease(this);service->ReleaseEjectLease(generation);}service=nullptr;generation=0; }
-        Result Acquire(Service *owner, u64 gen, const char *tag = nullptr) {
+        void Reset() {
+            if (service) service->ReleaseEjectLease(generation, link);
+            service = nullptr;
+            generation = 0;
+        }
+        Result Acquire(Service *owner, u64 gen, eject::Origin origin) {
             R_UNLESS(!service && owner, usb::ResultInvalidParameter());
-            R_TRY(owner->AcquireEjectLease(gen)); service=owner; generation=gen;
-            NoteEjectLease(this, tag ? tag : "?");
-            R_SUCCEED();
+            R_TRY(owner->AcquireEjectLease(gen, link, origin)); service=owner; generation=gen; R_SUCCEED();
         }
     };
 

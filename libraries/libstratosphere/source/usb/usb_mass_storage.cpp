@@ -35,8 +35,24 @@
 #include "usb_keep_alive.hpp"
 #include "usb_scsi_recovery.hpp"
 #include "usb_startup.hpp"
+#include <stratosphere/usb/usb_command_health.hpp>
 
 #if defined(ATMOSPHERE_OS_HORIZON)
+
+namespace ams::usb::sleep_diagnostics {
+    namespace {
+        constinit os::SdkMutex sync_mutex;
+        SyncFailure last_sync_failure{};
+    }
+    void RecordSyncFailure(const SyncFailure &value) {
+        std::scoped_lock lock(sync_mutex);
+        last_sync_failure = value;
+    }
+    SyncFailure LastSyncFailure() {
+        std::scoped_lock lock(sync_mutex);
+        return last_sync_failure;
+    }
+}
 
 namespace ams::usb::mass_storage {
 
@@ -52,8 +68,9 @@ namespace ams::usb::mass_storage {
 
         constexpr u8 CswStatusPassed = 0x00;
 
-        void RecordCommandResult(u8 opcode, Result result) {
+        void RecordCommandResult(u8 opcode, Result result, command_health::Phase phase) {
             const u64 now = impl::UsbNowNs();
+            command_health::Record(phase, opcode, result.GetValue(), now);
             io_diagnostics::last_command_ns.store(now, std::memory_order_relaxed);
             if (R_FAILED(result)) {
                 io_diagnostics::transport_failures.fetch_add(1, std::memory_order_relaxed);
@@ -205,6 +222,7 @@ namespace ams::usb::mass_storage {
         io_diagnostics::startup_endpoints.store(0);
         io_diagnostics::startup_packets.store(0);
 
+        command_health::media_ready.store(false);
         m_wake_read_only = wake_deadline != 0;
         m_system_power_deadline = wake_deadline;
         bool success = false;
@@ -646,7 +664,7 @@ namespace ams::usb::mass_storage {
                 ? this->ExecuteCommandOnce(command, sizeof(command), DataDirection::None, nullptr, 0, std::addressof(transferred), command_deadline,
                     opcode == ScsiTestUnitReady ? std::addressof(csw_recovery_used) : nullptr)
                 : this->ExecuteCommandUasOnce(command, sizeof(command), DataDirection::None, nullptr, 0, std::addressof(transferred), command_deadline);
-            RecordCommandResult(opcode, result);
+            RecordCommandResult(opcode, result, m_wake_read_only ? command_health::Phase::Wake : !command_health::media_ready.load() ? command_health::Phase::Startup : command_health::Phase::Live);
             if (R_SUCCEEDED(result)) {
                 if (opcode == ScsiTestUnitReady) {
                     io_diagnostics::startup_stage.store(4);
@@ -690,7 +708,7 @@ namespace ams::usb::mass_storage {
                 const u32 sense = R_SUCCEEDED(sense_result) ? reader_fixed_sense::AllocatedCurrentSense(
                     m_data_buffer, sense_size, sense_request_size, impl::StartupSense(m_data_buffer, sense_size)) : 0;
                 if (fixed_request) reader_fixed_sense::Finish(sense_result.GetValue(), sense_size, sense);
-                RecordCommandResult(ScsiRequestSense, sense_result);
+                RecordCommandResult(ScsiRequestSense, sense_result, m_wake_read_only ? command_health::Phase::Wake : !command_health::media_ready.load() ? command_health::Phase::Startup : command_health::Phase::Live);
                 if (R_FAILED(sense_result)) {
                     if (out_transport_failed != nullptr && opcode == ScsiTestUnitReady && !usb::ResultScsiCommandFailed::Includes(sense_result))
                         *out_transport_failed = true;
@@ -918,7 +936,7 @@ namespace ams::usb::mass_storage {
         R_SUCCEED();
     }
 
-    Result Device::SynchronizeCacheForEject(u64 deadline_ns) {
+    Result Device::SynchronizeCacheForEject(u64 deadline_ns, bool sleep_prepare) {
         R_UNLESS(m_is_initialized && !m_keep_alive_failed, usb::ResultNotInitialized());
         // SBC SYNCHRONIZE CACHE(10), IMMED=0, SYNC_NV=0, LBA=0, length=0:
         // complete the entire cache to media. Never infer success from TUR,
@@ -926,10 +944,17 @@ namespace ams::usb::mass_storage {
         u8 command[10]{}; command[0]=0x35;
         u32 transferred=0;
         completion_diagnostics::CommandScope completion_timer(0, command[0], NEXUS_USB_COMPLETION_SOURCE_SYNC, command, sizeof(command));
-        const u64 deadline=deadline_ns ? deadline_ns : impl::UsbNowNs()+10000000000ULL;
-        const auto result=m_transport==Transport::Uas
-            ? ExecuteCommandUasOnce(command,sizeof(command),DataDirection::None,nullptr,0,&transferred,deadline)
+        const u64 start=impl::UsbNowNs();
+        const u64 deadline=deadline_ns ? deadline_ns : start+10000000000ULL;
+        u32 sense_size{};
+        const auto response=m_transport==Transport::Uas
+            ? ExecuteCommandUasOnce(command,sizeof(command),DataDirection::None,nullptr,0,&transferred,deadline,
+                                    deadline_ns ? &sense_size : nullptr)
             : ExecuteCommandOnce(command,sizeof(command),DataDirection::None,nullptr,0,&transferred,deadline);
+        // This UAS flush has always returned TransactionError for a failed status IU.
+        // Obtaining extra sense from that IU must not change callers' failure policy.
+        const Result result=m_transport==Transport::Uas && sense_size && usb::ResultScsiCommandFailed::Includes(response)
+            ? usb::ResultTransactionError() : response;
         // OQB: muchas memorias USB no implementan SYNCHRONIZE CACHE porque no tienen
         // caché de escritura volátil. Solo si el propio dispositivo responde
         // ILLEGAL REQUEST + «comando no válido» (ASC 0x20) o «campo no válido»
@@ -938,22 +963,46 @@ namespace ams::usb::mass_storage {
         if (m_transport == Transport::Bot && usb::ResultScsiCommandFailed::Includes(result)) {
             std::memset(m_data_buffer, 0, 18);
             u8 sense_command[6]{}; sense_command[0] = ScsiRequestSense; sense_command[4] = 18;
-            u32 sense_size = 0;
+            u32 sense_bytes = 0;
             const auto sense_result = ExecuteCommandOnce(sense_command, sizeof(sense_command), DataDirection::In, m_data_buffer, 18,
-                std::addressof(sense_size), impl::UsbNowNs() + 3000000000ULL);
-            RecordCommandResult(ScsiRequestSense, sense_result);
-            const u8 response = m_data_buffer[0] & 0x7F;
-            if (R_SUCCEEDED(sense_result) && sense_size >= 14 && (response == 0x70 || response == 0x71)
+                std::addressof(sense_bytes), impl::UsbNowNs() + 3000000000ULL);
+            RecordCommandResult(ScsiRequestSense, sense_result, m_wake_read_only ? command_health::Phase::Wake : !command_health::media_ready.load() ? command_health::Phase::Startup : command_health::Phase::Live);
+            const u8 sense_kind = m_data_buffer[0] & 0x7F;
+            if (R_SUCCEEDED(sense_result) && sense_bytes >= 14 && (sense_kind == 0x70 || sense_kind == 0x71)
                 && (m_data_buffer[2] & 0x0F) == 0x05 && (m_data_buffer[12] == 0x20 || m_data_buffer[12] == 0x24)) {
                 completion_timer.Finish(ResultSuccess().GetValue());
-                RecordCommandResult(command[0], ResultSuccess());
+                RecordCommandResult(command[0], ResultSuccess(), m_wake_read_only ? command_health::Phase::Wake : !command_health::media_ready.load() ? command_health::Phase::Startup : command_health::Phase::Live);
                 m_unsynchronized_writes = false;
                 R_SUCCEED();
             }
         }
         const Result completion_result = R_SUCCEEDED(result) && transferred != 0 ? usb::ResultTransactionError() : result;
         completion_timer.Finish(completion_result.GetValue());
-        RecordCommandResult(command[0],result);
+        RecordCommandResult(command[0],result,m_wake_read_only ? command_health::Phase::Wake : !command_health::media_ready.load() ? command_health::Phase::Startup : command_health::Phase::Live);
+        if (deadline_ns && R_FAILED(completion_result)) {
+            using namespace sleep_diagnostics;
+            const u64 end=impl::UsbNowNs();
+            SyncFailure failure{end, end-start, end < deadline ? deadline-end : 0, completion_result.GetValue(),
+                                m_transport==Transport::Uas ? 2u : 1u, sleep_prepare ? 1u : 2u};
+            if (usb::ResultScsiCommandFailed::Includes(response)) {
+                if (m_transport==Transport::Uas) {
+                    // Only the validated, matching status IU for this command.
+                    failure.sense=ReadCurrentSense(m_status_buffer+16,sense_size,failure) ? SyncSense::Current : SyncSense::Invalid;
+                } else if (end >= deadline) {
+                    failure.sense=SyncSense::Deadline;
+                } else {
+                    // Read sense once after a valid failed CSW, within the original deadline.
+                    const u64 query_deadline=end+std::min<u64>(deadline-end,250'000'000ULL);
+                    u8 sense[6]{}; sense[0]=ScsiRequestSense; sense[4]=MaxSenseDataSize;
+                    std::memset(m_data_buffer,0,MaxSenseDataSize);
+                    const auto query=ExecuteCommandOnce(sense,sizeof(sense),DataDirection::In,m_data_buffer,
+                                                        MaxSenseDataSize,&sense_size,query_deadline);
+                    failure.sense=R_FAILED(query) ? SyncSense::QueryFailed :
+                        (sense_size<=MaxSenseDataSize && ReadCurrentSense(m_data_buffer,sense_size,failure) ? SyncSense::Current : SyncSense::Invalid);
+                }
+            }
+            RecordSyncFailure(failure);
+        }
         R_TRY(result);
         R_UNLESS(transferred==0,usb::ResultTransactionError());
         m_unsynchronized_writes=false;
@@ -1084,7 +1133,7 @@ namespace ams::usb::mass_storage {
             io_diagnostics::keep_alive_slow_successes.fetch_add(1, std::memory_order_relaxed);
         }
         completion_timer.Finish(result.GetValue());
-        RecordCommandResult(command[0], result);
+        RecordCommandResult(command[0], result, m_wake_read_only ? command_health::Phase::Wake : !command_health::media_ready.load() ? command_health::Phase::Startup : command_health::Phase::Live);
         if (R_FAILED(result)) m_keep_alive_failed = true;
         /* No reset or uncertain-command replay here. Only a completed NOT
          * READY command can be retried; all other failures quarantine media. */
@@ -1188,7 +1237,7 @@ namespace ams::usb::mass_storage {
         R_THROW(usb::ResultInternalStateError());
         }();
         completion_timer.Finish(command_result.GetValue());
-        RecordCommandResult(command[0], command_result);
+        RecordCommandResult(command[0], command_result, m_wake_read_only ? command_health::Phase::Wake : !command_health::media_ready.load() ? command_health::Phase::Startup : command_health::Phase::Live);
         pause_timer.Finish(command_result);
         R_RETURN(command_result);
     }

@@ -4,11 +4,6 @@
 constexpr const char* EjectCommandPath="/logs/usb_eject_command.bin";
 constexpr const char* EjectStatusPath="/logs/usb_eject_status.txt";
 constexpr const char* EjectTempPath="/logs/usb_eject_status.txt.tmp";
-// Nexus Bacán: why the last eject was refused, for the panel. One line:
-// "reason=N program=XXXXXXXXXXXXXXXX pruned=N\n". Reasons: 0 none, 1 game open,
-// 2 Album open, 3 game launched from USB, 4 USB port/NRO open, 5 busy right now,
-// 6 storage refused (files still open).
-constexpr const char* EjectBusyPath="/logs/usb_eject_busy.txt";
 u64 g_eject_boot{},g_eject_ack{};
 u32 g_eject_ack_result{};
 // An eject asked from inside an app (OQB Updater) or with a game open waits
@@ -17,83 +12,141 @@ u32 g_eject_ack_result{};
 constexpr u64 EjectWaitMs=15000;
 nexus_eject::Request g_eject_pending{};
 u64 g_eject_pending_since{};
-u32 g_eject_busy_reason{};u64 g_eject_busy_program{},g_eject_pruned_total{};
-char g_eject_busy_written[512]{};
-char g_eject_busy_holders[240]{};size_t g_eject_busy_holder_count{};
-char g_eject_busy_layers[160]{};
 
-bool UsbLaunchInUse() {
-    // Do not use the diagnostic "last active title" atomic as ownership:
-    // the disabled applet observer does not clear it on every close.
-    std::unique_lock lock(g_process_content_mutex,std::try_to_lock);
-    if(!lock.owns_lock()) return true;
-    for(const auto& e:g_process_contents) if(e.pin_id && e.snapshot) return true;
-    lock.unlock();
-    VirtualSdDiagnostics vsd{};
-    if(!GetVirtualSdDiagnostics(&vsd) || vsd.watched) return true;
+bool UsbLaunchInUse(usb::eject::Attempt &attempt) {
+    // A failed Loader unbind used to hold this lease until another USB game
+    // launched. Retire it only if PM confirms the owner has exited. Never
+    // hold the binding lock across IPC or clear a replacement in the same slot.
+    for (auto &entry : g_process_contents) {
+        u64 pin{}, pid{};
+        {
+            std::scoped_lock lock(g_process_content_mutex);
+            if (!entry.pin_id || !entry.snapshot) continue;
+            pin = entry.pin_id;
+            pid = entry.process_id;
+        }
+        u64 program{};
+        if (!pid) {
+            attempt.check = "loader_binding_has_no_pid";
+            attempt.pin = pin;
+            return true;
+        }
+        const auto rc = ::pminfoGetProgramId(&program, pid);
+        if (rc != MAKERESULT(15,1)) {
+            attempt.check = rc ? "loader_binding_process_query_failed" : "loader_binding_process_alive";
+            attempt.pid = pid;
+            attempt.pin = pin;
+            attempt.title = program;
+            attempt.query_result = rc;
+            return true;
+        }
+        std::scoped_lock lock(g_process_content_mutex);
+        if (entry.pin_id == pin && entry.process_id == pid) entry = {};
+        else if (entry.pin_id) {
+            attempt.check = "loader_binding_replaced_during_query";
+            attempt.pin = entry.pin_id;
+            attempt.pid = entry.process_id;
+            return true;
+        }
+    }
+    // USB-backed homebrew now holds a storage lease from Arm through exit.
+    // An idle hbloader PID watch has no USB content attached.
     return false;
 }
 
-// Nexus Bacán: Loader releases a USB launch mark on UnpinProgram. If that
-// message fails, Loader only retries on the next USB launch, and meanwhile the
-// mark kept every eject "in use" with nothing open until a reboot. Before an
-// eject decision, drop marks whose process pm no longer knows. Only an exact
-// ProcessNotFound drops one; a live process or any other error keeps it.
-size_t PruneExitedProcessContents() {
-    u64 pids[0x40]{};size_t n=0;
-    {
-        std::scoped_lock lock(g_process_content_mutex);
-        for(const auto& e:g_process_contents) if(e.pin_id && e.snapshot && e.process_id && n<0x40) pids[n++]=e.process_id;
+bool IsHomeNxMenuProcess(u64 pid, usb::eject::Attempt &attempt) {
+    // Album can host an installer as well as HOME. A folder or a log on the
+    // SD card alone is insufficient: match the actual process's main module.
+    FsFile file{};
+    auto fail = [&](const char *reason, u32 rc = 0) {
+        attempt.check = reason;
+        attempt.pid = pid;
+        attempt.query_result = rc;
+        return false;
+    };
+    const auto opened = mitm::fs::OpenSdFile(&file, "/switch/SwitchU/bin/menu/main", ams::fs::OpenMode_Read);
+    if (R_FAILED(opened)) return fail("album_menu_file_open_failed", opened.GetValue());
+    u8 header[0x60]{};
+    u64 size{};
+    const auto rc = fsFileRead(&file, 0, header, sizeof(header), FsReadOption_None, &size);
+    fsFileClose(&file);
+    if (R_FAILED(rc)) return fail("album_menu_header_read_failed", rc);
+    if (size != sizeof(header) || std::memcmp(header, "NSO0", 4) != 0) return fail("album_menu_header_invalid");
+    const auto *id = header + 0x40;
+    const u8 empty[0x20]{};
+    if (std::memcmp(id, empty, sizeof(empty)) == 0) return fail("album_menu_build_id_empty");
+    const auto init = ::ldrDmntInitialize();
+    if (R_FAILED(init)) return fail("album_loader_connection_failed", init);
+    ON_SCOPE_EXIT { ::ldrDmntExit(); };
+    LoaderModuleInfo modules[0x20]{};
+    s32 count{};
+    const auto result = ::ldrDmntGetProcessModuleInfo(pid, modules, util::size(modules), &count);
+    if (R_FAILED(result)) return fail("album_module_query_failed", result);
+    if (count <= 0 || static_cast<size_t>(count) > util::size(modules)) return fail("album_module_count_invalid");
+    for (s32 i = 0; i < count; ++i) {
+        if (std::memcmp(modules[i].build_id, id, sizeof(empty)) == 0) return true;
     }
-    size_t pruned=0;
-    for(size_t i=0;i<n;++i) {
-        u64 program{};
-        if(::pminfoGetProgramId(&program,pids[i])!=MAKERESULT(15,1)) continue;
-        std::scoped_lock lock(g_process_content_mutex);
-        for(auto& e:g_process_contents) if(e.pin_id && e.process_id==pids[i]) {e={};++pruned;}
-    }
-    g_eject_pruned_total+=pruned;
-    return pruned;
+    return fail("album_process_does_not_match_cardsnx");
 }
 
-bool ApplicationOrAlbumInUse() {
+bool ApplicationOrAlbumInUse(usb::eject::Attempt &attempt) {
     // Existing pm:dmnt client, queried only for a user eject request and with
     // no storage/FS/launch lock held. Unknown/failed queries refuse removal.
     u64 pid{};
     const auto app=::pmdmntGetApplicationProcessId(&pid);
-    if(app!=MAKERESULT(15,1)) return true;
-    const auto album=::pmdmntGetProcessId(&pid,ncm::SystemAppletId::PhotoViewer.value);
-    return album!=MAKERESULT(15,1);
-}
-
-u32 EjectBusyReason(u64* program) {
-    *program=0;
-    {
-        std::unique_lock lock(g_process_content_mutex,std::try_to_lock);
-        if(!lock.owns_lock()) return 5;
-        for(const auto& e:g_process_contents) if(e.pin_id && e.snapshot) {*program=e.snapshot->content.program_id;return 3;}
+    if (app != MAKERESULT(15,1)) {
+        attempt.check = app ? "application_process_query_failed" : "application_still_open";
+        attempt.query_result = app;
+        attempt.pid = pid;
+        return true;
     }
-    VirtualSdDiagnostics vsd{};
-    if(!GetVirtualSdDiagnostics(&vsd) || vsd.watched) return 4;
-    u64 pid{};
-    if(::pmdmntGetApplicationProcessId(&pid)!=MAKERESULT(15,1)) {u64 p{};if(R_SUCCEEDED(::pminfoGetProgramId(&p,pid)))*program=p;return 1;}
-    if(::pmdmntGetProcessId(&pid,ncm::SystemAppletId::PhotoViewer.value)!=MAKERESULT(15,1)) return 2;
-    return 6;
+    const auto album=::pmdmntGetProcessId(&pid,ncm::SystemAppletId::PhotoViewer.value);
+    if (album == MAKERESULT(15,1)) return false;
+    if (R_FAILED(album)) {
+        attempt.check = "album_process_query_failed";
+        attempt.query_result = album;
+        return true;
+    }
+    return !IsHomeNxMenuProcess(pid, attempt);
 }
 
-void ApplyEjectCommandImpl();
+// Only the monitor accesses these buffers. Capture under the gate lock, then
+// format and flush the physical SD file after releasing every USB lock.
+char g_eject_report[8192]{};
+size_t g_eject_report_size{};
+bool g_eject_report_denied{};
+
+void FormatEjectAttempt(const usb::eject::Attempt &attempt, const nexus_eject::Request &request, u64 now) {
+    g_eject_report_size = 0;
+    const auto &status = attempt.status;
+    auto append = [&](const char *format, auto... args) {
+        const auto space = sizeof(g_eject_report) - g_eject_report_size;
+        const int written = util::SNPrintf(g_eject_report + g_eject_report_size, space, format, args...);
+        if (written < 0 || static_cast<size_t>(written) >= space) return false;
+        g_eject_report_size += static_cast<size_t>(written);
+        return true;
+    };
+    g_eject_report_denied = g_eject_ack_result != 0;
+    auto wide = [](u64 value) { return static_cast<unsigned long long>(value); };
+    if (!append("NX1 safe eject admission v1\nboot=%llu request=%llu uptime_ms=%llu requested_generation=%llu\n"
+                "decision=%s check=%s result=0x%08X query_result=0x%08X pid=%llu title=%016llX pin=%llu\n"
+                "observed_generation=%llu phase_before=%u stage_before=%u handles=%u shown=%u omitted=%u\n",
+                wide(g_eject_boot), wide(request.nonce), wide(now), wide(request.generation),
+                g_eject_report_denied ? "refused" : "accepted", attempt.check, g_eject_ack_result,
+                attempt.query_result, wide(attempt.pid), wide(attempt.title), wide(attempt.pin), wide(status.generation),
+                static_cast<u32>(status.phase), static_cast<u32>(status.stage), status.handles,
+                static_cast<u32>(attempt.shown), status.handles - static_cast<u32>(attempt.shown))) return;
+    for (size_t i = 0; i < attempt.shown; ++i) {
+        const auto &o = attempt.owners[i];
+        if (!append("handle[%u] owner=%s pid=%llu title=%016llX opened_ms=%llu path=%s\n",
+                    static_cast<u32>(i + 1), o.kind, wide(o.pid), wide(o.title), wide(o.opened_ms), o.path[0] ? o.path : "-")) {
+            g_eject_report_size = 0;
+            return;
+        }
+    }
+}
+
 void ApplyEjectCommand() {
-    const u64 before=g_eject_ack;
-    ApplyEjectCommandImpl();
-    if(g_eject_ack==before) return;
-    if(g_eject_ack_result==usb::ResultResourceBusy().GetValue()) {
-        g_eject_busy_reason=EjectBusyReason(&g_eject_busy_program);
-        g_eject_busy_holder_count=usb::storage::DescribeEjectLeases(g_eject_busy_holders,sizeof(g_eject_busy_holders));
-        static_cast<void>(ams::mitm::fs::DescribeLayeredRomfsStorages(g_eject_busy_layers,sizeof(g_eject_busy_layers)));
-    } else {g_eject_busy_reason=0;g_eject_busy_program=0;g_eject_busy_holder_count=0;g_eject_busy_holders[0]=0;g_eject_busy_layers[0]=0;}
-}
-
-void ApplyEjectCommandImpl() {
     const u64 now=os::GetSystemTick().ToTimeSpan().GetMilliSeconds();
     if(!g_eject_boot) {
         // A request left by a previous boot must never eject today's drive.
@@ -103,14 +156,18 @@ void ApplyEjectCommandImpl() {
         return;
     }
     if(g_eject_pending.nonce) {
-        static_cast<void>(PruneExitedProcessContents());
-        static_cast<void>(ams::mitm::fs::PurgeUnreferencedLayeredRomfsStorages());
-        const bool launch=UsbLaunchInUse();
+        usb::eject::Attempt attempt{};
+        const bool launch=UsbLaunchInUse(attempt);
         if(launch || now-g_eject_pending_since>EjectWaitMs) {
-            g_eject_ack=g_eject_pending.nonce;g_eject_ack_result=usb::ResultResourceBusy().GetValue();g_eject_pending={};
-        } else if(!ApplicationOrAlbumInUse()) {
+            g_storage_service.SnapshotEjectOwners(attempt);
+            g_eject_ack=g_eject_pending.nonce;g_eject_ack_result=usb::ResultResourceBusy().GetValue();
+            FormatEjectAttempt(attempt, g_eject_pending, now);
+            g_eject_pending={};
+        } else if(!ApplicationOrAlbumInUse(attempt)) {
+            static_cast<void>(ams::mitm::fs::PurgeUnreferencedLayeredRomfsStorages());
             g_eject_ack=g_eject_pending.nonce;
-            g_eject_ack_result=g_storage_service.RequestEject(g_eject_pending.nonce,g_eject_pending.generation).GetValue();
+            g_eject_ack_result=g_storage_service.RequestEject(g_eject_pending.nonce,g_eject_pending.generation,attempt).GetValue();
+            FormatEjectAttempt(attempt, g_eject_pending, now);
             g_eject_pending={};
         }
     }
@@ -123,12 +180,8 @@ void ApplyEjectCommandImpl() {
     const auto deleted=mitm::fs::DeleteAtmosphereSdFile(EjectCommandPath);
     if(R_FAILED(deleted) || R_FAILED(size_rc) || R_FAILED(rc) || size!=sizeof(request) || read!=sizeof(request)) return;
     if(!nexus_eject::Valid(request,g_eject_boot,now) || request.nonce==g_eject_ack || request.nonce==g_eject_pending.nonce) return;
-    if(request.action==nexus_eject::Eject) {
-        static_cast<void>(PruneExitedProcessContents());
-        // A game with mods leaves its RomFS layer cached, with the USB file open.
-        static_cast<void>(ams::mitm::fs::PurgeUnreferencedLayeredRomfsStorages());
-    }
-    if(request.action==nexus_eject::Eject && !UsbLaunchInUse() && ApplicationOrAlbumInUse()) {
+    usb::eject::Attempt espera{};
+    if(request.action==nexus_eject::Eject && !UsbLaunchInUse(espera) && ApplicationOrAlbumInUse(espera)) {
         g_eject_pending=request;g_eject_pending_since=now;
         return;
     }
@@ -140,14 +193,29 @@ void ApplyEjectCommandImpl() {
             ? g_storage_service.ResumeAfterEject().GetValue() : usb::ResultMediaChanged().GetValue();
         return;
     }
+    // OQB: un juego con mods deja su capa de RomFS en caché con el archivo del
+    // USB abierto aunque ya se haya cerrado; se sueltan las que nadie usa.
+    if (request.action==nexus_eject::Eject) static_cast<void>(ams::mitm::fs::PurgeUnreferencedLayeredRomfsStorages());
     // The panel also refuses running application/Album processes. Backend
     // ownership checks independently protect USB launch/virtual-SD lifetimes.
-    g_eject_ack_result=(UsbLaunchInUse() || ApplicationOrAlbumInUse()) ? usb::ResultResourceBusy().GetValue()
-        : g_storage_service.RequestEject(request.nonce,request.generation).GetValue();
+    usb::eject::Attempt attempt{};
+    if (UsbLaunchInUse(attempt) || ApplicationOrAlbumInUse(attempt)) {
+        g_storage_service.SnapshotEjectOwners(attempt);
+        g_eject_ack_result = usb::ResultResourceBusy().GetValue();
+    } else {
+        g_eject_ack_result = g_storage_service.RequestEject(request.nonce, request.generation, attempt).GetValue();
+    }
+    FormatEjectAttempt(attempt, request, now);
 }
 
 Result PublishEjectStatus() {
     if(!g_eject_boot) R_THROW(usb::ResultNotInitialized());
+    if (g_eject_report_size) {
+        const char *path = g_eject_report_denied ? "/logs/usb_eject_last_blocked.txt" : "/logs/usb_eject_last_accepted.txt";
+        if (R_SUCCEEDED(PublishStatusSnapshot(g_eject_report, g_eject_report_size, path, "/logs/usb_eject_attempt.tmp"))) {
+            g_eject_report_size = 0;
+        }
+    }
     const auto e=g_storage_service.GetEjectStatus();
     usb::storage::Status s{};R_TRY(g_storage_service.GetStatus(&s));
     const u64 now=os::GetSystemTick().ToTimeSpan().GetMilliSeconds();
@@ -170,24 +238,13 @@ Result PublishEjectStatus() {
     util::SNPrintf(to,sizeof(to),"%s:/atmosphere%s",ams::fs::impl::SdCardFileSystemMountName,EjectStatusPath);
     static_cast<void>(ams::fs::DeleteFile(to));
     R_TRY(ams::fs::RenameFile(from,to));
-    // The busy reason changes only when an eject is decided: write it then.
-    // holders= lists who holds each lease (file:/dir:/cfile:/vsdfile:/nro:/game:), comma separated.
-    // layers= cached RomFS layers as program:references (games with mods).
-    char busy[512]{};
-    const int b=util::SNPrintf(busy,sizeof(busy),"reason=%u program=%016llX pruned=%llu holders=%u %s layers=%s\n",g_eject_busy_reason,
-        static_cast<unsigned long long>(g_eject_busy_program),static_cast<unsigned long long>(g_eject_pruned_total),
-        static_cast<unsigned>(g_eject_busy_holder_count),g_eject_busy_holders[0]?g_eject_busy_holders:"-",
-        g_eject_busy_layers[0]?g_eject_busy_layers:"-");
-    if(b>0 && static_cast<size_t>(b)<sizeof(busy) && std::strcmp(busy,g_eject_busy_written)) {
-        static_cast<void>(mitm::fs::DeleteAtmosphereSdFile(EjectBusyPath));
-        if(R_SUCCEEDED(mitm::fs::CreateAtmosphereSdFile(EjectBusyPath,0,ams::fs::CreateOption_None))) {
-            FsFile f{};
-            if(R_SUCCEEDED(mitm::fs::OpenAtmosphereSdFile(&f,EjectBusyPath,ams::fs::OpenMode_ReadWrite))) {
-                if(R_SUCCEEDED(fsFileSetSize(&f,b)) && R_SUCCEEDED(fsFileWrite(&f,0,busy,b,FsWriteOption_Flush)))
-                    std::memcpy(g_eject_busy_written,busy,sizeof(busy));
-                fsFileClose(&f);
-            }
-        }
+    static u64 last_announced_request{};
+    const nexus_eject::Snapshot snapshot{g_eject_boot,now,e.generation,e.request,g_eject_ack,
+        g_eject_ack_result,static_cast<u32>(e.phase),static_cast<u32>(e.stage),e.result,e.handles,
+        s.state==usb::storage::State::Ready ? 1u : 0u};
+    if (e.request != last_announced_request && nexus_eject::Safe(snapshot, g_eject_boot, e.request)) {
+        if (WriteUltrahandNotification("USB safely ejected", "You can unplug the drive now.", "ams-usb-safe"))
+            last_announced_request = e.request;
     }
     R_SUCCEED();
 }

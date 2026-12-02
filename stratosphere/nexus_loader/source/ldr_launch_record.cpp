@@ -75,14 +75,15 @@ namespace ams::pm::info {
 
     Result HasLaunchedBootProgram(bool *out, ncm::ProgramId program_id) {
         *out = ldr::HasLaunchedBootProgram(program_id);
-        /* Nexus Bacán: the backend Loader (stock/HOC) launches the ordinary
-         * system modules, hid among them. cfg's override check and hid's
-         * lazy init ask this before reading the buttons; answering only from
-         * the local record said "hid never started", so hold-R, the Album
-         * and content mods were all off. Ask the backend too, as the
-         * HasLaunchedBootProgram service command already does. */
         if (!*out) {
-            R_DISCARD(::ams::ldr::backend::HasLaunchedBootProgram(out, program_id));
+            /* Boot modules such as HID belong to the ordinary Loader/HOC.
+             * Query that loader directly: asking PM would re-enter this
+             * loader while PM is waiting for the current launch to finish.
+             * A failed query leaves the override disabled, as before. */
+            bool backend_launched = false;
+            if (R_SUCCEEDED(ldr::backend::HasLaunchedBootProgram(std::addressof(backend_launched), program_id))) {
+                *out = backend_launched;
+            }
         }
         R_SUCCEED();
     }

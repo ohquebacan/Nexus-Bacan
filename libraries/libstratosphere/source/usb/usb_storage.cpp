@@ -14,6 +14,7 @@
  * along with this program.  If not, see <http://www.gnu.org/licenses/>.
  */
 #include <stratosphere.hpp>
+#include <stratosphere/usb/usb_command_health.hpp>
 #include <stratosphere/usb/usb_runtime_diagnostics.hpp>
 #include <stratosphere/usb/usb_io_diagnostics.hpp>
 #include <stratosphere/usb/usb_pause_diagnostics.hpp>
@@ -25,6 +26,9 @@
 #include <stratosphere/usb/usb_reader_startup_profile.hpp>
 #include <stratosphere/usb/usb_interface_recovery.hpp>
 #include <stratosphere/usb/usb_sleep_diagnostics.hpp>
+#include <stratosphere/usb/usb_package_blocks.hpp>
+#include <stratosphere/usb/usb_package_solid.hpp>
+#include <stratosphere/usb/usb_package_codec.hpp>
 #include "usb_keep_alive.hpp"
 #include "usb_startup.hpp"
 
@@ -36,8 +40,6 @@ namespace ams::usb::storage {
     namespace {
 
         constexpr TimeSpan WorkerPollInterval = TimeSpan::FromMilliSeconds(500);
-        /* How long a failed eject stays visible to the panel before remounting. */
-        constexpr u64 EjectFailureHoldNs = 5000000000ULL;
         /* The public benchmark route targets one storage Service. Keep this
          * state outside Service so existing object layout stays unchanged.
          * Other Service instances cannot inherit this instance's suspension. */
@@ -52,6 +54,7 @@ namespace ams::usb::storage {
              * has a changed generation; do not disconnect the new media too. */
             return R_FAILED(result)
                 && !usb::ResultFileNotFound::Includes(result)
+                && !usb::ResultGameImageUnsupported::Includes(result)
                 && !usb::ResultAlreadyInitialized::Includes(result)
                 && !usb::ResultResourceBusy::Includes(result)
                 && !usb::ResultOperationDenied::Includes(result)
@@ -60,6 +63,270 @@ namespace ams::usb::storage {
                 && !usb::ResultMediaChanged::Includes(result);
         }
 
+    }
+
+
+    struct Service::PackageRoute {
+        char registered[package_ref::RegisteredPathLength + 1]{};
+        package_ref::Descriptor descriptor{};
+        std::unique_ptr<package_blocks::Index> blocks;
+        std::unique_ptr<package_solid::Index> solid;
+        package_ref::SolidIndexPath index_path{};
+    };
+
+    struct Service::PackageRouteCache {
+        PackageRoute entries[16];
+        PackageRoute preview;
+        package_blocks::Scratch scratch;
+        package_solid::Scratch solid_scratch;
+        std::unique_ptr<u64[]> codec_workspace;
+        unsigned next{};
+        unsigned count{};
+        u64 generation{};
+
+        void Clear() {
+            count = next = 0;
+            scratch.Invalidate();
+            solid_scratch.Invalidate();
+            preview = {};
+            for (auto &entry : entries) entry = {};
+        }
+    };
+
+    void Service::ClearReadCachesLocked() {
+        if (m_game_read_cache) m_game_read_cache->Clear();
+        if (m_package_routes) m_package_routes->Clear();
+    }
+
+    Result Service::GetRawInfoLocked(const char *path, volume::FileInfo *out) {
+        if (m_writable_ready) R_RETURN(m_writable_volume.GetFileInfo(path, out));
+        if (m_filesystem_type == FileSystemType::Fat32) R_RETURN(m_fat32_volume.GetFileInfo(path, out));
+        if (m_filesystem_type == FileSystemType::ExFat) R_RETURN(m_exfat_volume.GetFileInfo(path, out));
+        R_THROW(usb::ResultNotInitialized());
+    }
+
+    Result Service::ReadRawLocked(const char *path, u64 offset, void *buffer, size_t size, size_t *out) {
+        if (m_writable_ready) R_RETURN(m_writable_volume.ReadFile(path, offset, buffer, size, out));
+        if (m_filesystem_type == FileSystemType::Fat32) R_RETURN(m_fat32_volume.ReadFile(path, offset, buffer, size, out));
+        if (m_filesystem_type == FileSystemType::ExFat) R_RETURN(m_exfat_volume.ReadFile(path, offset, buffer, size, out));
+        R_THROW(usb::ResultNotInitialized());
+    }
+
+    Result Service::EnsurePackageCacheLocked() {
+        if (!m_package_routes) m_package_routes = new (std::nothrow) PackageRouteCache;
+        R_UNLESS(m_package_routes, usb::ResultMemAllocFailure());
+        u64 generation{};
+        R_TRY(GetMediaGeneration(&generation));
+        if (m_package_routes->generation != generation) {
+            m_package_routes->Clear();
+            m_package_routes->generation = generation;
+        }
+        R_SUCCEED();
+    }
+
+    Result Service::ValidatePackageLocked(PackageRoute &out, const package_ref::Descriptor &descriptor) {
+        volume::FileInfo backing{};
+        R_TRY(GetRawInfoLocked(descriptor.path, &backing));
+        R_UNLESS(!backing.directory && backing.size == descriptor.package_size, usb::ResultFileNotFound());
+        Result io = ResultSuccess();
+        auto read = [&](u64 offset, void *dest, size_t bytes) {
+            size_t got{};
+            io = ReadRawLocked(descriptor.path, offset, dest, bytes, &got);
+            return R_SUCCEEDED(io) && got == bytes;
+        };
+        package_ref::Range stored{};
+        const bool valid = package_ref::ValidateContainer(descriptor, read, &stored);
+        R_TRY(io);
+        R_UNLESS(valid, usb::ResultFileNotFound());
+
+        std::unique_ptr<package_blocks::Index> index;
+        std::unique_ptr<package_solid::Index> solid;
+        package_ref::SolidIndexPath side_path{};
+        if (descriptor.version == 2) {
+            index.reset(new (std::nothrow) package_blocks::Index);
+            R_UNLESS(index, usb::ResultMemAllocFailure());
+            const auto rc = index->Open(stored.start, stored.size, descriptor.size, read);
+            R_TRY(io);
+            R_UNLESS(rc != package_blocks::Outcome::NoMemory, usb::ResultMemAllocFailure());
+            R_UNLESS(rc == package_blocks::Outcome::Ok, usb::ResultGameImageUnsupported());
+        } else if (descriptor.version == 3) {
+            package_ref::FormatSolidIndexPath(side_path, descriptor);
+            volume::FileInfo side_info{};
+            R_TRY(GetRawInfoLocked(side_path, &side_info));
+            R_UNLESS(!side_info.directory && side_info.size > 0, usb::ResultGameImageUnsupported());
+            const auto side = [&](u64 offset, void *dest, size_t bytes) {
+                if (offset > side_info.size || bytes > side_info.size - offset) return false;
+                size_t got{};
+                io = ReadRawLocked(side_path, offset, dest, bytes, &got);
+                return R_SUCCEEDED(io) && got == bytes;
+            };
+            solid.reset(new (std::nothrow) package_solid::Index);
+            R_UNLESS(solid, usb::ResultMemAllocFailure());
+            const auto rc = solid->Open(stored.start, stored.size, descriptor.size, side_info.size, descriptor.content_id, read, side);
+            R_TRY(io);
+            R_UNLESS(rc != package_blocks::Outcome::NoMemory, usb::ResultMemAllocFailure());
+            R_UNLESS(rc == package_blocks::Outcome::Ok, usb::ResultGameImageUnsupported());
+        }
+        // Cached decoded blocks hold an index identity; invalidate before replacing one.
+        m_package_routes->scratch.Invalidate();
+        m_package_routes->solid_scratch.Invalidate();
+        out.blocks = std::move(index);
+        out.solid = std::move(solid);
+        std::memcpy(out.index_path, side_path, sizeof(side_path));
+        out.descriptor = descriptor;
+        R_SUCCEED();
+    }
+
+    Result Service::ReadPackageLocked(PackageRoute &route, u64 offset, void *data, size_t size, size_t *out) {
+        *out = 0;
+        const auto &d=route.descriptor;
+        R_UNLESS(offset <= d.size, usb::ResultInvalidParameter());
+        size=static_cast<size_t>(std::min<u64>(size,d.size-offset));
+        R_SUCCEED_IF(!size);
+        if (!route.blocks && !route.solid) R_RETURN(ReadRawLocked(d.path, d.offset+offset, data, size, out));
+
+        Result io = ResultSuccess();
+        auto read = [&](u64 at, void *dst, size_t n) {
+            size_t got{};
+            io=ReadRawLocked(d.path,at,dst,n,&got);
+            return R_SUCCEEDED(io) && got==n;
+        };
+        auto &cache=*m_package_routes;
+        auto ensure_workspace = [&]() {
+            if (!cache.codec_workspace) cache.codec_workspace.reset(new(std::nothrow) u64[(package_codec::WorkspaceSize+7)/8]);
+            if (!cache.codec_workspace) { io=usb::ResultMemAllocFailure(); return false; }
+            return true;
+        };
+        auto decode = [&](void *dst, size_t decoded, const void *src, size_t packed) {
+            if (!ensure_workspace()) return false;
+            return package_codec::Decompress(cache.codec_workspace.get(),package_codec::WorkspaceSize,dst,decoded,src,packed);
+        };
+        auto huffman = [&](void *dst, size_t decoded, const void *tree, size_t tree_size, const void *src, size_t packed, bool four) {
+            if (!ensure_workspace()) return false;
+            return package_codec::DecodeLiterals(cache.codec_workspace.get(),package_codec::WorkspaceSize,dst,decoded,tree,tree_size,src,packed,four);
+        };
+        auto ctr = [&](void *dst, size_t n, const u8 *key, const u8 *nonce, u64 at) {
+            return package_codec::ApplyCtr(dst,n,key,nonce,at);
+        };
+        auto side = [&](u64 at, void *dst, size_t n) {
+            size_t got{};
+            io = ReadRawLocked(route.index_path, at, dst, n, &got);
+            return R_SUCCEEDED(io) && got == n;
+        };
+        const auto rc = route.solid
+            ? route.solid->ReadBytes(offset,data,size,read,side,huffman,ctr,cache.solid_scratch)
+            : route.blocks->ReadBytes(offset,data,size,read,decode,ctr,cache.scratch);
+        R_TRY(io);
+        R_UNLESS(rc != package_blocks::Outcome::NoMemory, usb::ResultMemAllocFailure());
+        R_UNLESS(rc == package_blocks::Outcome::Ok, usb::ResultFileNotFound());
+        *out=size;
+        R_SUCCEED();
+    }
+
+    Result Service::ResolveFileLocked(const char *path, volume::FileInfo *out, PackageRoute **route) {
+        *route = nullptr;
+        R_TRY(GetRawInfoLocked(path, out));
+        if (out->directory || out->size != sizeof(package_ref::Descriptor)) R_SUCCEED();
+        u8 id[16];
+        if (!package_ref::RegisteredId(path, id)) R_SUCCEED();
+        R_TRY(EnsurePackageCacheLocked());
+        auto &cache=*m_package_routes;
+        for (unsigned i=0; i<cache.count; ++i) {
+            auto &entry=cache.entries[i];
+            if (std::strcmp(entry.registered,path)) continue;
+            *route=&entry;
+            out->size=entry.descriptor.size;
+            R_SUCCEED();
+        }
+        package_ref::Descriptor descriptor{};
+        size_t count{};
+        R_TRY(ReadRawLocked(path, 0, &descriptor, sizeof(descriptor), &count));
+        R_UNLESS(count == sizeof(descriptor), usb::ResultFileNotFound());
+        if (std::memcmp(descriptor.magic, package_ref::Magic, 8)) R_SUCCEED();
+        R_UNLESS(package_ref::ValidDescriptor(descriptor, id), usb::ResultFileNotFound());
+        auto &entry=cache.entries[cache.next];
+        R_TRY(ValidatePackageLocked(entry,descriptor));
+        std::memcpy(entry.registered,path,sizeof(entry.registered));
+        cache.next=(cache.next+1)%util::size(cache.entries);
+        if (cache.count<util::size(cache.entries)) ++cache.count;
+        *route=&entry;
+        out->size=descriptor.size;
+        R_SUCCEED();
+    }
+
+    Result Service::PreviewPackageAtGeneration(const package_ref::Descriptor &descriptor, u64 offset, void *out,
+                                               size_t size, size_t *out_read, u64 generation) {
+        R_UNLESS(out_read && (!size || out) && size<=1_MB && package_ref::ValidDescriptor(descriptor,descriptor.content_id),
+                 usb::ResultInvalidParameter());
+        *out_read=0;
+        R_TRY(BeginSystemOperation());
+        ON_SCOPE_EXIT { EndSystemOperation(); };
+        std::scoped_lock lk(m_volume_mutex);
+        R_TRY(CheckMediaGenerationLocked(generation));
+        R_TRY(EnsurePackageCacheLocked());
+        auto &preview=m_package_routes->preview;
+        Result rc = ResultSuccess();
+        if (std::memcmp(&preview.descriptor,&descriptor,sizeof(descriptor))) rc=ValidatePackageLocked(preview,descriptor);
+        if (R_SUCCEEDED(rc)) rc=ReadPackageLocked(preview,offset,out,size,out_read);
+        CompleteIoLocked(rc);
+        R_RETURN(rc);
+    }
+
+    Result Service::CheckPackageWriteLocked(const char *path) {
+        u8 id[16];
+        if (!package_ref::RegisteredId(path, id)) R_SUCCEED();
+        volume::FileInfo physical{};
+        R_TRY(GetRawInfoLocked(path, &physical));
+        if (physical.directory || physical.size != sizeof(package_ref::Descriptor)) R_SUCCEED();
+        char magic[sizeof(package_ref::Magic)-1];
+        size_t got{};
+        R_TRY(ReadRawLocked(path, 0, magic, sizeof(magic), &got));
+        R_UNLESS(got == sizeof(magic), usb::ResultTransactionError());
+        R_UNLESS(std::memcmp(magic, package_ref::Magic, sizeof(magic)) != 0, usb::ResultOperationDenied());
+        R_SUCCEED();
+    }
+
+    Result Service::TranslateReadLocked(const char **path, u64 *offset, size_t *size, void *buffer, size_t *out_read, bool *handled) {
+        *handled=false;
+        u8 id[16];
+        if (!package_ref::RegisteredId(*path, id)) R_SUCCEED();
+        volume::FileInfo info{};
+        PackageRoute *route;
+        R_TRY(ResolveFileLocked(*path, &info, &route));
+        if (route) {
+            if (route->blocks || route->solid) {
+                *handled=true;
+                R_RETURN(ReadPackageLocked(*route,*offset,buffer,*size,out_read));
+            }
+            const auto &d=route->descriptor;
+            R_UNLESS(*offset <= d.size, usb::ResultInvalidParameter());
+            *size = static_cast<size_t>(std::min<u64>(*size, d.size - *offset));
+            *offset += d.offset;
+            *path = d.path;
+        }
+        R_SUCCEED();
+    }
+
+    Result Service::ResolveListedSizesLocked(const char *parent, volume::DirectoryEntryInfo *entries, size_t count) {
+        if (std::strlen(parent) != 20 || !package_ref::EqualAscii(parent, "/registered/000000", 18)) R_SUCCEED();
+        for (size_t i=0; i<count; ++i) {
+            auto &entry = entries[i];
+            if (entry.directory || entry.size != sizeof(package_ref::Descriptor) || std::strlen(entry.name) != 36) continue;
+            char path[package_ref::RegisteredPathLength+1];
+            util::SNPrintf(path, sizeof(path), "%s/%s", parent, entry.name);
+            volume::FileInfo info{};
+            PackageRoute *route;
+            const auto rc = ResolveFileLocked(path, &info, &route);
+            // A removed archive or invalid codec belongs to this one member.
+            // Propagate a real drive/generation error to the directory caller.
+            if (usb::ResultFileNotFound::Includes(rc) || usb::ResultGameImageUnsupported::Includes(rc)) {
+                entry.size=0;
+                continue;
+            }
+            R_TRY(rc);
+            entry.size = info.size;
+        }
+        R_SUCCEED();
     }
 
     Service::Service(bool read_only) : m_read_only(read_only) {
@@ -72,7 +339,8 @@ namespace ams::usb::storage {
         if (this->IsRunning()) {
             static_cast<void>(this->Stop());
         }
-        delete m_game_read_cache;m_game_read_cache=nullptr;
+        delete m_game_read_cache;
+        delete m_package_routes;
     }
 
     Result Service::BeginSystemOperation() {
@@ -115,6 +383,43 @@ namespace ams::usb::storage {
         // Do not touch active endpoints or cached filesystem objects here.
         // The watcher must not acknowledge until actual quiescence.
         m_power_cv.Broadcast();
+    }
+
+    Result Service::RestartAfterFailedSystemPower() {
+        // Only the PSC watcher calls this after FullAwake was acknowledged.
+        // The failed operation is never replayed. Revoke every old handle
+        // before allowing the owner worker to tear down and discover media.
+        std::scoped_lock volume_lk(m_volume_mutex);
+        {
+            std::scoped_lock state_lk(m_mutex);
+            std::scoped_lock power_lk(m_power_mutex);
+            R_UNLESS(m_running && !m_stop_requested && !m_resume_in_progress &&
+                m_power_gate.GetPhase() == sleep::Phase::Failed && m_power_gate.Active() == 0,
+                usb::ResultResourceBusy());
+        }
+        m_device.Quarantine();
+        m_writable_ready = false;
+        m_filesystem_type = FileSystemType::Unknown;
+        m_checkpoint_valid = false;
+        m_checkpoint_pending = false;
+        m_sleep_marker_armed = false;
+        ClearReadCachesLocked();
+        this->AdvanceMediaGeneration();
+        this->SetState(State::Starting, usb::ResultMediaChanged());
+        this->RequestReconnect();
+        {
+            std::scoped_lock state_lk(m_mutex);
+            std::scoped_lock power_lk(m_power_mutex);
+            // State changes are serialized on the PSC watcher; Stop may still
+            // cancel the reset. Never reopen a stopped or occupied gate.
+            R_UNLESS(m_running && !m_stop_requested && m_power_gate.GetPhase() == sleep::Phase::Failed &&
+                m_power_gate.Active() == 0, usb::ResultResourceBusy());
+            m_power_gate.Stop();
+            R_UNLESS(m_power_gate.Restart(), usb::ResultResourceBusy());
+            sleep_diagnostics::phase.store(static_cast<u32>(m_power_gate.GetPhase()));
+            m_power_cv.Broadcast();
+        }
+        R_SUCCEED();
     }
 
     Result Service::CaptureRetainedInterface(host::Interface *out, u64 deadline) {
@@ -173,7 +478,7 @@ namespace ams::usb::storage {
             R_TRY(m_writable_volume.WriteSleepMarker(m_sleep_marker, &m_sleep_marker_armed));
         }
         stage(diag::SyncDevice);
-        if (m_device.NeedsSystemSleepSync()) R_TRY(m_device.SynchronizeCacheForEject(deadline));
+        if (m_device.NeedsSystemSleepSync()) R_TRY(m_device.SynchronizeCacheForEject(deadline, preparing));
         stage(diag::VerifyMarker);
         if (m_sleep_marker_armed) R_TRY(VerifySleepMarker());
         stage(diag::ReadFingerprint);
@@ -186,7 +491,7 @@ namespace ams::usb::storage {
         if (!m_checkpoint_pending || IsSystemPowerPaused()) return;
         m_checkpoint_pending = false;
         m_checkpoint_valid = false;
-            if (m_game_read_cache) m_game_read_cache->Clear();
+            ClearReadCachesLocked();
         Status status{};
         if (R_FAILED(GetStatus(&status)) || status.state != State::Ready) return;
         {
@@ -243,7 +548,7 @@ namespace ams::usb::storage {
             m_sleep_had_media = m_device.IsInitialized();
             const bool checkpoint_valid = m_checkpoint_valid;
             m_checkpoint_valid = false;
-            if (m_game_read_cache) m_game_read_cache->Clear();
+            ClearReadCachesLocked();
             m_checkpoint_pending = false;
             sleep_diagnostics::prepare_stage.store(sleep_diagnostics::CheckVolume);
             sleep_diagnostics::checkpoint_used.store(0);
@@ -444,57 +749,6 @@ namespace ams::usb::storage {
         this->RequestReconnect();
     }
 
-    void Service::AllowFailedWakeRecovery() {
-        std::scoped_lock lk(m_power_mutex);
-        m_failed_wake_recovery_allowed = m_power_gate.GetPhase() == sleep::Phase::Failed;
-    }
-
-    void Service::DenyFailedWakeRecovery() {
-        std::scoped_lock lk(m_power_mutex);
-        m_failed_wake_recovery_allowed = false;
-    }
-
-    bool Service::IsRecoveredFromFailedWake() const {
-        std::scoped_lock lk(m_power_mutex);
-        return m_power_gate.GetPhase() == sleep::Phase::Awake && !m_resume_in_progress;
-    }
-
-    bool Service::TryRecoverFailedWake() {
-        /* A failed wake used to latch the gate for the whole boot, so the
-         * drive stayed unusable until reboot even after a replug. Once PSC
-         * reports FullAwake and nothing is admitted, discard the old device
-         * state and rediscover the drive exactly like a new hot-plug. The
-         * media generation advances, so handles opened before sleep fail
-         * instead of reaching a possibly different drive. */
-        const auto can_recover = [&]() {
-            return !m_stop_requested && m_running && m_failed_wake_recovery_allowed && !m_resume_in_progress &&
-                m_power_gate.GetPhase() == sleep::Phase::Failed && m_power_gate.Active() == 0;
-        };
-        {
-            std::scoped_lock lk(m_mutex);
-            std::scoped_lock power_lk(m_power_mutex);
-            if (!can_recover()) return false;
-        }
-        /* Lock order matches the rest of the service: volume, state, power. */
-        std::scoped_lock volume_lk(m_volume_mutex);
-        std::scoped_lock lk(m_mutex);
-        std::scoped_lock power_lk(m_power_mutex);
-        if (!can_recover()) return false;
-        m_device.Quarantine(); // Never flush pre-sleep dirty state into the rediscovered drive.
-        m_writable_ready = false;
-        m_checkpoint_valid = false;
-        m_checkpoint_pending = false;
-        if (!m_power_gate.Recover()) return false;
-        m_failed_wake_recovery_allowed = false;
-        if (!m_reconnect_requested) io_diagnostics::reconnect_requests.fetch_add(1, std::memory_order_relaxed);
-        m_reconnect_requested = true;
-        m_status.state = State::Starting;
-        m_status.writable = 0;
-        sleep_diagnostics::phase.store(static_cast<u32>(m_power_gate.GetPhase()));
-        m_power_cv.Broadcast();
-        return true;
-    }
-
     Result Service::ResumeSystemSleep() {
         R_TRY(ReserveSystemWake());
         {
@@ -581,13 +835,14 @@ namespace ams::usb::storage {
             R_UNLESS(m_power_gate.CompleteWake(), usb::ResultNotInitialized());
             if (attempted) {
                 m_device.SetWakeReadOnly(false);
+                command_health::media_ready.store(true);
                 m_writable_ready = true;
                 m_status.interface_id = m_device.GetInterfaceId();
                 sleep_diagnostics::rebind_successes.fetch_add(1);
                 sleep_diagnostics::rebind_stage.store(7);
             }
             m_checkpoint_valid = false;
-            if (m_game_read_cache) m_game_read_cache->Clear();
+            ClearReadCachesLocked();
             m_checkpoint_pending = m_sleep_had_media && m_writable_ready;
             sleep_diagnostics::last_result.store(0);
             m_power_cv.Broadcast();
@@ -707,22 +962,8 @@ namespace ams::usb::storage {
             startup_lock_wait.Finish();
             const startup_io_diagnostics::PhaseScope startup_work(NexusStartupIo_Metadata);
             { std::scoped_lock state_lk(m_mutex); R_UNLESS(!m_eject.Blocked(),usb::ResultResourceBusy()); }
-            if (m_writable_ready) {
-                result = m_writable_volume.GetFileInfo(path, out);
-            } else {
-                switch (m_filesystem_type) {
-                    case FileSystemType::Fat32:
-                        result = m_fat32_volume.GetFileInfo(path, out);
-                        break;
-                    case FileSystemType::ExFat:
-                        result = m_exfat_volume.GetFileInfo(path, out);
-                        break;
-                    case FileSystemType::Unknown:
-                        result = usb::ResultNotInitialized();
-                        break;
-                    AMS_UNREACHABLE_DEFAULT_CASE();
-                }
-            }
+            PackageRoute *route;
+            result = ResolveFileLocked(path, out, &route);
             this->CompleteIoLocked(result);
         }
         R_RETURN(result);
@@ -740,22 +981,9 @@ namespace ams::usb::storage {
             startup_lock_wait.Finish();
             volume_wait.Finish(ResultSuccess());
             { std::scoped_lock state_lk(m_mutex); R_UNLESS(!m_eject.Blocked(),usb::ResultResourceBusy()); }
-            if (m_writable_ready) {
-                result = m_writable_volume.ReadFile(path, offset, buffer, size, out_read);
-            } else {
-                switch (m_filesystem_type) {
-                    case FileSystemType::Fat32:
-                        result = m_fat32_volume.ReadFile(path, offset, buffer, size, out_read);
-                        break;
-                    case FileSystemType::ExFat:
-                        result = m_exfat_volume.ReadFile(path, offset, buffer, size, out_read);
-                        break;
-                    case FileSystemType::Unknown:
-                        result = usb::ResultNotInitialized();
-                        break;
-                    AMS_UNREACHABLE_DEFAULT_CASE();
-                }
-            }
+            bool handled;
+            result = TranslateReadLocked(&path, &offset, &size, buffer, out_read, &handled);
+            if (R_SUCCEEDED(result) && !handled) result = ReadRawLocked(path, offset, buffer, size, out_read);
             this->CompleteIoLocked(result);
         }
         R_RETURN(result);
@@ -788,6 +1016,7 @@ namespace ams::usb::storage {
                     AMS_UNREACHABLE_DEFAULT_CASE();
                 }
             }
+            if (R_SUCCEEDED(result)) result = ResolveListedSizesLocked(path, out, *out_count);
             this->CompleteIoLocked(result);
         }
         R_RETURN(result);
@@ -804,22 +1033,8 @@ namespace ams::usb::storage {
             startup_lock_wait.Finish();
             const startup_io_diagnostics::PhaseScope startup_work(NexusStartupIo_Metadata);
             R_TRY(this->CheckMediaGenerationLocked(media_generation));
-            if (m_writable_ready) {
-                result = m_writable_volume.GetFileInfo(path, out);
-            } else {
-                switch (m_filesystem_type) {
-                    case FileSystemType::Fat32:
-                        result = m_fat32_volume.GetFileInfo(path, out);
-                        break;
-                    case FileSystemType::ExFat:
-                        result = m_exfat_volume.GetFileInfo(path, out);
-                        break;
-                    case FileSystemType::Unknown:
-                        result = usb::ResultNotInitialized();
-                        break;
-                    AMS_UNREACHABLE_DEFAULT_CASE();
-                }
-            }
+            PackageRoute *route;
+            result = ResolveFileLocked(path, out, &route);
             this->CompleteIoLocked(result);
         }
         R_RETURN(result);
@@ -832,7 +1047,7 @@ namespace ams::usb::storage {
         R_TRY(CheckMediaGenerationLocked(media_generation));
         // The native read-only FAT32/exFAT readers already read through to disk.
         R_SUCCEED_IF(!m_writable_ready);
-        if (m_game_read_cache) m_game_read_cache->Clear();
+        ClearReadCachesLocked();
         const Result rc = m_writable_volume.InvalidateReadCache();
         CompleteIoLocked(rc);
         R_RETURN(rc);
@@ -852,7 +1067,11 @@ namespace ams::usb::storage {
             startup_lock_wait.Finish();
             volume_wait.Finish(ResultSuccess());
             R_TRY(this->CheckMediaGenerationLocked(media_generation));
-            *out_read=0;
+            *out_read = 0;
+            bool handled;
+            result = TranslateReadLocked(&path, &offset, &size, buffer, out_read, &handled);
+            if (R_FAILED(result) || handled) { CompleteIoLocked(result); R_RETURN(result); }
+            R_SUCCEED_IF(size == 0);
             if (use_game_cache && buffer && size && size<=game_read::Cache::ReadAheadBytes && m_writable_ready) {
                 if (!m_game_read_cache) m_game_read_cache=new (std::nothrow) game_read::Cache;
                 if (m_game_read_cache) {
@@ -874,22 +1093,7 @@ namespace ams::usb::storage {
                     }
                 }
             }
-            if (m_writable_ready) {
-                result = m_writable_volume.ReadFile(path, offset, buffer, size, out_read);
-            } else {
-                switch (m_filesystem_type) {
-                    case FileSystemType::Fat32:
-                        result = m_fat32_volume.ReadFile(path, offset, buffer, size, out_read);
-                        break;
-                    case FileSystemType::ExFat:
-                        result = m_exfat_volume.ReadFile(path, offset, buffer, size, out_read);
-                        break;
-                    case FileSystemType::Unknown:
-                        result = usb::ResultNotInitialized();
-                        break;
-                    AMS_UNREACHABLE_DEFAULT_CASE();
-                }
-            }
+            result = ReadRawLocked(path, offset, buffer, size, out_read);
             this->CompleteIoLocked(result);
         }
         R_RETURN(result);
@@ -922,6 +1126,7 @@ namespace ams::usb::storage {
                     AMS_UNREACHABLE_DEFAULT_CASE();
                 }
             }
+            if (R_SUCCEEDED(result)) result = ResolveListedSizesLocked(path, out, *out_count);
             this->CompleteIoLocked(result);
         }
         R_RETURN(result);
@@ -986,7 +1191,7 @@ namespace ams::usb::storage {
             result = this->CheckMediaGenerationLocked(media_generation);
             if (R_SUCCEEDED(result)) {
                 m_checkpoint_valid = false;
-            if (m_game_read_cache) m_game_read_cache->Clear();
+            ClearReadCachesLocked();
                 m_checkpoint_pending = false;
                 result = m_writable_ready ? m_writable_volume.CreateFile(path, size) : static_cast<Result>(usb::ResultOperationDenied());
             }
@@ -1007,9 +1212,10 @@ namespace ams::usb::storage {
             startup_lock_wait.Finish();
             const startup_io_diagnostics::PhaseScope startup_work(NexusStartupIo_Metadata);
             result = this->CheckMediaGenerationLocked(media_generation);
+            if (R_SUCCEEDED(result)) result = CheckPackageWriteLocked(path);
             if (R_SUCCEEDED(result)) {
                 m_checkpoint_valid = false;
-            if (m_game_read_cache) m_game_read_cache->Clear();
+            ClearReadCachesLocked();
                 m_checkpoint_pending = false;
                 result = m_writable_ready ? m_writable_volume.ResizeFile(path, size) : static_cast<Result>(usb::ResultOperationDenied());
             }
@@ -1032,7 +1238,7 @@ namespace ams::usb::storage {
             result = this->CheckMediaGenerationLocked(media_generation);
             if (R_SUCCEEDED(result)) {
                 m_checkpoint_valid = false;
-            if (m_game_read_cache) m_game_read_cache->Clear();
+            ClearReadCachesLocked();
                 m_checkpoint_pending = false;
                 result = m_writable_ready ? m_writable_volume.DeleteFile(path) : static_cast<Result>(usb::ResultOperationDenied());
             }
@@ -1055,7 +1261,7 @@ namespace ams::usb::storage {
             result = this->CheckMediaGenerationLocked(media_generation);
             if (R_SUCCEEDED(result)) {
                 m_checkpoint_valid = false;
-            if (m_game_read_cache) m_game_read_cache->Clear();
+            ClearReadCachesLocked();
                 m_checkpoint_pending = false;
                 result = m_writable_ready ? m_writable_volume.RenameFile(old_path, new_path) : static_cast<Result>(usb::ResultOperationDenied());
             }
@@ -1080,9 +1286,10 @@ namespace ams::usb::storage {
             startup_lock_wait.Finish();
             volume_wait.Finish(ResultSuccess());
             result = this->CheckMediaGenerationLocked(media_generation);
+            if (R_SUCCEEDED(result)) result = CheckPackageWriteLocked(path);
             if (R_SUCCEEDED(result)) {
                 m_checkpoint_valid = false;
-            if (m_game_read_cache) m_game_read_cache->Clear();
+            ClearReadCachesLocked();
                 m_checkpoint_pending = false;
                 result = m_writable_ready ? m_writable_volume.WriteFile(path, offset, buffer, size, out_written) : static_cast<Result>(usb::ResultOperationDenied());
             }
@@ -1105,7 +1312,7 @@ namespace ams::usb::storage {
             result = this->CheckMediaGenerationLocked(media_generation);
             if (R_SUCCEEDED(result)) {
                 m_checkpoint_valid = false;
-            if (m_game_read_cache) m_game_read_cache->Clear();
+            ClearReadCachesLocked();
                 m_checkpoint_pending = false;
                 result = m_writable_ready ? m_writable_volume.CreateDirectory(path) : static_cast<Result>(usb::ResultOperationDenied());
             }
@@ -1138,29 +1345,56 @@ namespace ams::usb::storage {
         return m_running;
     }
 
-    Result Service::AcquireEjectLease(u64 generation) {
+    Result Service::AcquireEjectLease(u64 generation, eject::OwnerLink &link, eject::Origin origin) {
         std::scoped_lock lk(m_mutex);
         R_UNLESS(!m_stop_requested && !m_reconnect_requested && m_status.state==State::Ready,
                  usb::ResultNotInitialized());
         R_UNLESS(m_eject.Acquire(generation),usb::ResultResourceBusy());
+        m_eject_owners.Add(link, origin, generation, os::GetSystemTick().ToTimeSpan().GetMilliSeconds());
         R_SUCCEED();
     }
-    void Service::ReleaseEjectLease(u64 generation) {
-        std::scoped_lock lk(m_mutex); m_eject.Release(generation);
+    void Service::ReleaseEjectLease(u64 generation, eject::OwnerLink &link) {
+        std::scoped_lock lk(m_mutex);
+        m_eject_owners.Remove(link);
+        m_eject.Release(generation);
+    }
+    void Service::SnapshotEjectOwners(eject::Attempt &attempt) const {
+        std::scoped_lock lk(m_mutex);
+        m_eject_owners.Snapshot(attempt, m_eject.Get());
     }
     eject::Status Service::GetEjectStatus() const {
         std::scoped_lock lk(m_mutex); return m_eject.Get();
     }
-    Result Service::RequestEject(u64 request,u64 generation) {
-        R_TRY(BeginSystemOperation());
+    Result Service::RequestEject(u64 request, u64 generation, eject::Attempt &attempt) {
+        const Result power = BeginSystemOperation();
+        if (R_FAILED(power)) {
+            attempt.check = "power_admission";
+            SnapshotEjectOwners(attempt);
+            R_RETURN(power);
+        }
         ON_SCOPE_EXIT { EndSystemOperation(); };
         // Do not wait behind any I/O or interrupt a transfer to satisfy eject.
         std::unique_lock volume_lock(m_volume_mutex,std::try_to_lock);
-        R_UNLESS(volume_lock.owns_lock(),usb::ResultResourceBusy());
         std::scoped_lock lk(m_mutex);
-        R_UNLESS(m_running && !m_stop_requested && !m_reconnect_requested && m_status.state==State::Ready,
-                 usb::ResultNotInitialized());
-        R_UNLESS(m_eject.Request(request,generation),usb::ResultResourceBusy());
+        m_eject_owners.Snapshot(attempt, m_eject.Get());
+        if (!volume_lock.owns_lock()) {
+            attempt.check = "volume_io_lock_held";
+            R_THROW(usb::ResultResourceBusy());
+        }
+        if (!m_running || m_stop_requested || m_reconnect_requested || m_status.state != State::Ready) {
+            if (!m_running) attempt.check = "storage_stopped";
+            else if (m_stop_requested) attempt.check = "storage_stopping";
+            else if (m_reconnect_requested) attempt.check = "storage_reconnecting";
+            else attempt.check = "storage_not_ready";
+            R_THROW(usb::ResultNotInitialized());
+        }
+        if (!m_eject.Request(request, generation)) {
+            if (!request) attempt.check = "invalid_request_id";
+            else if (m_eject.Blocked()) attempt.check = "eject_already_in_progress_or_finished";
+            else if (attempt.status.handles) attempt.check = "open_usb_handles";
+            else attempt.check = "media_generation_mismatch";
+            R_THROW(usb::ResultResourceBusy());
+        }
         // Gate closes atomically with lease admission. Existing handles refuse
         // the request; new opens and I/O cannot enter after this point.
         m_status.state=State::Mounting;
@@ -1292,11 +1526,15 @@ namespace ams::usb::storage {
             std::scoped_lock lk(m_mutex);
             if(!m_eject.Blocked()) return false;
             if(m_eject.Get().phase==eject::Phase::Failed) {
-                // Keep the failure visible to the eject panel briefly, then
-                // remount from scratch instead of blocking the drive until
-                // reboot. A partly finalized volume is never reused.
-                if(impl::UsbNowNs()-m_eject_failed_ns < EjectFailureHoldNs) return true;
-                m_eject.RecoverFromFailure();
+                // OQB: un expulsar fallido dejaba el USB bloqueado hasta reiniciar.
+                // Se deja ver el fallo unos segundos y se vuelve a montar desde cero
+                // (un volumen a medio cerrar no se reutiliza).
+                static u64 s_failed_seen_ns = 0;
+                const u64 now = impl::UsbNowNs();
+                if (!s_failed_seen_ns) s_failed_seen_ns = now;
+                if (now - s_failed_seen_ns < 5000000000ULL) return true;
+                s_failed_seen_ns = 0;
+                if (!m_eject.RecoverFromFailure()) return true;
                 if (!m_reconnect_requested) io_diagnostics::reconnect_requests.fetch_add(1, std::memory_order_relaxed);
                 m_reconnect_requested=true;
                 m_status.state=State::Starting;
@@ -1340,7 +1578,6 @@ namespace ams::usb::storage {
             if(R_FAILED(rc)) {
                 std::scoped_lock lk(m_mutex);
                 m_eject.Fail(rc.GetValue());m_status.state=State::Error;m_status.last_result=rc.GetValue();
-                m_eject_failed_ns=impl::UsbNowNs();
             }
             return R_SUCCEEDED(rc);
         };
@@ -1354,6 +1591,8 @@ namespace ams::usb::storage {
             if(m_writable_volume.IsInitialized()) R_TRY(m_writable_volume.Finalize());
             if(m_fat32_volume.IsInitialized()) R_TRY(m_fat32_volume.Finalize());
             if(m_exfat_volume.IsInitialized()) R_TRY(m_exfat_volume.Finalize());
+            delete m_package_routes;
+            m_package_routes=nullptr;
             m_writable_ready=false;m_filesystem_type=FileSystemType::Unknown;
             R_SUCCEED();
         })) return true;
@@ -1424,7 +1663,6 @@ namespace ams::usb::storage {
             const auto admission = BeginSystemOperation();
             if (R_FAILED(admission)) {
                 if (this->ShouldStop()) break;
-                if (this->TryRecoverFailedWake()) continue;
                 os::SleepThread(WorkerPollInterval); continue;
             }
             ON_SCOPE_EXIT { EndSystemOperation(); };
@@ -1823,7 +2061,7 @@ namespace ams::usb::storage {
             {
                 std::scoped_lock volume_lk(m_volume_mutex);
                 m_checkpoint_valid = false;
-            if (m_game_read_cache) m_game_read_cache->Clear();
+            ClearReadCachesLocked();
                 m_checkpoint_pending = m_writable_ready && !m_skip_checkpoint_on_next_mount;
                 m_skip_checkpoint_on_next_mount = false;
                 this->SetReady(selected_geometry, selected_inquiry, selected_partition, selected_filesystem_type, selected_partition_index, selected_partition_count, selected_interface_id, selected_lun, m_writable_ready);
@@ -1887,6 +2125,7 @@ namespace ams::usb::storage {
     void Service::SetReady(const mass_storage::Geometry &geometry, const mass_storage::InquiryData &inquiry, const volume::Partition &partition, FileSystemType filesystem_type, size_t partition_index, size_t partition_count, s32 interface_id, u8 lun, bool writable) {
         std::scoped_lock lk(m_mutex);
         m_status.state = State::Ready;
+        command_health::media_ready.store(true);
         m_status.last_result = ResultSuccess().GetValue();
         m_status.media_generation = m_media_generation;
         m_status.block_count = geometry.block_count;
@@ -1911,7 +2150,7 @@ namespace ams::usb::storage {
     }
 
     void Service::CompleteIoLocked(Result result) {
-        if (R_FAILED(result) && m_game_read_cache) m_game_read_cache->Clear();
+        if (R_FAILED(result)) ClearReadCachesLocked();
         std::scoped_lock lk(m_mutex);
         m_status.last_io_result = result.GetValue();
         if (!ShouldDisconnectAfterIo(result) || m_status.state != State::Ready) return;
@@ -1966,9 +2205,12 @@ namespace ams::usb::storage {
     }
 
     void Service::Disconnect() {
+        command_health::media_ready.store(false);
         std::scoped_lock lk(m_volume_mutex);
+        delete m_package_routes;
+        m_package_routes=nullptr;
         m_checkpoint_valid = false;
-            if (m_game_read_cache) m_game_read_cache->Clear();
+            ClearReadCachesLocked();
         m_checkpoint_pending = false;
         // Stop while parked must not flush dirty handles into a sleeping host.
         if (IsSystemPowerPaused()) m_device.Quarantine();
@@ -2020,9 +2262,7 @@ namespace ams::usb::storage {
     Result Service::ReserveSystemWake() { R_SUCCEED(); }
     Result Service::ResumeSystemSleep() { R_SUCCEED(); }
     void Service::FailSystemPower(Result) { }
-    void Service::AllowFailedWakeRecovery() { }
-    void Service::DenyFailedWakeRecovery() { }
-    bool Service::IsRecoveredFromFailedWake() const { return false; }
+    Result Service::RestartAfterFailedSystemPower() { R_THROW(usb::ResultNotInitialized()); }
     bool Service::IsSystemPowerPaused() const { return false; }
     bool Service::IsSystemPowerQuiescent() const { return true; }
 
@@ -2036,6 +2276,10 @@ namespace ams::usb::storage {
         R_UNLESS(out != nullptr, usb::ResultInvalidParameter());
         *out = 0;
         R_SUCCEED();
+    }
+
+    Result Service::PreviewPackageAtGeneration(const package_ref::Descriptor &, u64, void *, size_t, size_t *, u64) {
+        R_THROW(usb::ResultOperationDenied());
     }
 
     Result Service::GetFileInfo(const char *, volume::FileInfo *) {
@@ -2111,10 +2355,11 @@ namespace ams::usb::storage {
     }
 
     void Service::ThreadEntry(void *) { }
-    Result Service::AcquireEjectLease(u64) { R_THROW(usb::ResultOperationDenied()); }
-    void Service::ReleaseEjectLease(u64) { }
+    Result Service::AcquireEjectLease(u64, eject::OwnerLink &, eject::Origin) { R_THROW(usb::ResultOperationDenied()); }
+    void Service::ReleaseEjectLease(u64, eject::OwnerLink &) { }
+    void Service::SnapshotEjectOwners(eject::Attempt &) const { }
     eject::Status Service::GetEjectStatus() const { return {}; }
-    Result Service::RequestEject(u64,u64) { R_THROW(usb::ResultOperationDenied()); }
+    Result Service::RequestEject(u64,u64,eject::Attempt &attempt) { attempt.check = "unsupported_platform"; R_THROW(usb::ResultOperationDenied()); }
     Result Service::ResumeAfterEject() { R_THROW(usb::ResultOperationDenied()); }
     Result Service::ControlKeepAliveTest(NexusUsbKeepAliveStatus *, u64, const NexusUsbKeepAliveRequest &) { R_THROW(usb::ResultOperationDenied()); }
     Result Service::ControlWriteTransferTest(NexusUsbWriteTransferStatus *, u64, const NexusUsbWriteTransferRequest &) { R_THROW(usb::ResultOperationDenied()); }
@@ -2136,69 +2381,3 @@ namespace ams::usb::storage {
 }
 
 #endif
-
-namespace ams::usb::storage {
-
-    namespace {
-        constinit os::SdkMutex g_lease_tag_mutex;
-        struct LeaseTag { const void *lease; char tag[112]; };
-        constinit LeaseTag g_lease_tags[24]{};
-        constinit const void *g_hint_thread = nullptr;
-        constinit u32 g_hint_line = 0;
-        constinit const void *g_client_thread = nullptr;
-        constinit u64 g_client_program = 0;
-    }
-
-    void SetEjectLeaseClient(u64 program_id) {
-        std::scoped_lock lk(g_lease_tag_mutex);
-        g_client_thread = program_id ? static_cast<const void *>(os::GetCurrentThread()) : nullptr;
-        g_client_program = program_id;
-    }
-
-    void SetEjectLeaseHint(u32 line) {
-        std::scoped_lock lk(g_lease_tag_mutex);
-        g_hint_thread = line ? static_cast<const void *>(os::GetCurrentThread()) : nullptr;
-        g_hint_line = line;
-    }
-
-    void NoteEjectLease(const void *lease, const char *tag) {
-        std::scoped_lock lk(g_lease_tag_mutex);
-        for (auto &e : g_lease_tags) {
-            if (e.lease == nullptr) {
-                e.lease = lease;
-                const void *self = static_cast<const void *>(os::GetCurrentThread());
-                const u32 line = g_hint_thread == self ? g_hint_line : 0;
-                const u64 client = g_client_thread == self ? g_client_program : 0;
-                if (line && client) {
-                    util::SNPrintf(e.tag, sizeof(e.tag), "%s@L%u/c%016lX", tag ? tag : "?", line, client);
-                } else if (line) {
-                    util::SNPrintf(e.tag, sizeof(e.tag), "%s@L%u", tag ? tag : "?", line);
-                } else {
-                    util::Strlcpy(e.tag, tag ? tag : "?", sizeof(e.tag));
-                }
-                return;
-            }
-        }
-    }
-
-    void ForgetEjectLease(const void *lease) {
-        std::scoped_lock lk(g_lease_tag_mutex);
-        for (auto &e : g_lease_tags) if (e.lease == lease) { e = {}; return; }
-    }
-
-    size_t DescribeEjectLeases(char *out, size_t size) {
-        if (out == nullptr || size == 0) return 0;
-        out[0] = '\0';
-        std::scoped_lock lk(g_lease_tag_mutex);
-        size_t n = 0, used = 0;
-        for (const auto &e : g_lease_tags) {
-            if (e.lease == nullptr) continue;
-            ++n;
-            const int w = util::SNPrintf(out + used, size - used, used ? ",%s" : "%s", e.tag);
-            if (w <= 0 || static_cast<size_t>(w) >= size - used) break;
-            used += static_cast<size_t>(w);
-        }
-        return n;
-    }
-
-}

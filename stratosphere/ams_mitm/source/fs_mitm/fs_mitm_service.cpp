@@ -26,6 +26,7 @@
 #include "fsmitm_readonly_layered_filesystem.hpp"
 #include "fsmitm_domain_filesystem.hpp"
 #include "../usb_mitm/usbmitm_module.hpp"
+#include "../usb_mitm/usb_system_power.hpp"
 #include "../usb_mitm/usb_virtual_sd.hpp"
 #include "../usb_mitm/usb_startup_timing.hpp"
 #include "../usb_mitm/usb_romfs_mods.hpp"
@@ -56,6 +57,15 @@ namespace ams::mitm::fs {
                     std::addressof(generation), false);
             }
             return usb_storage::IsUsbContentLaunchPathEnabled();
+        }
+
+        // AM stays alive across sleep and can issue fresh content requests even
+        // with no USB disk. Forward those on the original FS session while USB
+        // is unavailable. Existing game objects retain their own wake handling.
+        bool ForwardNativeAmRequest(const sm::MitmProcessInfo &client) {
+            if (client.program_id != ncm::SystemProgramId::Am) return false;
+            if (usb_storage::system_power::IsBackgroundPaused() || usb_storage::system_power::HasFailed()) return true;
+            return !client.override_status.IsProgramSpecific() && !IsUsbContentByteRouteReady();
         }
 
         constexpr size_t NativeProgramIdentityCacheCapacity = 8;
@@ -292,6 +302,7 @@ namespace ams::mitm::fs {
     }
 
     Result FsMitmService::OpenFileSystemWithId(sf::Out<sf::SharedPointer<ams::fssrv::sf::IFileSystem>> out, const fssrv::sf::Path &path, ams::fs::ContentAttributes attributes, u64 raw_program_id, u32 _filesystem_type) {
+        R_UNLESS(!ForwardNativeAmRequest(m_client_info), sm::mitm::ResultShouldForwardToSession());
         const ncm::ProgramId program_id{raw_program_id};
         if (ncm::IsWebAppletId(m_client_info.program_id)
                 && _filesystem_type == FsFileSystemType_ContentManual) {
@@ -391,7 +402,7 @@ namespace ams::mitm::fs {
             const Result routed = [&]() -> Result {
                 std::shared_ptr<ams::fs::fsa::IFileSystem> base, domain;
                 ncm::ProgramId resolved{};
-                R_TRY(usb_storage::OpenUsbControlFileSystemByPath(&base, &resolved, path.str, program_id));
+                R_TRY(usb_storage::OpenUsbControlFileSystemByPath(&base, &resolved, path.str, program_id, m_client_info.process_id.value));
                 sf::cmif::DomainObjectId id{};
                 R_TRY(WrapUsbControlFileSystemForMitm(&domain, &id, std::move(base), m_forward_service, resolved));
                 auto object = MakeSharedFileSystem(std::move(domain), false, true);
@@ -456,10 +467,10 @@ namespace ams::mitm::fs {
             const Result usb_result = filesystem_route_ready
                 ? usb_storage::OpenUsbControlFileSystemByPath(
                     std::addressof(usb_control_fs), std::addressof(resolved_program_id),
-                    path.str, program_id)
+                    path.str, program_id, m_client_info.process_id.value)
                 : usb_storage::OpenUsbControlFileSystem(
                     std::addressof(usb_control_fs), std::addressof(resolved_program_id),
-                    path.str, program_id);
+                    path.str, program_id, m_client_info.process_id.value);
             usb_storage::RecordLaunchBoundaryTrace(usb::content::LoaderProbeStage::FsControlMountResult, resolved_program_id, static_cast<u8>(ncm::ContentType::Control), usb_result, path.str, static_cast<u8>(ncm::StorageId::None), static_cast<u8>(ncm::StorageId::Host));
             if (R_SUCCEEDED(usb_result)) {
                 std::shared_ptr<ams::fs::fsa::IFileSystem> domain_fs;
@@ -491,6 +502,7 @@ namespace ams::mitm::fs {
 
     Result FsMitmService::OpenDataFileSystemByProgramId(
         sf::Out<sf::SharedPointer<ams::fssrv::sf::IFileSystem>> out, ncm::ProgramId program_id) {
+        R_UNLESS(!ForwardNativeAmRequest(m_client_info), sm::mitm::ResultShouldForwardToSession());
         /* AM uses this path before PGL/Loader process creation. Preserve the
          * native answer whenever it exists; a mapped USB Program NCA is used
          * only for the exact stock PathNotFound observed on external titles. */
@@ -514,10 +526,7 @@ namespace ams::mitm::fs {
 
         const Result usb_result = [&]() -> Result {
             std::shared_ptr<ams::fs::IStorage> storage;
-            ams::usb::storage::SetEjectLeaseClient(m_client_info.program_id.value);
-            const Result romfs_result = usb_storage::OpenUsbProgramRomFs(std::addressof(storage), program_id);
-            ams::usb::storage::SetEjectLeaseClient(0);
-            R_TRY(romfs_result);
+            R_TRY(usb_storage::OpenUsbProgramRomFs(std::addressof(storage), program_id));
 
             std::shared_ptr<ams::fs::fsa::IFileSystem> program_fs;
             R_TRY(fssystem::GetFileSystemCreatorInterfaces()->rom_fs_creator->Create(
@@ -543,6 +552,7 @@ namespace ams::mitm::fs {
 
     Result FsMitmService::GetRightsIdAndKeyGenerationByPath(sf::Out<ams::fs::RightsId> out, sf::Out<u8> out_generation,
         const fssrv::sf::Path &path, ams::fs::ContentAttributes attributes) {
+        R_UNLESS(!ForwardNativeAmRequest(m_client_info), sm::mitm::ResultShouldForwardToSession());
         R_UNLESS(attributes == ams::fs::ContentAttributes_None, sm::mitm::ResultShouldForwardToSession());
 
         /* Shared forwarder NCAs make content ID alone ambiguous. Preserve the
@@ -581,6 +591,7 @@ namespace ams::mitm::fs {
     }
 
     Result FsMitmService::GetProgramId(sf::Out<ncm::ProgramId> out, const fssrv::sf::Path &path, ams::fs::ContentAttributes attributes) {
+        R_UNLESS(!ForwardNativeAmRequest(m_client_info), sm::mitm::ResultShouldForwardToSession());
         R_UNLESS(attributes == ams::fs::ContentAttributes_None, sm::mitm::ResultShouldForwardToSession());
 
         u64 stock_program_id{};
@@ -806,6 +817,7 @@ namespace ams::mitm::fs {
 
     Result FsMitmService::OpenDataStorageByProgramId(
         sf::Out<sf::SharedPointer<ams::fssrv::sf::IStorage>> out, ncm::ProgramId program_id) {
+        R_UNLESS(!ForwardNativeAmRequest(m_client_info), sm::mitm::ResultShouldForwardToSession());
         FsStorage stock_storage{};
         const Result stock_result = fsOpenDataStorageByProgramIdFwd(m_forward_service.get(),
             std::addressof(stock_storage), program_id.value);
@@ -815,7 +827,7 @@ namespace ams::mitm::fs {
         if (R_SUCCEEDED(stock_result)) {
             const sf::cmif::DomainObjectId object_id{serviceGetObjectId(std::addressof(stock_storage.s))};
             std::shared_ptr<ams::fs::IStorage> storage = std::make_shared<fs::RemoteStorage>(stock_storage);
-            /* Preserve fresh CNX's SD LayeredFS support in the unified native-
+            /* Preserve fresh Nexus's SD LayeredFS support in the unified native-
              * first/USB-fallback handler, without opening the native object twice. */
             if (m_client_info.override_status.IsProgramSpecific() && mitm::fs::HasSdRomfsContent(program_id)) {
                 storage = GetLayeredRomfsStorage(program_id, std::move(storage), true, nullptr);
@@ -830,9 +842,7 @@ namespace ams::mitm::fs {
         R_UNLESS(usb_storage::HasCachedUsbProgramPath(program_id), stock_result);
 
         std::shared_ptr<ams::fs::IStorage> storage;
-        ams::usb::storage::SetEjectLeaseClient(m_client_info.program_id.value);
         Result usb_result = usb_storage::OpenUsbProgramRomFs(std::addressof(storage), program_id);
-        ams::usb::storage::SetEjectLeaseClient(0);
         if (R_SUCCEEDED(usb_result)) {
             usb_result = PublishUsbStorageForMitm(out, std::move(storage), m_forward_service, program_id, 201);
         }
@@ -854,9 +864,7 @@ namespace ams::mitm::fs {
         if (usb_storage::HasUsbProcessContent(m_client_info.process_id.value, m_client_info.program_id)) {
             std::shared_ptr<ams::fs::IStorage> storage;
             usb_storage::LaunchPin pin;
-            ams::usb::storage::SetEjectLeaseClient(m_client_info.program_id.value);
             const Result result = usb_storage::OpenPinnedProcessRomFs(&storage, usb_mods ? nullptr : &pin, m_client_info.process_id.value, m_client_info.program_id);
-            ams::usb::storage::SetEjectLeaseClient(0);
             usb_storage::RecordLaunchBoundaryTrace(usb::content::LoaderProbeStage::FsCurrentStorageResult, m_client_info.program_id, 0, result, nullptr, static_cast<u8>(ncm::StorageId::Host), static_cast<u8>(ncm::StorageId::Host));
             R_TRY(result);
             if (usb_mods) {
@@ -954,10 +962,7 @@ namespace ams::mitm::fs {
             && usb_storage::HasUsbProcessContent(m_client_info.process_id.value, program_id)) {
             std::shared_ptr<ams::fs::IStorage> storage;
             usb_storage::LaunchPin pin;
-            ams::usb::storage::SetEjectLeaseClient(m_client_info.program_id.value);
-            const Result pinned_result = usb_storage::OpenPinnedProcessRomFs(&storage, usb_mods ? nullptr : &pin, m_client_info.process_id.value, program_id);
-            ams::usb::storage::SetEjectLeaseClient(0);
-            R_TRY(pinned_result);
+            R_TRY(usb_storage::OpenPinnedProcessRomFs(&storage, usb_mods ? nullptr : &pin, m_client_info.process_id.value, program_id));
             if (usb_mods) {
                 R_TRY(usb_storage::SnapshotUsbModBase(&storage));
                 storage=GetLayeredRomfsStorage(program_id,std::move(storage),true,std::move(usb_mods));
