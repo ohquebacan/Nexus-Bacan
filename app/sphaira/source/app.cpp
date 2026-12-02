@@ -1,4 +1,5 @@
 #include "nexus_traduccion.hpp"
+#include "nexus/localize.hpp"
 #include "ui/option_box.hpp"
 #include "ui/sidebar.hpp"
 #include "ui/popup_list.hpp"
@@ -10,7 +11,12 @@
 
 #include "app.hpp"
 #include "nexus/transfer.hpp"
+#include "nexus/wifi_link.hpp"
+#include "nexus/update.hpp"
+#include "ui/menus/extended_tools_menu.hpp"
+#include "nexus/hats.hpp"
 #include "nexus/lifecycle.hpp"
+#include "nexus/problem_reports.hpp"
 #include "nexus/usb_library_startup.hpp"
 #include "log.hpp"
 #include "ui/nvg_util.hpp"
@@ -25,6 +31,7 @@
 #include "nexus/startup_trace.hpp"
 #include "defines.hpp"
 #include "i18n.hpp"
+#include "nexus/languages.hpp"
 #include "ftpsrv_helper.hpp"
 #include "haze_helper.hpp"
 #include "web.hpp"
@@ -156,7 +163,7 @@ constexpr KeyboardState::MapEntry KEYBOARD_BUTTON_MAP[] = {
 };
 
 constexpr NszOption NSZ_COMPRESS_LEVEL_OPTIONS[] = {
-    { .value = 0, .name = "Level 0 (no compression)" },
+    { .value = 0, .name = "Level 0 (no compression)"_nx },
     { .value = 1, .name = "Level 1" },
     { .value = 2, .name = "Level 2" },
     { .value = 3, .name = "Level 3 (default)" },
@@ -168,7 +175,7 @@ constexpr NszOption NSZ_COMPRESS_LEVEL_OPTIONS[] = {
 };
 
 constexpr NszOption NSZ_COMPRESS_THREAD_OPTIONS[] = {
-    { .value = 0, .name = "0 (single threaded)" },
+    { .value = 0, .name = "0 (single threaded)"_nx },
     { .value = 1, .name = "1" },
     { .value = 2, .name = "2" },
     { .value = 3, .name = "3 (default)" },
@@ -277,6 +284,7 @@ void deko3d_error_cb(void* userData, const char* context, DkResult result, const
 
 void on_applet_focus_state(App* app) {
     nexus::lifecycle::SetForeground(appletGetFocusState() == AppletFocusState_InFocus);
+    nexus::power::Focus(appletGetFocusState() == AppletFocusState_InFocus);
     if(!nexus::lifecycle::CanPoll())nexusapp::CancelUsbLibraryStartupCheck();
     switch (appletGetFocusState()) {
         case AppletFocusState_InFocus:
@@ -351,6 +359,7 @@ void appplet_hook_calback(AppletHookType type, void *param) {
             break;
 
         case AppletHookType_OnExitRequest:
+            nexus::power::Stop();
             nexus::lifecycle::BeginShutdown();
             nexusapp::CancelUsbLibraryStartupCheck();
             nexus::startup::BeginShutdown();
@@ -359,6 +368,8 @@ void appplet_hook_calback(AppletHookType type, void *param) {
             break;
 
         case AppletHookType_OnResume:
+            nexus::reports::OnResume();
+            on_applet_focus_state(app);
             log_write("[APPLET] AppletHookType_OnResume\n");
             // App::Notify("AppletHookType_OnResume");
             break;
@@ -536,6 +547,12 @@ void App::Loop() {
     m_delta_time = 1.0;
 
     while (!m_quit && appletMainLoop()) {
+        if (m_reload_language) {
+            m_reload_language = false;
+            m_widgets.clear(); // Menu destructors join their background readers.
+            on_i18n_change();
+            Push<ui::menu::main::MainMenu>();
+        }
         nexus::transfer::Poll();
         if (m_widgets.empty()) {
             m_quit = true;
@@ -715,6 +732,10 @@ void App::NotifyFlashLed() {
 
 Result App::PushErrorBox(Result rc, const std::string& message) {
     if (R_FAILED(rc)) {
+        if (nexus::hats::OfferFirmwareRecovery(rc, message)) {
+            log_write("[ERROR] USB firmware compatibility: 0x%X %s\n", R_VALUE(rc), message.c_str());
+            return rc;
+        }
         App::Push<ui::ErrorBox>(rc, message);
     }
     return rc;
@@ -915,7 +936,7 @@ void App::SetLogEnable(bool enable) {
 }
 
 void App::SetReplaceHbmenuEnable(bool enable) {
-    if(enable) App::Notify("Nexus Manager keeps your existing homebrew menu unchanged.");
+    if(enable) App::Notify("Nexus Manager keeps your existing homebrew menu unchanged."_nx);
     return;
 
     if (App::GetReplaceHbmenuEnable() != enable) {
@@ -1069,18 +1090,12 @@ void App::SetFtpEnable(bool enable) {
 }
 
 void App::SetLanguage(long index) {
+    if (!nexus::languages::ValidSetting(index)) index = 0;
     if (App::GetLanguage() != index) {
         g_app->m_language.Set(index);
-        on_i18n_change();
-
-        App::Push<ui::OptionBox>(
-            "Restart Nexus Manager?"_i18n,
-            "Back"_i18n, "Restart"_i18n, 1, [](auto op_index){
-                if (op_index && *op_index) {
-                    App::ExitRestart();
-                }
-            }
-        );
+        // Defer until the next frame: never destroy a menu from its callback.
+        // Rebuilding the UI works for both the installed NSP and the NRO.
+        g_app->m_reload_language = true;
     }
 }
 
@@ -1257,6 +1272,15 @@ void App::Poll() {
 }
 
 void App::Update() {
+    if(!App::IsApplet() && nexus::lifecycle::CanPoll()){
+        nexus::wifi::Poll();
+        if(m_widgets.back()->accepts_paired_connection && !m_widgets.back()->ShouldPop() &&
+           nexus::transfer::Active()==nexus::transfer::Mode::Off && nexus::wifi::WantsLibrary()){
+            nexus::updates::StopStartupCheck();
+            App::Push<ui::menu::extended::Menu>(ui::menu::extended::Mode::Transfer,true,true);
+            return;
+        }
+    }
     const bool has_wake_input = m_controller.m_kdown || m_touch_info.is_touching || m_touch_info.is_clicked;
     if (has_wake_input && App::IsScreenToggleEnabled() && App::IsScreenDisabled()) {
         App::SetScreenDisabled(false);
@@ -1645,6 +1669,7 @@ Result App::GetEmmcSize(s64* free, s64* total) {
 
 App::App(const char* argv0) {
     nexus::lifecycle::SetForeground(appletGetFocusState() == AppletFocusState_InFocus);
+    nexus::power::Focus(appletGetFocusState() == AppletFocusState_InFocus);
     // boost mode is enabled in userAppInit().
     ON_SCOPE_EXIT(App::SetBoostMode(false));
     SCOPED_TIMESTAMP("App Constructor");
@@ -1939,7 +1964,12 @@ App::App(const char* argv0) {
         auto extended_font = nvgCreateFontMem(this->vg, "Extended", (unsigned char*)font_extended.address, font_extended.size, 0);
         nvgAddFallbackFontId(this->vg, standard_font, extended_font);
 
-
+        int progress_bold=-1;
+        if(R_SUCCEEDED(romfsInit())){
+            progress_bold=nvgCreateFont(this->vg,"ProgressBold","romfs:/fonts/DejaVuSans-Bold.ttf");
+            romfsExit();
+        }
+        if(progress_bold>=0){nvgAddFallbackFontId(this->vg,progress_bold,standard_font);nvgAddFallbackFontId(this->vg,progress_bold,extended_font);}
         constexpr PlSharedFontType lang_font[] = {
             PlSharedFontType_ChineseSimplified,
             PlSharedFontType_ExtChineseSimplified,
@@ -1953,6 +1983,7 @@ App::App(const char* argv0) {
                 std::snprintf(name, sizeof(name), "Lang_%u", font_lang.type);
                 auto lang_font = nvgCreateFontMem(this->vg, name, (unsigned char*)font_lang.address, font_lang.size, 0);
                 nvgAddFallbackFontId(this->vg, standard_font, lang_font);
+                if(progress_bold>=0)nvgAddFallbackFontId(this->vg,progress_bold,lang_font);
             } else {
                 log_write("failed plGetSharedFontByType(%d)\n", type);
             }
@@ -2085,6 +2116,7 @@ void App::ShowEnableInstallPromptOption(option::OptionBool& option, bool& enable
 }
 
 App::~App() {
+    nexus::power::Stop();
     m_quit = true; // no completion callback may start new work during teardown
     nexusapp::StopUsbLibraryStartupCheck();
     // boost mode is disabled in userAppExit().

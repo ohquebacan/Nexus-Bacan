@@ -1,4 +1,6 @@
+#include "nexus/localize.hpp"
 #include "haze_helper.hpp"
+#include "nexus/transfer_policy.hpp"
 
 #include "app.hpp"
 #include "fs.hpp"
@@ -151,9 +153,9 @@ struct FsProxy final : FsProxyBase {
     using Dir = fs::Dir;
     using DirEntry = FsDirectoryEntry;
 
-    FsProxy(std::unique_ptr<fs::Fs>&& fs, const char* name, const char* display_name)
+    FsProxy(std::unique_ptr<fs::Fs>&& fs, const char* name, const char* display_name,bool protect_install_cache=false)
     : FsProxyBase{name, display_name}
-    , m_fs{std::forward<decltype(fs)>(fs)} {
+    , m_fs{std::forward<decltype(fs)>(fs)},m_protect_install_cache(protect_install_cache) {
     }
 
     ~FsProxy() {
@@ -293,21 +295,25 @@ struct FsProxy final : FsProxyBase {
     }
 
     Result CreateFile(const char* path, s64 size) override {
+        R_UNLESS(CanMutate(path),MAKERESULT(Module_Libnx,LibnxError_BadInput));
         log_write("[HAZE] CreateFile(%s)\n", path);
         return m_fs->CreateFile(FixPath(path), 0, 0);
     }
 
     Result DeleteFile(const char* path) override {
+        R_UNLESS(CanMutate(path),MAKERESULT(Module_Libnx,LibnxError_BadInput));
         log_write("[HAZE] DeleteFile(%s)\n", path);
         return m_fs->DeleteFile(FixPath(path));
     }
 
     Result RenameFile(const char *old_path, const char *new_path) override {
+        R_UNLESS(CanMutate(old_path)&&CanMutate(new_path),MAKERESULT(Module_Libnx,LibnxError_BadInput));
         log_write("[HAZE] RenameFile(%s -> %s)\n", old_path, new_path);
         return m_fs->RenameFile(FixPath(old_path), FixPath(new_path));
     }
 
     Result OpenFile(const char *path, haze::FileOpenMode mode, haze::File *out_file) override {
+        R_UNLESS(mode!=haze::FileOpenMode_WRITE||CanMutate(path),MAKERESULT(Module_Libnx,LibnxError_BadInput));
         log_write("[HAZE] OpenFile(%s)\n", path);
 
         u32 flags = FsOpenMode_Read;
@@ -357,14 +363,17 @@ struct FsProxy final : FsProxyBase {
     }
 
     Result CreateDirectory(const char* path) override {
+        R_UNLESS(CanMutate(path),MAKERESULT(Module_Libnx,LibnxError_BadInput));
         return m_fs->CreateDirectory(FixPath(path));
     }
 
     Result DeleteDirectoryRecursively(const char* path) override {
+        R_UNLESS(CanMutate(path),MAKERESULT(Module_Libnx,LibnxError_BadInput));
         return m_fs->DeleteDirectoryRecursively(FixPath(path));
     }
 
     Result RenameDirectory(const char *old_path, const char *new_path) override {
+        R_UNLESS(CanMutate(old_path)&&CanMutate(new_path),MAKERESULT(Module_Libnx,LibnxError_BadInput));
         return m_fs->RenameDirectory(FixPath(old_path), FixPath(new_path));
     }
 
@@ -409,6 +418,10 @@ struct FsProxy final : FsProxyBase {
 
 private:
     std::unique_ptr<fs::Fs> m_fs{};
+    const bool m_protect_install_cache;
+    bool CanMutate(const char* path) const {
+        return !m_protect_install_cache||nexus::transfer::SdMutationAllowed("sdmc:"+std::string(FixPath(path)));
+    }
 };
 
 struct FsProxyVfs : FsProxyBase {
@@ -1019,7 +1032,7 @@ std::shared_ptr<haze::FileSystemProxyImpl> MakeNexusSdProxy() {
     if (!fsdevGetDeviceFileSystem("sdmc:")) {
         return {};
     }
-    return std::make_shared<FsProxy>(std::make_unique<fs::FsNativeSd>(), "", "1 - SD Card");
+    return std::make_shared<FsProxy>(std::make_unique<fs::FsNativeSd>(), "", "1 - SD Card"_nx);
 }
 
 bool Init(const haze::FsEntries* extensions) {
@@ -1034,14 +1047,14 @@ bool Init(const haze::FsEntries* extensions) {
     g_fs_entries.clear();
     g_install_fs.reset();
     // add default mount of the sd card.
-    g_fs_entries.emplace_back(std::make_shared<FsProxy>(std::make_unique<fs::FsNativeSd>(), "", "microSD card"));
+    g_fs_entries.emplace_back(std::make_shared<FsProxy>(std::make_unique<fs::FsNativeSd>(), "", "microSD card"_nx,extensions!=nullptr));
 
     if (!extensions && App::GetApp()->m_mtp_show_album.Get()) {
-        g_fs_entries.emplace_back(std::make_shared<FsProxy>(std::make_unique<fs::FsNativeImage>(FsImageDirectoryId_Sd), "Album", "Album (Image SD)"));
+        g_fs_entries.emplace_back(std::make_shared<FsProxy>(std::make_unique<fs::FsNativeImage>(FsImageDirectoryId_Sd), "Album", "Album (Image SD)"_nx));
     }
 
     if (!extensions && App::GetApp()->m_mtp_show_content_sd.Get()) {
-        g_fs_entries.emplace_back(std::make_shared<FsProxy>(std::make_unique<fs::FsNativeContentStorage>(FsContentStorageId_SdCard), "ContentsM", "Contents (microSD card)"));
+        g_fs_entries.emplace_back(std::make_shared<FsProxy>(std::make_unique<fs::FsNativeContentStorage>(FsContentStorageId_SdCard), "ContentsM", "Contents (microSD card)"_nx));
     }
 
     if (!extensions && App::GetApp()->m_mtp_show_content_system.Get()) {
@@ -1053,7 +1066,7 @@ bool Init(const haze::FsEntries* extensions) {
     }
 
     if (extensions || App::GetApp()->m_mtp_show_games.Get()) {
-        g_fs_entries.emplace_back(std::make_shared<FsProxy>(std::make_unique<fs::FsStdio>(true, "games:/"), "Games", "Games"));
+        g_fs_entries.emplace_back(std::make_shared<FsProxy>(std::make_unique<fs::FsStdio>(true, "games:/"), "Games"_nx, "Games"_nx));
     }
 
     if (!extensions && App::GetApp()->m_mtp_show_install.Get()) {
@@ -1066,12 +1079,12 @@ bool Init(const haze::FsEntries* extensions) {
     }
 
     if (!extensions && App::GetApp()->m_mtp_show_speedtest.Get()) {
-        g_fs_entries.emplace_back(std::make_shared<FsDevNullProxy>("DevNull", "DevNull (Speed Test)"));
+        g_fs_entries.emplace_back(std::make_shared<FsDevNullProxy>("DevNull", "DevNull (Speed Test)"_nx));
     }
 
     if (extensions) g_fs_entries.insert(g_fs_entries.end(), extensions->begin(), extensions->end());
     g_should_exit = false;
-    if (!haze::Initialize(haze_callback, g_fs_entries, App::GetApp()->m_mtp_vid.Get(), App::GetApp()->m_mtp_pid.Get(), extensions ? "Nexus Manager/" APP_VERSION : "Sphaira/" APP_VERSION)) {
+    if (!haze::Initialize(haze_callback, g_fs_entries, App::GetApp()->m_mtp_vid.Get(), App::GetApp()->m_mtp_pid.Get(), extensions ? "Nexus Manager/"_nx APP_VERSION : "Sphaira/" APP_VERSION)) {
         g_fs_entries.clear();
         g_install_fs.reset();
         return false;

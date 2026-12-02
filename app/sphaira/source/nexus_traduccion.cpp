@@ -196,7 +196,9 @@ void Iniciar() {
     g_cache.clear();
     nvgTranslateHook = nullptr;
 
-    const std::string idioma = i18n::GetLanguageCode();
+    // Las tablas son por idioma base: «es-419» y «es» usan la misma; «en-US», la de «en».
+    std::string idioma = i18n::GetLanguageCode();
+    if (const auto guion = idioma.find('-'); guion != std::string::npos && idioma.compare(0, 2, "zh") != 0) idioma.resize(guion);
     const std::string ruta = "romfs:/i18n/nexus_bacan_" + idioma + ".tsv";
     // El romfs de la app se monta solo mientras se lee (igual que los temas).
     const bool montado = R_SUCCEEDED(romfsInit());
@@ -226,6 +228,15 @@ void Iniciar() {
     std::fclose(f);
     if (montado) romfsExit();
     if (!g_exactas.empty() || !g_plantillas.empty() || !g_fragmentos.empty()) nvgTranslateHook = Traducir;
+}
+
+bool Tiene(std::string_view en) {
+    if (g_exactas.empty() && g_plantillas.empty()) return false;
+    const std::string k(en);
+    if (g_exactas.count(k)) return true;
+    std::string tr;
+    for (const auto& t : g_plantillas) if (Aplicar(t, k, tr)) return true;
+    return false;
 }
 
 } // namespace sphaira::traduccion

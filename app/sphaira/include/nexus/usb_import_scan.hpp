@@ -18,14 +18,30 @@ struct UsbImportTitle {
     // otra versión (por ejemplo, un USB que viene de otra consola).
     bool otra_version{};u32 version_en_consola{};
     bool app_en_consola{};   // la consola tiene registrado este juego (cualquier parte, en cualquier lugar)
+    bool needs_home_import{}; // Verified USB item lacks a current-system record or has an available original ticket.
 };
 struct UsbImportScan {
     u64 generation{};
     std::vector<UsbImportTitle> titles;
     size_t nca_files{},unreadable_ncas{},ignored_meta{};
+    // Content whose on-drive metadata could not establish ownership. Keep
+    // identities so deletion can consult the installed database without
+    // treating an unreadable unrelated file as permission to delete anything.
+    std::vector<NcmContentId> unresolved_ownership;
     bool complete{};
     std::string detail;
 };
+struct UsbImportArtwork {
+    std::string name;
+    std::vector<u8> icon;
+};
+using UsbImportFamily=std::vector<const UsbImportTitle*>;
+UsbImportArtwork ReadUsbImportArtwork(u64 generation,const UsbImportFamily&,const std::atomic_bool* cancel=nullptr);
+// Nexus Bacán: ID, nombre e ícono de un NSP o XCI del USB, leídos de su NCA de
+// control sin instalar nada. Vacío si no se pudo (archivo incompleto, NSZ, etc.).
+struct UsbPackageArtwork { u64 application{}; std::string name; std::vector<u8> icon; };
+UsbPackageArtwork ReadUsbPackageArtwork(u64 generation,const std::string& path,const std::atomic_bool* cancel=nullptr);
+void ShowUsbImportGame(ui::ProgressBox*,u64 generation,const UsbImportFamily&);
 struct UsbLibrarySummary {
     size_t affected_games{},repairable_games{},blocked_games{},missing_ticket_games{},selected_items{};
 };
@@ -42,7 +58,8 @@ UsbLibrarySummary SummarizeUsbLibrary(const UsbImportScan&);
 // Background callers supply cancellation and names=false: no UI or shared
 // title-name cache is accessed. The caller must stop/join before mutations.
 Result ScanUsbImports(ui::ProgressBox*,UsbImportScan&,u64 expected_generation=0,
-    const std::atomic_bool* cancel=nullptr,bool names=true);
+    const std::atomic_bool* cancel=nullptr,bool names=true,bool ownership_only=false);
+bool HeaderType(u8 content_type,u8 header_type);
 std::string CanonicalUsbContentPath(const NcmContentId&);
 const char* UsbImportStatusText(UsbImportStatus);
 std::string UsbImportPreview(const UsbImportScan&);

@@ -1,3 +1,4 @@
+#include "nexus/localize.hpp"
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "app.hpp"
 #include "nexus_traduccion.hpp"
@@ -60,6 +61,7 @@ public:
 };
 std::unique_ptr<StoragePoller> poller;
 unsigned users{};
+int nexus_logo{};
 void StorageCard(NVGcontext* vg,float x,const char* name,bool valid,u64 free,u64 total,const char* unavailable,NVGcolor accent){
     // Nexus Bacán: tarjeta plana; nombre en tenue, espacio libre grande y la barra del uso.
     violet::Card(vg,{x,18,198,70},false,true);
@@ -96,10 +98,16 @@ auto MenuBase::GetPolledData(bool refresh)->PolledData {
     return poller->Get(); // no filesystem/USB IPC on the draw thread
 }
 MenuBase::MenuBase(const std::string& title,u32 flags):m_title(title),m_flags(flags){
-    if(!users++)poller=std::make_unique<StoragePoller>();
+    if(!users++){
+        poller=std::make_unique<StoragePoller>();
+        if(R_SUCCEEDED(romfsInit())){
+            nexus_logo=nvgCreateImage(App::GetVg(),"romfs:/theme/nexus-logo.jpg",0);
+            romfsExit();
+        }
+    }
     SetPos(30,100,1220,540);SetAction(Button::START,Action{App::Exit});
 }
-MenuBase::~MenuBase(){if(!--users)poller.reset();}
+MenuBase::~MenuBase(){if(!--users){poller.reset();if(nexus_logo>0)nvgDeleteImage(App::GetVg(),nexus_logo);nexus_logo=0;}}
 void MenuBase::OnFocusGained(){Widget::OnFocusGained();if(poller)poller->Pause(false);}
 void MenuBase::OnFocusLost(){Widget::OnFocusLost();if(poller)poller->Pause(true);}
 void MenuBase::Update(Controller* controller,TouchInfo* touch){Widget::Update(controller,touch);}

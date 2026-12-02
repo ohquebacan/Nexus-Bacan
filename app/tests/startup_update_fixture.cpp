@@ -12,6 +12,7 @@
 #include <type_traits>
 #include <vector>
 using Result=unsigned;using u32=unsigned;using curl_off_t=long long;
+constexpr const char* operator""_nx(const char* text,size_t){return text;}
 #define R_TRY(expr) do{const auto fixture_result=(expr);if(fixture_result)return fixture_result;}while(false)
 #define R_UNLESS(expr,rc) do{if(!(expr))return (rc);}while(false)
 #define R_SUCCEED() return 0
@@ -31,7 +32,7 @@ std::atomic_uint socket_opens{},socket_closes{},curl_closes{},thread_creates{},t
 std::vector<long> timeouts;
 }
 namespace sphaira::ui {
-struct ProgressBox {bool ShouldExit(){assert(false);return false;}void UpdateTransfer(curl_off_t,curl_off_t){assert(false);}};
+struct ProgressBox {bool ShouldExit(){assert(false);return false;}void UpdateTransferBytes(curl_off_t,curl_off_t){assert(false);}};
 }
 struct Thread {void(*function)(void*){};void* arg{};std::thread worker;bool created{};};
 namespace sphaira::utils {
@@ -104,6 +105,8 @@ CURLcode curl_easy_perform(CURL* h){
     assert(h->peer==1&&h->host==2&&h->protocol==CURLPROTO_HTTPS&&!h->follow&&h->signal==1);
     assert(h->ca=="romfs:/certs/cacert.pem"&&h->connect>0&&h->connect<=3000&&h->timeout>0&&h->timeout<=8000);
     assert(mock::sockets&&mock::curl&&mock::romfs);const auto call=++mock::requests;
+    if(call==1)assert(h->url==nexus::updates::ReleaseApi);
+    else assert(call==2 && mock::scenario=="redirect" && h->url=="https://objects.githubusercontent.com/asset");
     mock::timeouts.push_back(h->timeout);mock::performing=true;ON_SCOPE_EXIT(mock::performing=false);
     if(mock::scenario=="cancel"){
         while(!h->progress(h->request,0,0,0,0))std::this_thread::sleep_for(std::chrono::milliseconds(2));return CURLE_FAILED;

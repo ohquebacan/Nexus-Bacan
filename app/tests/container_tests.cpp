@@ -3,6 +3,7 @@
 // Fixtures contain no actual game content, keys or tickets.
 #include "yati/container/nsp.hpp"
 #include "yati/container/xci.hpp"
+#include "yati/container/direct_xci.hpp"
 #include "nexus/package.hpp"
 #include "defines.hpp"
 #include <algorithm>
@@ -17,18 +18,21 @@ using Bytes=std::vector<u8>;
 struct Memory final : source::Base {
     Bytes bytes;
     s64 short_at{-1},zero_at{-1},error_at{-1};
-    bool shorted{},failed{},outside{};
+    bool shorted{},failed{},outside{},forward_only{};
+    s64 cursor{};
+    bool IsStream() const override {return forward_only;}
     std::vector<std::pair<s64,s64>> reads;
     explicit Memory(Bytes b):bytes(std::move(b)){}
     Result Read(void* dst,s64 off,s64 size,u64* got) override {
         *got=0;
         reads.emplace_back(off,size);
-        if(failed||off==error_at)return 99;
+        if(failed||off==error_at || (forward_only && off<cursor))return 99;
         if(off<0 || size<0 || static_cast<u64>(off)>bytes.size()) {outside=true;return 98;}
         u64 count=std::min<u64>(size,bytes.size()-off);
         if(off==zero_at)count=0;
         if(off==short_at && count) {--count;shorted=true;}
         if(count)std::memcpy(dst,bytes.data()+off,count);
+        cursor=off+count;
         *got=count;
         return 0;
     }
@@ -92,7 +96,7 @@ int main() {
             assert(Classify("/Games/Test."+e)==kind);
         }
     }
-    for(const auto* bad:{"","a.nsp.bak","a.xc0","a.ns0","a.nsp.00","a.nro","a.nca",
+    for(const auto* bad:{"","a.nsp.bak","a.xc1","a.xci.01","a.ns0","a.nsp.00","a.nro","a.nca",
         "a.zip","a.rar","a.7z","a.msp","folder.xci/file","a.nsp/","a.nsp\\b"})assert(!Supported(bad));
     for(bool compressed:{false,true}) {
         for(std::size_t off:{0xf000,0x10000}) {
@@ -111,6 +115,80 @@ int main() {
         assert(!p.GetCollections(out) && out.size()==2);
         assert(ParseNsp(m.bytes,-1)==0 && ParseXci(XciFixture(compressed),-1)==0);
     }
+    for(const size_t root:{0xf000,0x10000})for(bool stream:{false,true}){
+        auto b=Cartridge(Hfs({{"secure",Secure(true)}}),root);
+        Put(b,0x100,u32(0x44414548));
+        Put(b,0x130,u64(0x20000)); // stale HEAD copied from the original XCI
+        Put(b,root+24,(Get<u64>(b,root+24)+511)&~u64(511));
+        Memory m(b);m.forward_only=stream;
+        Xci p(&m,m.bytes.size(),true);Collections entries;
+        assert(!p.GetCollections(entries) && entries.size()==3);
+        b.pop_back();
+        Memory short_file(b);short_file.forward_only=stream;
+        assert(Xci(&short_file,b.size(),true).GetCollections(entries)==Result_XciInvalidHeader);
+    }
+    {
+        Memory m(XciFixture(true));Collections original;
+        assert(!Xci(&m,m.bytes.size(),true).GetCollections(original));
+        auto expanded=original;expanded[1].name="program.nca";
+        Bytes output;s64 length{};
+        auto hash=[](u8* out,const void* src,size_t n){std::memset(out,n?*static_cast<const u8*>(src):0,32);};
+        assert(!BuildDirectXci(m,original,expanded,output,length,hash));
+        assert(std::memcmp(output.data()+0x100,"HEAD",4)==0);
+        assert(Get<u64>(output,0x118)==u64(length/512-1));
+        for(auto& part:original){
+            output.insert(output.end(),m.bytes.begin()+part.offset,m.bytes.begin()+part.offset+part.size);
+            output.resize(output.size()+XciPadding(part.size),0);
+        }
+        assert(s64(output.size())==length);
+        Memory converted(std::move(output));Collections found;
+        assert(!Xci(&converted,length).GetCollections(found) && found.size()==expanded.size());
+        for(size_t i=0;i<found.size();++i){
+            assert(found[i].name==expanded[i].name && found[i].size==expanded[i].size && found[i].offset%512==0);
+            assert(!std::memcmp(converted.bytes.data()+found[i].offset,m.bytes.data()+original[i].offset,found[i].size));
+        }
+    }
+    for (bool stream : {false, true}) {
+        auto table = Hfs({{"program.ncz", {}}});
+        auto partition = Hfs({{"program.ncz", Bytes(512 - table.size(), 0x42)}});
+        assert(partition.size() == 512);
+        auto full_sector = Cartridge(Hfs({{"secure", partition}}));
+        Put(full_sector, 0xf000 + 24, u64(1024));
+        Collections entries;
+        Memory valid(full_sector); valid.forward_only = stream;
+        assert(!Xci(&valid, full_sector.size(), true).GetCollections(entries));
+        assert(entries.size() == 1 && entries[0].offset + entries[0].size == s64(full_sector.size()));
+        Memory plain(full_sector); plain.forward_only = stream;
+        assert(Xci(&plain, full_sector.size()).GetCollections(entries) == Result_XciInvalidHeader);
+        full_sector.pop_back();
+        Memory short_file(full_sector); short_file.forward_only = stream;
+        assert(Xci(&short_file, full_sector.size(), true).GetCollections(entries) == Result_XciInvalidHeader);
+    }
+    for (bool stream : {false, true}) {
+        // One physical member ends exactly at the last sector specified in HEAD.
+        auto member_header=Hfs({{"game.nca",{}}});
+        auto secure=Hfs({{"game.nca",Bytes(512-member_header.size(),0x42)}});
+        auto root=Hfs({{"secure",secure}});
+        const auto root_size=root.size()-secure.size();
+        root.insert(root.begin()+root_size,512-root_size,0);
+        Put(root,8,Get<u32>(root,8)+u32(512-root_size));
+        Put(root,24,u64(secure.size()+512));
+        auto image=Cartridge(root);
+        std::memcpy(image.data()+0x100,"HEAD",4);
+        Put(image,0x118,u64(image.size()/512-1)); Put(image,0x130,u64(0xf000)); Put(image,0x138,u64(512));
+        auto parse=[&](const Bytes& data){
+            Memory m(data);m.forward_only=stream;Collections entries;
+            return Xci(&m,data.size()).GetCollections(entries);
+        };
+        assert(parse(image)==0);
+        auto prefixed=Bytes(0x1000,0);prefixed.insert(prefixed.end(),image.begin(),image.end());
+        assert(parse(prefixed)==0);
+        auto invalid=image;Put(invalid,0x118,u64(image.size()/512));
+        assert(parse(invalid)==Result_XciInvalidHeader);
+        invalid=image;Put(invalid,0xf200+24,u64(secure.size()-member_header.size()+1));
+        assert(parse(invalid)==Result_XciInvalidHeader);
+        image.pop_back();assert(parse(image)==Result_XciInvalidHeader);
+    }
     { // GetRoot still supports callers needing all partitions.
         Memory m(Cartridge(Hfs({{"secure",Secure()},{"update",Hfs({})}})));
         Xci p(&m,m.bytes.size());Xci::Root out{};
@@ -119,6 +197,22 @@ int main() {
     }
     assert(ParseXci(Cartridge(Hfs({{"normal",Secure()}})))==Result_XciSecurePartitionNotFound);
     assert(ParseXci(Cartridge(Hfs({{"secure",Secure()},{"secure",Secure()}})))==Result_XciInvalidHeader);
+    static_assert(Classify("/Games/Old.XC0")==Kind::Xci);
+    static_assert(Classify("/Games/Old.xci.00")==Kind::Xci);
+    for(const std::size_t prefix:{0,0x1000})for(const std::size_t root:{0x4000,0xf000,0x18000}) {
+        auto b=XciFixture(false,prefix+root);
+        Put(b,prefix+0x100,u32(0x44414548));
+        Put(b,prefix+0x130,u64(root));Put(b,prefix+0x138,u64(0x100));
+        // Cart capacity may exceed the trimmed file; referenced bytes may not.
+        Put(b,prefix+0x118,u64(128ULL*1024*1024*1024));
+        assert(ParseXci(b)==0 && ParseXci(b,-1)==0);
+        for(const u64 invalid:{0ULL,0x100ULL,0xffffffffffffffffULL}) {
+            auto bad=b;Put(bad,prefix+0x130,invalid);assert(ParseXci(bad)!=0);
+        }
+        auto bad=b;Put(bad,prefix+0x138,u64(b.size()));assert(ParseXci(bad)!=0);
+        bad=b;Put(bad,prefix+0x138,u64(16));assert(ParseXci(bad)!=0);
+        bad=b;Put(bad,prefix+root,u32(0));assert(ParseXci(bad)!=0);
+    }
     const auto original=XciFixture();
     for(auto length:{std::size_t(0),std::size_t(0xefff),std::size_t(0xf007),original.size()-1}) {
         auto b=original;b.resize(length);assert(ParseXci(b)!=0);

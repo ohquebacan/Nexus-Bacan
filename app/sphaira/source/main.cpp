@@ -1,7 +1,9 @@
+#include "nexus/localize.hpp"
 #include <switch.h>
 #include <memory>
 #include "app.hpp"
 #include "nexus/transfer.hpp"
+#include "nexus/wifi_link.hpp"
 #include "log.hpp"
 #include "owo.hpp"
 #include "ui/menus/main_menu.hpp"
@@ -32,7 +34,7 @@ int main(int argc, char** argv) {
     nexus::startup::Event("app-constructor", "end");
     if (const u64 failure = nexus::startup::FailureInfo()) {
         char text[96]{};
-        snprintf(text, sizeof(text), "Startup log unavailable: step %u, code 0x%08X",
+        snprintf(text, sizeof(text), "Startup log unavailable: step %u, code 0x%08X"_nx,
             static_cast<unsigned>(failure >> 32), static_cast<unsigned>(failure));
         sphaira::App::Notify(text);
     }
@@ -42,8 +44,10 @@ int main(int argc, char** argv) {
     nexus::startup::Event("app-loop", "begin");
     nexusWatchdogDisarm(); // no automatic timeout while the user can start writes
     app->Loop();
+    nexus::power::Stop();
     nexus::updates::StopStartupCheck();
     nexus::transfer::Stop();
+    nexus::wifi::Shutdown();
     nexus::lifecycle::BeginShutdown();
     nexus::startup::BeginShutdown();
     nexusWatchdogArm(30ULL*1000*1000*1000); // protected operations inhibit exit
@@ -83,6 +87,7 @@ void userAppInit(void) {
 }
 
 void userAppExit(void) {
+    nexus::power::Stop();
     nexus::lifecycle::BeginShutdown();
     nexus::startup::BeginShutdown();
     nexus::startup::Event("user-app-exit", "begin");

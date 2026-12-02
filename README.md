@@ -2,19 +2,45 @@
 
 Nexus Manager is the Switch app for managing games across SD and USB storage. It provides game installation and moves, USB library import and repair, a file manager, network installation over SMB/NFS, and app updates.
 
-This repository contains the 0.2.7 application source, assets, vendored dependencies, build scripts and tests. The latest repair changes handle unrelated homebrew entries while checking a USB game's base, update and DLC.
+This repository contains the 0.2.73 application source, assets, dependencies, build scripts and tests. The Switch app checks for NSP and NRO updates on the [Nexus Manager release feed](https://github.com/TechRepairs4U/Nexus-Manager/releases/latest).
+
+## Changes in 0.2.73
+
+When a paired PC sends a game, the Switch shows its name, transfer speed and progress. With desktop Manager 0.1.40, you can also see which file is transferring in a queue, such as file 2 of 50. Direct Play shows when Manager is checking a file already on USB and when it has finished.
+
+In Save backups, select a game and player to view the files inside the save and their sizes. You can back up and restore saves from the Switch or a paired computer.
+
+## Changes in 0.2.70
+
+Direct Play can receive the next part of a Wi-Fi transfer while writing the previous part to USB. Manager also recognises all three Nexus HATS NX3 packs when importing a PC library. If a trimmed XCI already copied to USB failed to appear on HOME, update to NX3, restart through Hekate, then open Install Games → Direct NSP Link and link its folder again.
+
+## Changes in 0.2.69
+
+Fixed an error that stopped some trimmed XCI games from installing or opening in Direct Play. Manager now reads these files as they are and still checks that all the game data fits inside the image. Pair with Nexus Manager for PC 0.1.35 for Direct Play over Wi-Fi.
+
+## Changes in 0.2.68
+
+Pair with Nexus Manager for PC 0.1.34 to identify sysmodules and browse the contents folders on SD or USB. This version also fixes reading some complete XCZ packages and adds more options for managing games and files over Wi-Fi.
+
+Help building, testing and improving Nexus is welcome. Private report service settings are configured separately for deployment.
 
 ## Getting started
 
 - [Build instructions](BUILDING.md)
-- [Contributing](CONTRIBUTING.md) — help building the app, testing it and improving the interface is welcome.
+- [Contributing](CONTRIBUTING.md) - help building the app, testing it and improving the interface is welcome.
 - [App downloads](https://github.com/TechRepairs4U/Nexus-Manager/releases)
 - [Nexus Atmosphere source](https://github.com/TR4UNEXUS/Nexus-Atmosphere)
 - [USB firmware integration](https://github.com/TR4UNEXUS/Nexus-USB-Firmware)
 
-The app source is in `app/`. Most Nexus features are in `app/sphaira/source/nexus`; the interface is under `app/sphaira/source/ui`. `app/tests` contains host tests for storage operations, library recovery, networking, updates and layout. SDK source is under `dependencies/`; compiled SDK libraries are generated locally.
+The application is in `app/`. Most Nexus features are under `app/sphaira/source/nexus`; the interface is under `app/sphaira/source/ui`. Host tests are in `app/tests`. SDK source is under `dependencies/`; compiled SDK libraries are generated locally. Generic catalogue-signing and report-receiver tools are in `app/tools/repair-catalog` and `app/tools/report-server`.
 
-USB features require matching Nexus firmware. The app uses the shared firmware service so two raw USB drivers do not try to own the same drive. The updater continues to use the existing Manager release repository; this source repository is for development.
+USB features require matching Nexus firmware. Manager uses the shared firmware service so two raw USB drivers do not try to own the same drive. The updater uses the existing Manager release repository; this repository is for development.
+
+## Support Nexus
+
+If Nexus has been useful to you, consider [buying me a coffee](https://www.buymeacoffee.com/TechRepairs4u). Your support gives me more time to build new features and test fixes. Thanks for supporting my work!
+
+<a href="https://www.buymeacoffee.com/TechRepairs4u"><img src="https://cdn.buymeacoffee.com/buttons/v2/default-yellow.png" alt="Buy Me a Coffee" width="217" height="60"></a>
 
 ## Credits and licence
 

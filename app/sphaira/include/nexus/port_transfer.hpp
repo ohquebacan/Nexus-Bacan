@@ -10,6 +10,7 @@ Result PreparePortTransfer(ui::ProgressBox*,const Game&,bool move,nexus::port::P
 bool PortProtegido(const std::string& nro,std::string& motivo);
 // Por debajo de esto un «port» casi seguro es una app o herramienta.
 inline constexpr std::uint64_t PortMinimoBytes=64ull*1024*1024;
+Result InspectPortFiles(ui::ProgressBox*,nexus::port::Plan&,std::string& detail);
 Result TransferPort(ui::ProgressBox*,const nexus::port::Plan&,nexus::port::Report&);
 std::string PortTransferPreview(const nexus::port::Plan&);
 }

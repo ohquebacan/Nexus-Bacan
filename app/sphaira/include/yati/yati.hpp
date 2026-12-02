@@ -19,6 +19,8 @@
 #include "nexus/install_diagnostics.hpp"
 #include "nexus/completion.hpp"
 
+namespace nexus { class Client; }
+
 namespace sphaira::yati {
 
 struct Config {
@@ -79,6 +81,15 @@ struct ConfigOverride {
     // NAS installs may finish with size/header checks after streamed source
     // hashing and acknowledged writes. Other installs/imports keep readback.
     bool quick_usb_final_verify{};
+    bool cartridge_members{}; // Some secure partitions use plain content IDs for metadata.
+    bool use_package_hashes{}; // Ordinary NSZ installs may carry an older content manifest.
+    // Explicit job-local mode: verify every required existing USB NCA before
+    // tickets or routing are published. Never create missing game content.
+    bool reuse_existing_usb_only{};
+    // A pinned, local, read-only USB package. Enabling this mode never extracts an NCA.
+    std::string linked_usb_package;
+    u64 linked_usb_package_size{};
+    bool quick_link{}; // User chose bounded checks for raw game-folder packages.
     nexusapp::InstallReceipt* receipt{};
     // Optional caller-owned output; never accessed by worker threads.
     nexus::install::Diagnostic* diagnostic{};
@@ -121,12 +132,22 @@ struct ExistingUsbRecord {
 };
 // Read-only physical USB header/size/full-hash verification; no NCM routing,
 // placeholder creation, ticket import, registration or filesystem writes.
-Result VerifyExistingUsbRecord(ui::ProgressBox*,u64 generation,const ExistingUsbRecord&);
+Result VerifyExistingUsbRecord(ui::ProgressBox*,u64 generation,const ExistingUsbRecord&,bool quick_pc_import);
 // Coordinator must persist original indexes, raw NCM and NS records before
 // calling. Publishes existing bytes without copying/deleting NCAs. Does not
 // update AVM or HOME badges: those belong after coordinator commit.
 Result PublishExistingUsbRecord(ui::ProgressBox*,u64 generation,const ExistingUsbRecord&,
-    u32 latest_version,nexus::install::Diagnostic* diagnostic=nullptr);
+    u32 latest_version,bool quick_pc_import,nexus::install::Diagnostic* diagnostic=nullptr);
+
+// Readers share a generation-pinned USB client for the whole selection.
+struct LinkedPackageSource {
+    source::Base* reader;
+    std::string path;
+    u64 size;
+};
+Result PrepareGameFolderNsp(ui::ProgressBox*,nexus::Client&,u64 generation,const LinkedPackageSource&,
+                            const std::string& destination,const LinkedPackageSource* existing,std::string& detail,bool quick_link=false);
+Result LinkUsbPackageSet(ui::ProgressBox*,const std::vector<LinkedPackageSource>&,const ConfigOverride&,u64 expected_application);
 
 Result InstallFromFile(ui::ProgressBox* pbox, fs::Fs* fs, const fs::FsPath& path, const ConfigOverride& override = {});
 Result InstallFromSource(ui::ProgressBox* pbox, source::Base* source, const fs::FsPath& path, const ConfigOverride& override = {}, s64 source_size = -1);

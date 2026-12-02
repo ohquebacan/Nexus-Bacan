@@ -34,7 +34,13 @@ void SidebarEntryBase::Draw(NVGcontext* vg, Theme* theme, const Vec4& root_pos, 
 
         const auto& info = IsEnabled() ? m_info : m_depends_info;
 
-        if (!info.empty()) {
+        if (m_inline_description) return;
+        if (!info.empty() && root_pos.w>=1000.f) {
+            nvgSave(vg);nvgIntersectScissor(vg,root_pos.x+30,606,root_pos.w-60,28);
+            m_scolling_info_title.Draw(vg,true,root_pos.x+30,612,root_pos.w-60,16,
+                NVG_ALIGN_LEFT|NVG_ALIGN_TOP,theme->GetColour(ThemeEntryID_TEXT),info);
+            nvgRestore(vg);
+        } else if (!info.empty()) {
             // reset clip here as the box will draw oob.
             nvgSave(vg);
             nvgScissor(vg, 0, 0, SCREEN_WIDTH, SCREEN_HEIGHT);
@@ -101,7 +107,11 @@ void SidebarEntryBase::DrawEntry(NVGcontext* vg, Theme* theme, const std::string
     // Entries without a value use the full row. Long translated labels remain
     // clipped to the sidebar and scroll while focused.
     if (right.empty()) {
-        m_scolling_title.Draw(vg, HasFocus(), label_x, ypos, content_width, font_size,
+        const auto& description = IsEnabled() ? m_info : m_depends_info;
+        const bool two_lines = m_inline_description && !description.empty();
+        if (two_lines) m_scolling_info_title.Draw(vg, HasFocus(), label_x, ypos + 14.f, content_width, 16.f,
+            NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, theme->GetColour(ThemeEntryID_TEXT), description);
+        m_scolling_title.Draw(vg, HasFocus(), label_x, ypos - (two_lines ? 10.f : 0.f), content_width, font_size,
             NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE, theme->GetColour(colour_id), left);
         return;
     }

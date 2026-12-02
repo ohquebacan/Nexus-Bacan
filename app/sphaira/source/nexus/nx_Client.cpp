@@ -1,7 +1,12 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include <nexus/nx_Client.hpp>
+#include "defines.hpp"
+#include "nexus/package_reference.hpp"
+#include "nexus/package_playback.hpp"
+#include "nexus/transfer_policy.hpp"
 #include "nexus/port_transfer_core.hpp"
 #include "nexus/file_manager_core.hpp"
+#include "nexus/prepared_usb_path.hpp"
 #include <nexus/startup_trace.hpp>
 #include <nexus/vsd_policy.hpp>
 #include <nexus/bootstrap.h>
@@ -14,6 +19,7 @@
 #include <sys/stat.h>
 
 namespace nexus {
+static_assert(offsetof(Status, reserved) == 3 && offsetof(Status, generation) == 8);
 namespace {
 Result OpenNativeSd(NcmContentStorage &s) {
     return serviceDispatch(ncmGetServiceSession(), 65030, .out_num_objects = 1, .out_objects = &s.s);
@@ -52,7 +58,15 @@ Result CheckUsbFirmware() {
     const auto rc=serviceDispatch(ncmGetServiceSession(),registration::CapabilitiesCommand,
         .buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_Out},.buffers={{&caps,sizeof(caps)}});
     if(R_FAILED(rc)){Log("P3-firmware-preflight-missing",rc);return rc;}
-    if(!registration::Compatible(caps)){Log("P3-firmware-preflight-incompatible",Invalid);return Invalid;}
+    if(!registration::Compatible(caps)){
+        // Numeric capabilities explain mixed/older firmware without collecting
+        // configuration paths, credentials or game content.
+        Log("firmware-cap-magic",0,caps.magic);Log("firmware-cap-abi",0,caps.abi);
+        Log("firmware-cap-titles",0,caps.titles);Log("firmware-cap-content",0,caps.content);
+        Log("firmware-cap-features",0,caps.features);Log("firmware-cap-reserved",0,caps.reserved);
+        Log("P3-firmware-preflight-incompatible",registration::FirmwareUpdateRequired);
+        return registration::FirmwareUpdateRequired;
+    }
     return 0;
 }
 Result EnsureUsbContentRegistered(u64 generation,const NcmContentId& id,s64 expected_size) {
@@ -71,17 +85,6 @@ Result EnsureUsbContentRegistered(u64 generation,const NcmContentId& id,s64 expe
     rc=client.Check(generation);
     if(R_FAILED(rc))Log("P2-ensure-generation-after",rc,generation);
     return rc;
-}
-void Log(const char *phase, Result rc, u64 value) {
-    // Phase/result only: no tickets, title keys, tokens, source URLs or payloads.
-    mkdir("sdmc:/switch/nexusmanager", 0777);
-    const char *path = "sdmc:/switch/nexusmanager/nexus.log";
-    struct stat st{};
-    const bool rotate = stat(path, &st) == 0 && st.st_size > 1024 * 1024;
-    if(FILE *f = fopen(path, rotate ? "w" : "a")) {
-        fprintf(f, "NM1 %s rc=0x%08X value=%llu\n", phase, static_cast<unsigned>(rc), static_cast<unsigned long long>(value));
-        fclose(f);
-    }
 }
 Provider Detect(Result &rc) {
     startup::Event("usb-service-detect", "begin");
@@ -127,6 +130,16 @@ Result Client::VirtualSdStatus(NexusVsdStatus &status) {
     startup::Event("usb-vsd-query", "end", rc, status.flags);
     if(R_FAILED(rc))return rc;
     return status.magic==NEXUS_VSD_MAGIC && status.version==NEXUS_VSD_VERSION ? 0 : Unavailable;
+}
+Result Client::ReportSnapshot(std::string& snapshot) {
+    snapshot.clear();Status current{};const auto queried=Query(current);if(R_FAILED(queried))return queried;
+    std::array<char,8192> data{};
+    const auto rc=serviceDispatch(&service,65040,.buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_Out},.buffers={{data.data(),data.size()}});
+    if(R_FAILED(rc))return rc;
+    const auto end=std::find(data.begin(),data.end(),char{});if(end==data.end())return Invalid;
+    const std::string_view text(data.data(),static_cast<size_t>(end-data.begin()));
+    if(!text.starts_with("usb_live_snapshot_version=1\n"))return Invalid;
+    snapshot.assign(text);return 0;
 }
 Result Client::ArmVirtualSd(u64 generation,const std::string &physical_nro) {
     nexus_vsd::Profile profile{};
@@ -261,6 +274,49 @@ Result Client::CreateDirectory(u64 generation,const std::string& path) {
         .buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_In},
         .buffers={{path.c_str(),path.size()+1}});
 }
+Result Client::PreviewPackage(u64 generation,const package_reference::Descriptor& descriptor,u64 offset,void* data,size_t size) {
+    R_UNLESS(serviceIsActive(&service) && generation && data && size && size<=1024*1024 && size<=UINT64_MAX-offset,Invalid);
+    Io in{offset,generation};u64 actual{};
+    R_TRY(serviceDispatchInOut(&service,92,in,actual,
+        .buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_In,SfBufferAttr_HipcMapAlias|SfBufferAttr_Out},
+        .buffers={{descriptor.data(),descriptor.size()},{data,size}}));
+    R_UNLESS(actual==size,Invalid);return 0;
+}
+Result Client::CreatePackageReference(u64 generation,const std::string& path,const NcmContentId& id,
+    const std::string& package,u64 package_size,u64 offset,u64 size,package_reference::Encoding encoding) {
+    Status status{};R_TRY(Query(status));
+    R_UNLESS(package_playback::Check(status,generation,encoding==package_reference::Encoding::Indexed)
+             ==package_playback::Support::Ready,Unavailable);
+    R_UNLESS(encoding!=package_reference::Encoding::Sidecar || (status.reserved&package_reference::SidecarCapability),Unavailable);
+    package_reference::Descriptor bytes{};
+    R_UNLESS(RegisteredFilePath(path) && package_reference::Encode(package,package_size,offset,size,&id,encoding,bytes),Invalid);
+    R_TRY(CheckUsbMutationAllowed());
+    const std::string shard=path.substr(0,path.find_last_of('/'));
+    for(const auto& directory:{std::string("/registered"),shard}) {
+        Info info{};auto rc=Stat(generation,directory,info);
+        if(rc==MAKERESULT(140,205) || rc==MAKERESULT(2,1)) {
+            // Another installer may have created the same shard concurrently.
+            const auto created=CreateDirectory(generation,directory);
+            rc=Stat(generation,directory,info);
+            if(R_FAILED(rc) && R_FAILED(created))return created;
+        }
+        R_TRY(rc);R_UNLESS(info.directory,Invalid);
+    }
+    u64 nonce{};randomGet(&nonce,sizeof(nonce));
+    char temp_name[40];snprintf(temp_name,sizeof(temp_name),"/.nexus-link-%016llx.tmp",static_cast<unsigned long long>(nonce));
+    const auto temp=shard+temp_name;
+    R_TRY(CreateFile(generation,temp,bytes.size()));
+    bool owned=true;
+    ON_SCOPE_EXIT(if(owned && R_SUCCEEDED(Check(generation))) {
+        serviceDispatchIn(&service,12,generation,.buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_In},
+            .buffers={{temp.c_str(),temp.size()+1}});
+    });
+    R_TRY(Write(generation,temp,0,bytes.data(),bytes.size()));R_TRY(Flush(generation));
+    std::array<u8,512> check{};u64 actual{};
+    R_TRY(Read(generation,temp,0,check.data(),check.size(),actual));R_UNLESS(actual==check.size() && check==bytes,Invalid);
+    // FAT rename fails if the final file already exists. Do not replace an unowned content file.
+    R_TRY(RenameNew(generation,temp,path));owned=false;return Flush(generation);
+}
 Result Client::DeleteDumpTemporary(u64 generation,const std::string& path) {
     constexpr std::string_view root="/dumps/NSP/";
     if(!VolumePathValid(path) || !path.starts_with(root))return Invalid;
@@ -269,6 +325,19 @@ Result Client::DeleteDumpTemporary(u64 generation,const std::string& path) {
     if(leaf.size()<=12 || !leaf.ends_with(".nsp.partial") || leaf.find('/')!=leaf.npos)return Invalid;
     auto rc=CheckUsbMutationAllowed();if(R_FAILED(rc))return rc;
     rc=Check(generation);if(R_FAILED(rc))return rc;
+    return serviceDispatchIn(&service,12,generation,
+        .buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_In},
+        .buffers={{path.c_str(),path.size()+1}});
+}
+Result Client::DeletePreparedTemporary(u64 generation,const std::string& path) {
+    std::string_view id;
+    std::uint64_t pid{};
+    R_UNLESS(prepared_paths::Parse(path,id,pid),Invalid);
+    R_TRY(CheckUsbMutationAllowed());
+    R_TRY(Check(generation));
+    Info info{};
+    R_TRY(Stat(generation,path,info));
+    R_UNLESS(!info.directory,Invalid);
     return serviceDispatchIn(&service,12,generation,
         .buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_In},
         .buffers={{path.c_str(),path.size()+1}});
@@ -324,6 +393,9 @@ Result Destination::Open(NcmContentStorage &storage) {
             rc = serviceDispatchIn(ncmGetServiceSession(),65031,generation,
                 .out_num_objects=1,.out_objects=&storage.s);
             Log("usb-pinned-open-T1",rc,generation);
+            // Legacy firmware uses SD-not-present for a revoked USB route.
+            // Keep that raw result in the log, but explain the USB destination.
+            if(rc==MAKERESULT(2,2001))rc=MAKERESULT(140,208);
         }
         if(R_SUCCEEDED(rc)) rc = Probe(storage);
         if(R_SUCCEEDED(rc)) Log("usb-transfer-bytes",0,client.TransferLimit());
@@ -335,6 +407,16 @@ Result Destination::Open(NcmContentStorage &storage) {
         End();
     } else active = true;
     return rc;
+}
+Result Client::DeleteInstallTemporary(u64 generation,const std::string& path,u64 expected_size) {
+    if(!transfer::TemporaryInstallPath(path)||!expected_size)return Invalid;
+    auto rc=CheckUsbMutationAllowed();if(R_FAILED(rc))return rc;
+    rc=Check(generation);if(R_FAILED(rc))return rc;
+    Info info{};rc=Stat(generation,path,info);if(R_FAILED(rc))return rc;
+    if(info.directory||info.size!=expected_size)return Invalid;
+    return serviceDispatchIn(&service,12,generation,
+        .buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_In},
+        .buffers={{path.c_str(),path.size()+1}});
 }
 Result Client::DeletePortFile(u64 generation,const std::string& path,u64 expected_size) {
     if(!nexus::port::Safe(path))return Invalid;
@@ -374,25 +456,29 @@ Result Client::DeleteRegistered(u64 generation,const std::string& path,u64 expec
 Result Destination::Probe(NcmContentStorage &storage) {
     NcmPlaceHolderId ph{};
     auto rc = ncmContentStorageGeneratePlaceHolderId(&storage, &ph);
+    if(R_FAILED(rc))Log("usb-probe-generate-id",rc,generation);
     if(R_FAILED(rc)) return rc;
     NcmContentId id{};
     memcpy(&id, &ph, sizeof(id));
     rc = ncmContentStorageCreatePlaceHolder(&storage, &id, &ph, 32);
+    if(R_FAILED(rc))Log("usb-probe-create",rc,generation);
     if(R_FAILED(rc)) return rc; // Never delete an ID we did not create.
     std::array<u8,32> expected{}, actual{};
     randomGet(expected.data(), expected.size());
     char common[FS_MAX_PATH]{};
     std::string path;
     rc = ncmContentStorageWritePlaceHolder(&storage, &ph, 0, expected.data(), expected.size());
-    if(R_SUCCEEDED(rc)) rc = ncmContentStorageGetPlaceHolderPath(&storage, common, sizeof(common), &ph);
+    if(R_FAILED(rc))Log("usb-probe-write",rc,generation);
+    if(R_SUCCEEDED(rc)) {rc = ncmContentStorageGetPlaceHolderPath(&storage, common, sizeof(common), &ph);if(R_FAILED(rc))Log("usb-probe-path",rc,generation);}
     if(R_SUCCEEDED(rc) && !ContentPath(common, true, path)) rc = Invalid;
     u64 got = 0;
-    if(R_SUCCEEDED(rc)) rc = client.Read(generation, path, 0, actual.data(), actual.size(), got);
-    if(R_SUCCEEDED(rc) && (got != actual.size() || actual != expected)) rc = Invalid;
+    if(R_SUCCEEDED(rc)) {rc = client.Read(generation, path, 0, actual.data(), actual.size(), got);if(R_FAILED(rc))Log("usb-probe-read",rc,generation);}
+    if(R_SUCCEEDED(rc) && (got != actual.size() || actual != expected)) {rc = Invalid;Log("usb-probe-compare",rc,got);}
     // Do not send cleanup into a different media generation.
     const auto check = client.Check(generation);
     if(R_SUCCEEDED(check)) {
         const auto clean = ncmContentStorageDeletePlaceHolder(&storage, &ph);
+        if(R_FAILED(clean))Log("usb-probe-cleanup",clean,generation);
         if(R_SUCCEEDED(rc)) rc = clean;
     } else if(R_SUCCEEDED(rc)) rc = check;
     Log("physical-usb-probe", rc, generation);
@@ -422,9 +508,11 @@ Result Destination::Write(NcmContentStorage &storage, const NcmPlaceHolderId &id
     // NCM-created placeholder; it is not created by the raw write endpoint.
     Info info{};
     auto rc = client.Stat(generation, path, info);
-    if(R_FAILED(rc)) return rc;
-    if(info.directory || info.size != total) return Invalid;
-    return client.Write(generation, path, offset, buf, size);
+    if(R_FAILED(rc)) {Log("usb-destination-stat",rc,generation);return rc;}
+    if(info.directory || info.size != total) {Log("usb-destination-size",Invalid,info.size);return Invalid;}
+    rc=client.Write(generation, path, offset, buf, size);
+    if(R_FAILED(rc))Log("usb-destination-write",rc,offset);
+    return rc;
 }
 Result Destination::Verify(NcmContentStorage &storage, const NcmContentId &id, u64 size) {
     auto rc = Validate();

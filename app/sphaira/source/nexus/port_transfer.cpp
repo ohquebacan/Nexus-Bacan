@@ -1,3 +1,4 @@
+#include "nexus/localize.hpp"
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "nexus/port_transfer.hpp"
 #include "nexus_traduccion.hpp"
@@ -26,7 +27,7 @@ struct Hash {
 class PortIO {
     ui::ProgressBox* p;const Plan& plan;fs::FsNativeSd sd;nexus::Client client;
     std::string stage,read_path,write_path;fs::File read_file,write_file;
-    Phase last_phase{Phase::Preparing};u64 copy_tick{},copy_start{};
+    u64 copy_start{};Phase current_phase{Phase::Preparing};
     Result Poll(){R_TRY(p->ShouldExitResult());R_UNLESS(nexus::lifecycle::CanPoll(),nexus::Unavailable);return 0;}
 public:
     using Result=::Result;using Hash=nexusapp::Hash;
@@ -43,14 +44,11 @@ public:
     size_t BufferSize(){return std::min<size_t>(4*1024*1024,client.TransferLimit());}
     Result Check(){R_TRY(Poll());return client.Check(plan.generation);}
     void Progress(const nexus::port::Progress& progress){
-        auto note=progress.Note();
-        if(progress.phase==Phase::Copying){
-            if(last_phase!=Phase::Copying){copy_tick=armGetSystemTick();copy_start=progress.copied;}
-            const double seconds=armTicksToNs(armGetSystemTick()-copy_tick)/1e9;
-            if(seconds>=1 && progress.copied>copy_start)
-                note=ByteSize(static_cast<u64>((progress.copied-copy_start)/seconds))+"/s   |   Game size "+ByteSize(progress.total);
-        }
-        last_phase=progress.phase;
+        current_phase=progress.phase;
+        const auto note=progress.Note();
+        const auto transferred=progress.copied;
+        if(transferred>copy_start)p->AddTransferBytes(transferred-copy_start);
+        copy_start=transferred;
         p->SetTitle(plan.name);
         const auto stage_text=std::string(progress.Stage())+(progress.path.empty()?"":" - "+progress.path);
         p->SetDetailedProgress(progress.Percent(),stage_text,progress.Bytes(),note);
@@ -83,9 +81,9 @@ public:
     Result Read(bool usb,const std::string& path,u64 off,void* data,size_t count,u64& actual){
         // The engine checks generation once per chunk; USB Read also checks it
         // atomically in the storage owner. Avoid a second status IPC here.
-        R_TRY(Poll());if(usb)return client.Read(plan.generation,path,off,data,count,actual);
+        R_TRY(Poll());if(usb){R_TRY(client.Read(plan.generation,path,off,data,count,actual));if(current_phase!=Phase::Copying)p->AddTransferBytes(actual);return 0;}
         if(read_path!=path || off==0){EndRead();R_TRY(sd.OpenFile(path,FsOpenMode_Read,&read_file));read_path=path;}
-        return read_file.Read(off,data,count,FsReadOption_None,&actual);
+        R_TRY(read_file.Read(off,data,count,FsReadOption_None,&actual));if(current_phase!=Phase::Copying)p->AddTransferBytes(actual);return 0;
     }
     Result Directory(bool usb,const std::string& path){
         R_UNLESS(path.size()<256 && nexus_vsd::Canonical(path),Invalid);
@@ -101,7 +99,7 @@ public:
         R_TRY(Check());R_TRY(nexus::CheckUsbMutationAllowed());nexus::Space space{};
         if(plan.source_usb){R_TRY(nexus::QueryPhysicalSd(space));}else{R_TRY(client.GetSpace(plan.generation,space));}
         R_UNLESS(required<=space.free && space.free-required>=32*1024*1024,MAKERESULT(2,30));
-        if(!plan.source_usb){NexusVsdStatus vsd{};R_TRY(client.VirtualSdStatus(vsd));
+        if(!plan.source_usb&&plan.create_launcher){NexusVsdStatus vsd{};R_TRY(client.VirtualSdStatus(vsd));
             nexus_vsd::Profile profile{};R_UNLESS(nexus_vsd::Parse(plan.Destination(plan.nro),profile),Invalid);
             R_UNLESS(!nexus_vsd::UsbRoot(profile)||(vsd.reserved&NEXUS_VSD_CAP_USB_ROOT),nexus::Unavailable);}
         return 0;
@@ -202,7 +200,7 @@ bool PortProtegido(const std::string& nro_in,std::string& motivo){
     return false;
 }
 Result PreparePortTransfer(ui::ProgressBox* p,const Game& selected,bool move,Plan& plan,std::string& detail){
-    plan={};detail="Reading the installed forwarder's launch target";Game fresh;R_TRY(InspectGame(p,selected.id,fresh));
+    plan={};detail="Reading the installed forwarder's launch target"_nx;Game fresh;R_TRY(InspectGame(p,selected.id,fresh));
     R_UNLESS(fresh.forwarder_migratable&&!fresh.forwarder_path.empty(),nexus::Invalid);
     plan.application=selected.id;plan.name=selected.name;plan.move=move;plan.source_usb=fresh.usb_forwarder;plan.args=fresh.forwarder_args;
     if(plan.name.ends_with(" (USB)"))plan.name.resize(plan.name.size()-6);
@@ -221,7 +219,7 @@ Result PreparePortTransfer(ui::ProgressBox* p,const Game& selected,bool move,Pla
     const auto root=DefaultRoot(plan.nro);R_UNLESS(!root.empty(),nexus::Invalid);plan.roots.push_back(root);
     plan.address_space=fresh.forwarder_address_space;
     if(const auto known=FindKnownPort(selected.id,plan.nro,plan.args)){
-        if(known->blocked){detail="The catalogue reports a mismatched launch target for "+std::string(known->name)+". Correct its forwarder before transferring this port.";return nexus::Invalid;}
+        if(known->blocked){detail="The catalogue reports a mismatched launch target for "_nx+std::string(known->name)+". Correct its forwarder before transferring this port."_nx;return nexus::Invalid;}
         R_UNLESS(known->nro==plan.nro&&known->args==plan.args,nexus::Invalid);
         plan.address_space=known->address;plan.roots.clear();
         for(size_t at=0;at<known->roots.size();){auto end=known->roots.find('\n',at);if(end==known->roots.npos)end=known->roots.size();
@@ -239,18 +237,25 @@ Result PreparePortTransfer(ui::ProgressBox* p,const Game& selected,bool move,Pla
 std::string PortTransferPreview(const Plan& p){
     std::string text=p.name+"\n\n";
     for(const auto& root:p.roots)text+=(p.source_usb?"usb:":"sdmc:")+p.Source(root)+"\n  -> "+(p.source_usb?"sdmc:":"usb:")+p.Destination(root)+"\n";
-    if(!p.retained_roots.empty())text+="\nShared runtime: source files will be kept for other ports.\n";
-    text+="\n"+utils::formatSizeStorage(p.bytes)+" — all files and subfolders included.\nA new HOME shortcut will launch the destination copy.\n\n";
-    text+=p.move?"Source files are removed after the copy is verified and its shortcut is created.":"The original folder is kept.";
+    if(!p.retained_roots.empty())text+="\nShared runtime: source files will be kept for other ports.\n"_nx;
+    text+="\n"+utils::formatSizeStorage(p.bytes)+" — all files and subfolders included.\n"_nx;
+    text+=p.create_launcher?"A new HOME shortcut will launch the destination copy.\n\n"_nx:"No forwarder is required. HOME shortcuts are managed separately.\n\n"_nx;
+    text+=p.move?"Source files are removed only after the destination is verified."_nx:"The original folder is kept."_nx;
     return text;
+}
+Result InspectPortFiles(ui::ProgressBox* p,Plan& plan,std::string& detail){
+    R_UNLESS(!plan.application&&!plan.create_launcher&&!plan.roots.empty(),nexus::Invalid);
+    PortIO io(p,plan);R_TRY(io.Open());detail="Reading the complete port folders"_nx;R_TRY(Inventory(io,plan));
+    detail=PortTransferPreview(plan);return 0;
 }
 Result TransferPort(ui::ProgressBox* p,const Plan& plan,Report& report){
     report={};PortIO io(p,plan);R_TRY(io.Open());
     // A preview cannot authorize a changed launcher target.
-    Game current;R_TRY(InspectGame(p,plan.application,current));
+    if(plan.application){Game current;R_TRY(InspectGame(p,plan.application,current));
     std::string path=current.forwarder_path;if(path.starts_with("sdmc:"))path.erase(0,5);
     R_UNLESS(current.forwarder_migratable && current.usb_forwarder==plan.source_usb && path==plan.nro && current.forwarder_args==plan.args &&
         (!plan.source_usb||current.forwarder_usb_path==plan.Source(plan.nro)),nexus::Invalid);
+    }else R_UNLESS(!plan.create_launcher,nexus::Invalid);
     const auto rc=Execute(io,plan,report);nexus::Log("port-transfer",rc,report.removed);
     return rc;
 }

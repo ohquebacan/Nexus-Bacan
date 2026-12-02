@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "ui/sidebar.hpp"
 #include "ui/menus/menu_base.hpp"
 #include "ui/scrolling_text.hpp"
 #include "nexus/manager.hpp"
@@ -85,13 +86,49 @@ private:
     int sug_caso{-1};
     u64 sug_jugando{};
     static void SugWorker(void*);
-    static void RevisarSd(const std::atomic_bool& stop,std::vector<SugJuego>& out,bool& registro_ok,ui::ProgressBox* p);
+    static void RevisarSd(const std::atomic_bool& stop,std::vector<SugJuego>& out,bool& registro_ok,ui::ProgressBox* p,
+                          std::atomic<u32>* hechos=nullptr,std::atomic<u32>* total=nullptr);
+    // Avance de la revisión en segundo plano (para la barra de la tarjeta).
+    std::atomic<u32> sug_hechos{0},sug_total{0};
+    bool guia_revisada{};
+    // Si se entra a «Pasar juegos al USB» antes de que termine la revisión: espera con barra.
+    void EsperarRevision(int orden);
+    void RecogerRevision();
     void IniciarSugerencia();
     void DetenerSugerencia();
     Sugerencia CalcularSugerencia() const;
     std::string NombreSug(u64 id) const;
     int IconoSug(u64 id);
     void AbrirLiberar(int orden=0);
+    // Nexus Bacán, inicio nuevo: NSP/XCI del USB que todavía no están en el HOME
+    // (los revisa el mismo hilo de la sugerencia). Una unidad es un archivo suelto
+    // o la carpeta de un juego (base, actualización y DLC juntos).
+    struct DpUnidad{std::string nombre,path;bool carpeta{};u64 id{};u64 bytes{};std::vector<std::string> extra;u64 tam{};std::vector<u8> icono;bool port{};};
+    std::map<std::string,int> dp_img;  // ícono de cada NSP/XCI ya subido a la GPU
+    std::vector<DpUnidad> dp_nuevos,dp_out;
+    std::set<std::string> dp_agregados,dp_agregados_hilo;
+    u64 dp_gen{},dp_gen_out{};
+    size_t dp_paquetes{},dp_paquetes_out{};
+    bool dp_listo{},dp_ok_out{};
+    std::atomic_bool dp_listo_hilo{};
+    // Juegos que se juegan desde un NSP/XCI del USB (agregados con Direct Play).
+    std::set<u64> dp_juegos,dp_juegos_out;
+    bool dp_juegos_archivo{};
+    size_t DpJugables() const;
+    void GuardarJuegosDp(const std::set<u64>& nuevos,const std::string& tipo={});
+    // «NSP» o «XCI» de cada juego sin instalar (para la etiqueta de Tus juegos).
+    std::map<u64,std::string> dp_tipo;
+    std::string TipoDp(const nexusapp::Game& g);
+    void AdministrarUsb();
+    static void EscanearUsb(const std::atomic_bool& stop,const std::set<std::string>& agregados,std::vector<DpUnidad>& out,u64& gen,size_t& paquetes,bool& ok);
+    bool DpGrande() const{return !dp_nuevos.empty();}
+    bool SlotEsUsb(size_t slot) const{return (slot==0)==DpGrande();}
+    void GuardarAgregados(const std::vector<std::string>& paths);
+    void AgregarNuevosAlHome();
+    void InstalarPortsUsb(const std::vector<nexus::batch::Entry>& ports,u64 gen);
+    void AbrirJugarUsb();
+    void DibujarJugarUsb(NVGcontext* vg,const Vec4& r,bool grande,bool focus);
+    void DibujarLiberarSd(NVGcontext* vg,const Vec4& r,bool grande,bool focus);
     void MoverVarios(std::vector<u64> ids);
     std::vector<nexusapp::Placeholder> placeholders;
     std::vector<nexus::mods::Candidate> mods;
@@ -131,12 +168,20 @@ private:
     void Activate();
     void Back();
     void Refresh();
-    void ChooseSource(bool usb);
+    void ChooseSource(bool usb,u64 application_id=0,std::string game_name={},bool direct=false);
     void ChooseInstall(const nexusapp::Item&);
     void LaunchHomebrew(const nexusapp::Item&,u64 gen);
     void HomebrewActions(const nexusapp::Item&,u64 gen,bool usb=true);
     void CreateForwarder(const nexusapp::Item&,u64 gen,bool timing=false);
-    void CreateSdTimingForwarder(const nexusapp::Item&);
+    // Direct Play (Nexus 0.2.55+): enlazar NSP/XCI del USB al HOME sin instalar.
+    bool direct_nsp{};
+    u64 package_game_id{};
+    std::string package_game_name;
+    void OpenDirectNsp();
+    void LeavePackageBrowser();
+    void AddPackageLinkAction(ui::Sidebar&,const std::vector<nexus::batch::Entry>&);
+    bool CanLinkFolder() const;
+    void ConfirmPackageLinks(const std::vector<nexus::batch::Entry>&,std::string folder={});
     void RunProbe();
     void ChooseBatchDestination();
     void StartBatch(nexus::Target target,const std::vector<nexus::batch::Entry>& entries);

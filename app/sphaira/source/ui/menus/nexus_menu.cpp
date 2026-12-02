@@ -1,3 +1,6 @@
+#include "nexus/localize.hpp"
+#include "nexus/package.hpp"
+#include "nexus/linked_game_folder.hpp"
 #include "nexus/routing_backup.hpp"
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/nexus_temas.hpp"
@@ -94,6 +97,93 @@ static void MenuIcon(NVGcontext* vg,view::MenuIcon icon,float x,float y,float si
     nvgStrokeColor(vg,colour);nvgStrokeWidth(vg,4.6f);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);
     IconPainter painter{vg};painter.color=colour;view::PaintIconBacan(painter,icon);nvgRestore(vg);
 }
+// Guía de la primera vez: una sola pantalla con lo que hace falta saber.
+static void BoundedLine(NVGcontext* vg,const Vec4& r,float size,const NVGcolor& colour,const std::string& text,bool right);
+static constexpr const char* kGuiaVista="sdmc:/config/nexusmanager/guia-vista";
+class PantallaBienvenida final : public Widget {
+public:
+    PantallaBienvenida(){
+        SetPos(0,0,1280,720);
+        SetAction(Button::A,Action{[this]{Cerrar();}});
+        SetAction(Button::B,Action{[this]{Cerrar();}});
+    }
+    auto Draw(NVGcontext* vg,Theme* theme)->void override{
+        gfx::drawRect(vg,0,0,1280,720,violet::Background());
+        violet::Logo(vg,50,22,58);
+        const auto fg=violet::Text(),muted=violet::Lilac();
+        violet::Title(vg,54,112,34,fg,TR("TUS JUEGOS,"));
+        violet::Title(vg,54+violet::TitleWidth(vg,34,TR("TUS JUEGOS, ")),112,34,violet::Accent(),TR("TAMBIÉN EN EL USB"));
+        gfx::drawText(vg,54,160,19,muted,TR("Nexus hace dos cosas. Las dos están en Inicio:"));
+        struct Paso{view::MenuIcon icono;const char* titulo;const char* texto;const char* etiqueta;NVGcolor color;};
+        const Paso pasos[]={
+            {view::MenuIcon::Sd,TR("Pasar juegos al USB"),TR("¿Se llena la SD? Pasa juegos al USB. Se copian, se comprueban y recién ahí se quitan de la SD."),TR("LIBERA LA SD"),violet::Gold()},
+            {view::MenuIcon::Usb,TR("NSP y XCI sin instalar"),TR("Copia tus NSP o XCI al USB desde la PC y agrégalos al HOME. Se juegan sin necesidad de instalarlos."),"DIRECT PLAY",violet::Accent()},
+            {view::MenuIcon::Usb,TR("Deja el USB conectado"),TR("Lo que está en el USB abre solo con el USB puesto. Si un juego no abre, revisa primero eso."),TR("IMPORTANTE"),violet::Green()},
+        };
+        const float w=(1172-2*16)/3.0f;
+        for(int i=0;i<3;++i){
+            const float x=54+i*(w+16),y=200;
+            violet::Card(vg,{x,y,w,330},i==0,true);
+            MenuIcon(vg,pasos[i].icono,x+24,y+24,52,pasos[i].color);
+            violet::Pill(vg,x+w-20,y+50,pasos[i].etiqueta,pasos[i].color);
+            BoundedLine(vg,{x+24,y+100,w-48,30},22,fg,pasos[i].titulo,false);
+            nvgSave(vg);nvgTextLineHeight(vg,1.35f);
+            gfx::drawTextBox(vg,x+24,y+146,18,w-48,muted,pasos[i].texto);
+            nvgRestore(vg);
+        }
+        gfx::drawText(vg,640,556,16,muted,TR("Puedes volver a verla en Ayuda y opciones › Ayuda."),NVG_ALIGN_CENTER|NVG_ALIGN_TOP);
+        const auto a=std::string(gfx::getButton(Button::A))+"  "+TR("Empezar");
+        nexusdialog::Button(vg,{490,596,300,56},a.c_str(),true);
+        Widget::Draw(vg,theme);
+    }
+private:
+    void Cerrar(){
+        if(FILE* f=std::fopen(kGuiaVista,"wb")){std::fputs("1\n",f);std::fclose(f);}
+        SetPop();
+    }
+};
+// Espera de la revisión de la SD: la misma barra que la tarjeta, con cuántos juegos
+// lleva. B vuelve a Inicio (la revisión sigue sola); al terminar se abre la lista.
+class PantallaEspera final : public Widget {
+public:
+    using Avance=std::function<void(u32&,u32&)>;
+    PantallaEspera(Avance avance,std::function<bool()> listo,std::function<void()> al_terminar)
+    :m_avance(std::move(avance)),m_listo(std::move(listo)),m_fin(std::move(al_terminar)){
+        SetPos(0,0,1280,720);
+        SetAction(Button::B,Action{TR("Volver"),[this]{SetPop();}});
+    }
+    void Update(Controller* c,TouchInfo* t) override{
+        Widget::Update(c,t);
+        if(!m_hecho&&m_listo()){m_hecho=true;SetPop();if(m_fin)m_fin();}
+    }
+    auto Draw(NVGcontext* vg,Theme* theme)->void override{
+        gfx::drawRect(vg,0,0,1280,720,violet::Background());
+        violet::Logo(vg,50,22,58);
+        const auto fg=violet::Text(),muted=violet::Lilac();
+        MenuIcon(vg,view::MenuIcon::Sd,54,120,52,violet::Gold());
+        violet::TitleText(vg,124,132,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,TR("Pasar juegos al USB"));
+        violet::Card(vg,{54,210,1172,230},false);
+        BoundedLine(vg,{84,240,1112,34},26,fg,TR("Revisando qué juegos conviene mover…"),false);
+        u32 h=0,n=0;m_avance(h,n);
+        const float bx=84,bw=1112,by=300;
+        violet::Shape(vg,{bx,by,bw,12},6);nvgFillColor(vg,violet::Track());nvgFill(vg);
+        if(n){
+            violet::Shape(vg,{bx,by,std::max(12.f,bw*std::clamp(float(h)/float(n),0.f,1.f)),12},6);nvgFillColor(vg,violet::Accent());nvgFill(vg);
+            char t[64];std::snprintf(t,sizeof(t),TR("%u de %u juegos de la SD"),unsigned(std::min(h+1,n)),unsigned(n));
+            BoundedLine(vg,{bx,by+26,bw,28},20,fg,t,false);
+        }else{
+            const float k=float((armGetSystemTick()/(armGetSystemTickFreq()/1000))%1600)/1600.f;
+            const float seg=bw*0.25f,px=bx+(bw-seg)*(k<0.5f?k*2:2-k*2);
+            violet::Shape(vg,{px,by,seg,12},6);nvgFillColor(vg,violet::Accent());nvgFill(vg);
+            BoundedLine(vg,{bx,by+26,bw,28},20,fg,TR("Buscando los juegos de la SD…"),false);
+        }
+        BoundedLine(vg,{bx,by+66,bw,24},16,muted,TR("Solo se lee; todavía no se mueve nada. Cuando termine, se abre la lista sola."),false);
+        gfx::drawText(vg,640,480,17,muted,TR("Si vuelves, la revisión sigue y la tarjeta de Inicio muestra su avance."),NVG_ALIGN_CENTER|NVG_ALIGN_TOP);
+        Widget::Draw(vg,theme);
+    }
+private:
+    Avance m_avance;std::function<bool()> m_listo;std::function<void()> m_fin;bool m_hecho{};
+};
 static std::string StorageLabel(const nexusapp::Game& game) {
     if(!game.homebrew_path.empty())return "USB app";
     if(!game.location_checked)return "Check storage with A";
@@ -126,9 +216,11 @@ static std::string PrimaryLabel(const nexusapp::Game& game) {
     if(!game.homebrew_path.empty())return "App options";
     if(Protegido(game)||NoVaAlUsb(game))return TR("Se queda en la SD");
     if(game.faltan)return TR("Faltan archivos");
-    if(!game.forwarder_path.empty())return game.usb_forwarder?"Move port to SD":"Move port to USB";
+    // Mismos nombres en todo Nexus: «Pasar al USB» y «Pasar a la SD».
+    if(!game.forwarder_path.empty())return game.usb_forwarder?TR("Pasar el port a la SD"):TR("Pasar el port al USB");
     const auto route=view::PrimaryRoute(game.bytes,game.location_checked);
-    return route.available?std::string("Move to ")+nexus::TargetName(route.destination):"Move game";
+    if(!route.available)return TR("Mover juego");
+    return route.destination==Target::Usb?TR("Pasar al USB"):route.destination==Target::Sd?TR("Pasar a la SD"):TR("Pasar a la consola");
 }
 static void Text(NVGcontext* vg,float x,float y,float size,int align,const NVGcolor& colour,const char* str){
     gfx::drawText(vg,x,y,size,colour,str,align);
@@ -164,8 +256,8 @@ Menu::Menu(u32 flags):MenuBase("Nexus Manager",flags) {
     SetAction(Button::B,Action{"Back",[this]{Back();}});
     SetAction(Button::X,Action{"Refresh",[this]{Refresh();}});
     SetAction(Button::SELECT,Action{"Help & options",[this]{Updates();}});
-    SetAction(Button::LEFT,Action{[this]{if(page==Page::Installed)selected=selected>=view::PageSize?selected-view::PageSize:0;else if(selected)--selected;}});
-    SetAction(Button::RIGHT,Action{[this]{if(Count())selected=std::min(selected+(page==Page::Installed?view::PageSize:1),Count()-1);}});
+    SetAction(Button::LEFT,Action{[this]{if(page==Page::Installed)selected=selected>=view::PageSize?selected-view::PageSize:0;else if(page==Page::Home)selected=view::HomeHorizontal(selected,false);else if(selected)--selected;}});
+    SetAction(Button::RIGHT,Action{[this]{if(page==Page::Home)selected=view::HomeHorizontal(selected,true);else if(Count())selected=std::min(selected+(page==Page::Installed?view::PageSize:1),Count()-1);}});
     SetAction(Button::UP,Action{[this]{if(page==Page::Installed)selected=view::Vertical(selected,Count(),false);else if(page==Page::Home)selected=view::HomeVertical(selected,false);else if(page==Page::More)selected=view::MoreVertical(selected,false);else if(selected)--selected;}});
     SetAction(Button::DOWN,Action{[this]{if(page==Page::Installed)selected=view::Vertical(selected,Count(),true);else if(page==Page::Home)selected=view::HomeVertical(selected,true);else if(page==Page::More)selected=view::MoreVertical(selected,true);else if(selected+1<Count())++selected;}});
     // «Un USB, varias consolas»: las pantallas de Juegos del USB y Llevar a otra
@@ -277,11 +369,23 @@ void Menu::DetenerDetalles(){
 // que no se abrieron en 2 semanas, nunca el que está abierto, máximo 3 y solo
 // los justos para volver a pasar el 25 %; lo que se desmarca no vuelve a salir.
 static constexpr const char* kNoSugerir="sdmc:/config/nexusmanager/no-sugerir.txt";
+// Archivos y carpetas del USB ya agregados al HOME con Direct Play (rutas en minúsculas).
+static constexpr const char* kDirectPlayAgregados="sdmc:/config/nexusmanager/directplay-agregados.txt";
+static constexpr const char* kDirectPlayJuegos="sdmc:/config/nexusmanager/directplay-juegos.txt";
+static std::string NombreLimpio(const std::string& n,bool archivo);
+static std::set<u64> IdsEnConsola(){
+    std::set<u64> ids;
+    if(R_FAILED(nsInitialize()))return ids;
+    std::array<NsApplicationRecord,64> rec{};s32 off=0,n=0;
+    do{if(R_FAILED(nsListApplicationRecord(rec.data(),rec.size(),off,&n))||n<0)break;
+        for(s32 i=0;i<n;++i)ids.insert(rec[i].application_id);off+=n;}while(n==s32(rec.size())&&off<16384);
+    nsExit();return ids;
+}
 // Un juego de menos de 1 GB casi no libera nada: no se propone (sí se puede marcar).
 static constexpr u64 kMinimoSugerido=1024ULL*1024*1024;
 // Qué juegos están en la SD, cuánto ocupan y cuándo se abrieron. Se usa en
 // segundo plano (Inicio) y con barra de progreso (Tus juegos › Mover varios).
-void Menu::RevisarSd(const std::atomic_bool& stop,std::vector<SugJuego>& out,bool& registro_ok,ProgressBox* p){
+void Menu::RevisarSd(const std::atomic_bool& stop,std::vector<SugJuego>& out,bool& registro_ok,ProgressBox* p,std::atomic<u32>* hechos,std::atomic<u32>* total){
     out.clear();registro_ok=false;
     std::vector<u64> ids;
     if(R_SUCCEEDED(nsInitialize())){
@@ -289,7 +393,8 @@ void Menu::RevisarSd(const std::atomic_bool& stop,std::vector<SugJuego>& out,boo
         do{
             if(R_FAILED(nsListApplicationRecord(rec.data(),rec.size(),off,&n))||n<0)break;
             for(s32 i=0;i<n;++i){const u64 id=rec[i].application_id;
-                if((id>>56)!=1||std::find(ids.begin(),ids.end(),id)!=ids.end())continue;
+                // Juegos (01) y ports instalados como juego (05); los accesos y el homebrew se descartan abajo.
+                if(((id>>56)!=0x01&&(id>>56)!=0x05)||std::find(ids.begin(),ids.end(),id)!=ids.end())continue;
                 // Rápido: solo se revisa a fondo lo que tiene algo registrado en la SD
                 // (lo del USB también figura así; lo de la consola sola, no).
                 std::array<NsApplicationContentMetaStatus,16> st{};s32 k=0;bool sd=true;
@@ -302,9 +407,11 @@ void Menu::RevisarSd(const std::atomic_bool& stop,std::vector<SugJuego>& out,boo
         }while(n==s32(rec.size())&&!stop&&off<16384);
         nsExit();
     }
+    if(total)*total=u32(ids.size());
     for(size_t i=0;i<ids.size();++i){
         if(stop||(p&&p->ShouldExit()))break;
         if(p){p->UpdateTransfer(i,ids.size());}
+        if(hechos)*hechos=u32(i);
         // Igual que la revisión de Tus juegos: nada mientras la consola duerme o hay un traspaso.
         while(!stop&&!nexus::lifecycle::CanPoll())svcSleepThread(200'000'000ULL);
         if(stop)break;
@@ -332,8 +439,32 @@ void Menu::RevisarSd(const std::atomic_bool& stop,std::vector<SugJuego>& out,boo
 }
 void Menu::SugWorker(void* arg){
     auto* m=static_cast<Menu*>(arg);
+    {   // Primero el USB (es rápido): decide qué tarjeta va grande en Inicio.
+        std::vector<DpUnidad> dp;u64 gen=0;size_t paq=0;bool ok=false;
+        EscanearUsb(m->sug_stop,m->dp_agregados_hilo,dp,gen,paq,ok);
+        // Una sola vez: lo agregado antes de guardar los IDs se reconoce por el nombre.
+        std::set<u64> juegos;
+        if(!m->dp_juegos_archivo&&!m->dp_agregados_hilo.empty()&&!m->sug_stop&&R_SUCCEEDED(nsInitialize())){
+            const auto simple=[](std::string t){std::string o;for(char c:t){if(c>='A'&&c<='Z')c+=32;if((c>='a'&&c<='z')||(c>='0'&&c<='9'))o+=c;}return o;};
+            std::vector<std::string> nombres;
+            for(const auto& a:m->dp_agregados_hilo){const auto n=a.substr(a.find_last_of('/')+1);nombres.push_back(simple(NombreLimpio(n,n.find('.')!=n.npos)));}
+            auto data=std::make_unique<NsApplicationControlData>();
+            for(const u64 id:IdsEnConsola()){
+                if(m->sug_stop)break;
+                if((id>>56)!=1)continue;
+                u64 size=0;
+                if(R_FAILED(nsGetApplicationControlData(NsApplicationControlSource_Storage,id,data.get(),sizeof(*data),&size)))continue;
+                NacpLanguageEntry* e=nullptr;if(R_FAILED(nacpGetLanguageEntry(&data->nacp,&e))||!e)continue;
+                const auto t=simple(e->name);if(t.size()<4)continue;
+                for(const auto& n:nombres)if(n.size()>=4&&(n==t||n.starts_with(t)||t.starts_with(n))){juegos.insert(id);break;}
+            }
+            nsExit();
+        }
+        mutexLock(&m->sug_mutex);m->dp_juegos_out=std::move(juegos);m->dp_out=std::move(dp);m->dp_gen_out=gen;m->dp_paquetes_out=paq;m->dp_ok_out=ok;mutexUnlock(&m->sug_mutex);
+        if(!m->sug_stop)m->dp_listo_hilo=true;
+    }
     std::vector<SugJuego> out;bool registro=false;
-    RevisarSd(m->sug_stop,out,registro,nullptr);
+    RevisarSd(m->sug_stop,out,registro,nullptr,&m->sug_hechos,&m->sug_total);
     m->sug_pdm_ok=registro;
     mutexLock(&m->sug_mutex);m->sug_out=std::move(out);mutexUnlock(&m->sug_mutex);
     if(!m->sug_stop)m->sug_listo_hilo=true;
@@ -348,11 +479,35 @@ void Menu::IniciarSugerencia(){
         }
         // Si Nexus se abrió encima de un juego (R al abrirlo), ese es el que se está jugando.
         u64 pid=0;if(R_SUCCEEDED(svcGetInfo(&pid,InfoType_ProgramId,CUR_PROCESS_HANDLE,0)))sug_jugando=pid;
+        if(FILE* f=std::fopen(kDirectPlayJuegos,"rb")){
+            dp_juegos_archivo=true;
+            char l[64];while(std::fgets(l,sizeof(l),f)){char* fin=nullptr;const u64 id=std::strtoull(l,&fin,16);if(!id)continue;dp_juegos.insert(id);
+                char k[8]{};if(fin&&std::sscanf(fin," %7s",k)==1)dp_tipo[id]=k;}
+            std::fclose(f);
+        }
+        if(FILE* f=std::fopen(kDirectPlayAgregados,"rb")){
+            char l[300];
+            while(std::fgets(l,sizeof(l),f)){std::string t(l);while(!t.empty()&&(t.back()=='\n'||t.back()=='\r'))t.pop_back();if(!t.empty())dp_agregados.insert(t);}
+            std::fclose(f);
+        }
     }
-    sug_intentada=true;sug_stop=false;sug_listo_hilo=false;
+    dp_agregados_hilo=dp_agregados;dp_listo_hilo=false;
+    sug_intentada=true;sug_stop=false;sug_listo_hilo=false;sug_hechos=0;sug_total=0;
     if(R_FAILED(utils::CreateThread(&sug_thread,SugWorker,this)))return;
     if(R_FAILED(threadStart(&sug_thread))){threadClose(&sug_thread);return;}
     sug_running=true;
+}
+void Menu::RecogerRevision(){
+    if(!sug_running||!sug_listo_hilo)return;
+    threadWaitForExit(&sug_thread);threadClose(&sug_thread);sug_running=false;
+    mutexLock(&sug_mutex);sug_juegos=std::move(sug_out);mutexUnlock(&sug_mutex);
+    sug_listo=true;
+    if(!title_service_ready&&R_SUCCEEDED(title::Init()))title_service_ready=true;
+}
+void Menu::EsperarRevision(int orden){
+    App::Push<PantallaEspera>([this](u32& h,u32& n){h=sug_hechos;n=sug_total;},
+        [this]{return bool(sug_listo_hilo)||!sug_running;},
+        [this,orden]{RecogerRevision();if(sug_listo)AbrirLiberar(orden);});
 }
 void Menu::DetenerSugerencia(){
     if(!sug_running)return;
@@ -405,6 +560,10 @@ void Menu::AbrirLiberar(int orden){
     const auto sg=CalcularSugerencia();
     const auto p=GetPolledData();
     if(p.usb_state!=1){App::Push<OptionBox>(TR("Conecta el USB\n\nPara mover juegos hace falta el USB conectado. No se cambió nada."),TR("Entendido"),[](auto){});return;}
+    // Todavía revisando: se espera con barra en vez de decir «no hay juegos».
+    if(sug_running&&!sug_listo_hilo){EsperarRevision(orden);return;}
+    RecogerRevision();
+    if(!sug_listo){AbrirVarios();return;}
     const auto nombre=[this](u64 id){
         if(title_service_ready)if(const auto* r=title::Get(id);r&&r->lang.name[0])return std::string(r->lang.name);
         return NombreSug(id);
@@ -424,6 +583,457 @@ void Menu::AbrirLiberar(int orden){
         if(FILE* f=std::fopen(kNoSugerir,"wb")){for(const u64 id:sug_rechazados)std::fprintf(f,"%016lX\n",id);std::fclose(f);}
         MoverVarios(std::move(ids));
     });
+}
+// El ID del juego en el nombre del archivo o la carpeta ([0100…] es lo habitual).
+static u64 IdEnNombre(std::string_view n){
+    const auto hex=[](char c){return (c>='0'&&c<='9')||(c>='a'&&c<='f')||(c>='A'&&c<='F');};
+    for(size_t i=0;i+16<=n.size();++i){
+        if((i&&hex(n[i-1]))||(i+16<n.size()&&hex(n[i+16])))continue;
+        bool ok=true;for(size_t k=0;k<16&&ok;++k)ok=hex(n[i+k]);
+        if(!ok)continue;
+        const u64 id=std::strtoull(std::string(n.substr(i,16)).c_str(),nullptr,16);
+        if((id>>56)==1)return id;
+    }
+    return 0;
+}
+// «Juego [0100…][v0] (USA).nsp» → «Juego».
+static std::string NombreLimpio(const std::string& n,bool archivo){
+    std::string base=n;
+    if(archivo){const auto d=base.find_last_of('.');if(d!=base.npos)base.resize(d);}
+    std::string out;int prof=0;
+    for(char c:base){
+        if(c=='['||c=='(')++prof;
+        else if((c==']'||c==')')&&prof)--prof;
+        else if(!prof){const char x=c=='_'?' ':c;if(x==' '&&(out.empty()||out.back()==' '))continue;out+=x;}
+    }
+    while(!out.empty()&&out.back()==' ')out.pop_back();
+    return out.empty()?base:out;
+}
+// Lo leído de cada paquete se guarda mientras Nexus esté abierto (ruta y tamaño
+// iguales = mismo archivo). Solo lo usa el hilo de revisión.
+static nexusapp::UsbPackageArtwork Artwork(u64 gen,const nexusapp::Item& e,const std::atomic_bool& stop){
+    static std::map<std::string,nexusapp::UsbPackageArtwork> cache;
+    const auto key=nexus::files::Fold(e.path)+"|"+std::to_string(e.size);
+    if(const auto it=cache.find(key);it!=cache.end())return it->second;
+    if(stop||!gen)return {};
+    auto art=nexusapp::ReadUsbPackageArtwork(gen,e.path,&stop);
+    if(stop)return art;
+    if(cache.size()>256)cache.clear();
+    return cache.emplace(key,std::move(art)).first->second;
+}
+void Menu::EscanearUsb(const std::atomic_bool& stop,const std::set<std::string>& agregados,std::vector<DpUnidad>& out,u64& gen,size_t& paquetes,bool& ok){
+    ok=false;out.clear();gen=0;paquetes=0;
+    std::set<u64> instalados;
+    if(R_SUCCEEDED(nsInitialize())){
+        std::array<NsApplicationRecord,64> rec{};s32 off=0,n=0;
+        do{
+            if(R_FAILED(nsListApplicationRecord(rec.data(),rec.size(),off,&n))||n<0)break;
+            for(s32 i=0;i<n;++i)instalados.insert(rec[i].application_id);
+            off+=n;
+        }while(n==s32(rec.size())&&!stop&&off<16384);
+        nsExit();
+    }
+    size_t lecturas=0;
+    const auto listar=[&](const std::string& dir,std::vector<nexusapp::Item>& items)->bool{
+        if(stop||++lecturas>48)return false;
+        while(!stop&&!nexus::lifecycle::CanPoll())svcSleepThread(200'000'000ULL);
+        return !stop&&R_SUCCEEDED(nexusapp::ListFiles(true,dir,items,gen));
+    };
+    // Solo NSP y XCI (los NSZ/XCZ hay que convertirlos: se eligen a mano en «Ver el USB»).
+    const auto paquete=[](const nexusapp::Item& e){
+        // «._Juego.xci» y otros ocultos son basura de macOS, no juegos.
+        if(e.directory||!e.size||e.name.empty()||e.name.front()=='.'||nexus::package::SplitPart(e.name))return false;
+        const auto k=nexus::package::Classify(e.name);
+        return k==nexus::package::Kind::Nsp||k==nexus::package::Kind::Xci;
+    };
+    const auto base=[](u64 id){return id&~0x1FFFULL;};
+    std::set<u64> vistos;
+    // Cada juego es un archivo base; sus actualizaciones y DLC de la misma carpeta van con él.
+    const auto revisar=[&](const std::vector<nexusapp::Item>& items){
+        std::vector<const nexusapp::Item*> pkgs;
+        for(const auto& e:items)if(paquete(e))pkgs.push_back(&e);
+        paquetes+=pkgs.size();
+        for(const auto* e:pkgs){
+            if(out.size()>=64)return;
+            const u64 id=IdEnNombre(e->name);
+            if(id&&(id&0x1FFFULL))continue;          // actualización o DLC: va con su juego
+            if(agregados.contains(nexus::files::Fold(e->path)))continue;
+            if(id&&(instalados.contains(id)||!vistos.insert(id).second))continue;
+            DpUnidad u{NombreLimpio(e->name,true),e->path,false,id,e->size,{},e->size};
+            // Nombre, ícono e ID reales, leídos del control del paquete (el nombre del
+            // archivo puede no traer el ID). Se guardan para no volver a leerlos.
+            const auto art=Artwork(gen,*e,stop);
+            if(art.application){
+                const u64 aid=art.application;
+                if(aid&0x1FFFULL)continue;            // es una actualización o DLC suelta
+                if(instalados.contains(aid)||(!id&&!vistos.insert(aid).second))continue;
+                u.id=aid;u.port=(aid>>56)!=0x01;
+            }
+            if(!art.name.empty())u.nombre=art.name;
+            u.icono=art.icon;
+            if(id)for(const auto* x:pkgs){const u64 xi=IdEnNombre(x->name);
+                if(x!=e&&xi&&base(xi)==id&&(xi&0x1FFFULL)){u.extra.push_back(x->path);u.bytes+=x->size;}}
+            out.push_back(std::move(u));
+        }
+    };
+    std::function<void(const std::string&,int)> carpeta=[&](const std::string& dir,int prof){
+        std::vector<nexusapp::Item> items;
+        if(!listar(dir,items))return;
+        revisar(items);
+        if(prof<3)for(const auto& e:items)if(e.directory&&!nexus::linked_folder::Excluded(e.name))carpeta(e.path,prof+1);
+    };
+    std::vector<nexusapp::Item> raiz;
+    if(!listar("/",raiz))return;
+    revisar(raiz);
+    for(const auto& e:raiz)if(e.directory&&!nexus::linked_folder::Excluded(e.name))carpeta(e.path,1);
+    if(stop)return;
+    ok=!stop;
+}
+void Menu::GuardarAgregados(const std::vector<std::string>& paths){
+    for(const auto& p:paths){
+        const auto f=nexus::files::Fold(p);
+        dp_agregados.insert(f);
+        std::erase_if(dp_nuevos,[&](const DpUnidad& u){return nexus::files::Fold(u.path)==f;});
+    }
+    if(FILE* f=std::fopen(kDirectPlayAgregados,"wb")){for(const auto& p:dp_agregados)std::fprintf(f,"%s\n",p.c_str());std::fclose(f);}
+    actions_dirty=true;
+}
+static std::string TipoDeRuta(const std::string& p){
+    const auto k=nexus::package::Classify(p);
+    return k==nexus::package::Kind::Nsp||k==nexus::package::Kind::Nsz?"NSP":k==nexus::package::Kind::Xci||k==nexus::package::Kind::Xcz?"XCI":"";
+}
+std::string Menu::TipoDp(const nexusapp::Game& g){
+    if(const auto it=dp_tipo.find(g.id);it!=dp_tipo.end())return it->second;
+    // Sin tipo guardado (agregados antes): se busca su archivo por el nombre del juego.
+    const auto simple=[](const std::string& t){std::string o;for(char c:t){if(c>='A'&&c<='Z')c+=32;if((c>='a'&&c<='z')||(c>='0'&&c<='9'))o+=c;}return o;};
+    const auto n=simple(g.name);std::string tipo;
+    if(n.size()>=4)for(const auto& a:dp_agregados){
+        const auto hoja=a.substr(a.find_last_of('/')+1);const auto t=simple(NombreLimpio(hoja,true));
+        if(t.size()>=4&&(t==n||t.starts_with(n)||n.starts_with(t))){tipo=TipoDeRuta(a);if(!tipo.empty())break;}
+    }
+    if(!tipo.empty())dp_tipo[g.id]=tipo;
+    return tipo;
+}
+void Menu::GuardarJuegosDp(const std::set<u64>& nuevos,const std::string& tipo){
+    dp_juegos.insert(nuevos.begin(),nuevos.end());dp_juegos_archivo=true;
+    if(!tipo.empty())for(const u64 id:nuevos)dp_tipo[id]=tipo;
+    if(FILE* f=std::fopen(kDirectPlayJuegos,"wb")){
+        for(const u64 id:dp_juegos){const auto it=dp_tipo.find(id);std::fprintf(f,"%016lX%s%s\n",id,it!=dp_tipo.end()?" ":"",it!=dp_tipo.end()?it->second.c_str():"");}
+        std::fclose(f);
+    }
+    actions_dirty=true;
+}
+size_t Menu::DpJugables() const{
+    if(games.empty())return dp_juegos.size();
+    size_t n=0;for(const auto& g:games)n+=dp_juegos.contains(g.id);return n;
+}
+void Menu::AdministrarUsb(){
+    filtro=5;page=Page::Installed;selected=0;actions_dirty=true;Refresh();
+}
+void Menu::AbrirJugarUsb(){
+    if(App::IsApplet()){Report(nexus::Unavailable,"Open Nexus Manager in full-memory mode to add games to HOME."_nx);return;}
+    if(GetPolledData().usb_state!=1){
+        App::Push<OptionBox>(TR("Conecta el USB\n\nLos NSP y XCI del USB se juegan sin instalarlos: Nexus los agrega al HOME y se quedan en el USB."),TR("Entendido"),[](auto){});
+        return;
+    }
+    if(dp_nuevos.empty()&&dp_juegos.empty()){OpenDirectNsp();return;}
+    if(dp_nuevos.empty()&&DpJugables()){AdministrarUsb();return;}
+    auto sb=std::make_unique<Sidebar>(TR("NSP y XCI sin instalar"),TR("Se abren desde el USB tal como están"),Sidebar::Side::RIGHT);
+    if(!dp_juegos.empty())sb->Add<SidebarEntryCallback>(TR("Mis juegos sin instalar"),[this]{AdministrarUsb();},true,
+        TR("Los que ya están en el HOME: agrégales una actualización o DLC o revísalos."));
+    if(dp_nuevos.empty()){
+        sb->Add<SidebarEntryCallback>(TR("Elegir en el USB"),[this]{OpenDirectNsp();},true,
+            TR("Abre las carpetas del USB para elegir archivos o la carpeta de un juego."));
+        App::Push(std::move(sb));return;
+    }
+    char t[120];
+    if(dp_nuevos.size()==1)std::snprintf(t,sizeof(t),"%s",TR("Agregar al HOME"));
+    else std::snprintf(t,sizeof(t),TR("Agregar los %zu al HOME"),dp_nuevos.size());
+    sb->Add<SidebarEntryCallback>(t,[this]{AgregarNuevosAlHome();},true,
+        TR("Nexus le crea su acceso en el HOME, con su ícono, y el juego se abre directo desde su archivo en el USB."));
+    sb->Add<SidebarEntryCallback>(TR("Elegir en el USB"),[this]{OpenDirectNsp();},true,
+        TR("Abre las carpetas del USB para elegir archivos o la carpeta de un juego."));
+    App::Push(std::move(sb));
+}
+void Menu::InstalarPortsUsb(const std::vector<nexus::batch::Entry>& ports,u64 gen){
+    std::vector<nexus::batch::Entry> ok;
+    for(const auto& e:ports)if(nexus::batch::ValidEntry(e))ok.push_back(e);
+    if(ok.empty())return;
+    usb_source=true;generation=gen;
+    StartBatch(Target::Usb,ok);
+}
+void Menu::AgregarNuevosAlHome(){
+    if(dp_nuevos.empty())return;
+    // Los ports (ID que no es 0100…) no se abren sin instalar: van directo a instalarse al USB.
+    std::vector<nexus::batch::Entry> ports;
+    auto lista=std::make_shared<std::vector<DpUnidad>>();
+    for(const auto& u:dp_nuevos){
+        if(u.port)ports.push_back({u.path.substr(u.path.find_last_of('/')+1),u.path,u.tam});
+        else lista->push_back(u);
+    }
+    const u64 gen=dp_gen;
+    if(lista->empty()){
+        std::string t=ports.size()==1?std::string(TR("Este es un port: no se abre sin instalar.")):
+            std::to_string(ports.size())+TR(" son ports: no se abren sin instalar.");
+        t+=TR("\n\nSe instalan al USB y se juegan igual desde ahí. El archivo original se conserva.");
+        App::Push<OptionBox>(t,TR("Cancelar"),TR("Instalar al USB"),1,[this,ports,gen](auto r){
+            if(r&&*r==1)InstalarPortsUsb(ports,gen);
+        });
+        return;
+    }
+    std::string pregunta=lista->size()==1?std::string(TR("¿Agregar este juego al HOME?")):
+        std::string(TR("¿Agregar estos "))+std::to_string(lista->size())+TR(" juegos al HOME?");
+    pregunta+=TR("\n\nSe quedan en el USB y se juegan desde ahí, sin instalar nada en la SD. No les cambies el nombre ni la carpeta, y deja el USB conectado para jugarlos.");
+    if(!ports.empty())pregunta+=ports.size()==1?std::string(TR("\n\nEl port no se agrega: al terminar te ofrezco instalarlo al USB.")):
+        std::string(TR("\n\nLos ports no se agregan: al terminar te ofrezco instalarlos al USB."));
+    App::Push<OptionBox>(pregunta,TR("Cancelar"),TR("Agregar"),1,[this,lista,gen,ports](auto reply){
+        if(!reply||*reply!=1)return;
+        struct Res{std::vector<std::string> hechos;std::vector<std::string> fallos;std::set<u64> ids;std::vector<nexus::batch::Entry> ports;};
+        auto res=std::make_shared<Res>();res->ports=ports;
+        DetenerSugerencia();
+        App::Push<ProgressBox>(0,TR("Agregando al HOME"),lista->front().nombre,[lista,gen,res](ProgressBox* p)->Result{
+            const auto antes=IdsEnConsola();
+            struct Fin{std::set<u64> antes;std::shared_ptr<Res> res;~Fin(){for(const u64 id:IdsEnConsola())if(!antes.contains(id))res->ids.insert(id);}} fin{antes,res};
+            for(size_t i=0;i<lista->size();++i){
+                R_TRY(p->ShouldExitResult());
+                const auto& u=(*lista)[i];
+                char t[200];std::snprintf(t,sizeof(t),TR("Juego %zu de %zu  ·  %s"),i+1,lista->size(),u.nombre.c_str());
+                p->SetTitle(t);
+                std::string detalle;
+                std::vector<std::string> paths{u.path};paths.insert(paths.end(),u.extra.begin(),u.extra.end());
+                const Result rc=nexusapp::LinkUsbPackages(p,gen,paths,detalle,0,true);
+                if(R_SUCCEEDED(rc)){res->hechos.insert(res->hechos.end(),paths.begin(),paths.end());if(u.id)res->ids.insert(u.id);}
+                else{
+                    if(p->ShouldExit())return rc;
+                    if(detalle==TR(NEXUS_AVISO_PORT)){
+                        // Un port: no se abre sin instalar. Se ofrece instalarlo al USB al terminar.
+                        res->ports.push_back({u.path.substr(u.path.find_last_of('/')+1),u.path,u.tam});
+                        res->fallos.push_back(u.nombre+": "+TR("parece un port; hay que instalarlo al USB para jugarlo."));
+                    }else res->fallos.push_back(u.nombre+": "+(detalle.empty()?std::string(TR("probablemente el archivo está incompleto o es de otro formato")):detalle));
+                }
+            }
+            return 0;
+        },[this,res,gen](Result){
+            GuardarAgregados(res->hechos);
+            {   // Un solo tipo si todos los agregados son NSP o todos XCI; si no, se deduce por el nombre.
+                std::set<std::string> tipos;for(const auto& h:res->hechos)tipos.insert(TipoDeRuta(h));
+                GuardarJuegosDp(res->ids,tipos.size()==1?*tipos.begin():std::string());
+            }
+            sug_intentada=false;refresh_pending=true;
+            std::string t;
+            if(!res->hechos.empty())t=std::to_string(res->hechos.size())+(res->hechos.size()==1?TR(" juego agregado al HOME."):TR(" juegos agregados al HOME."))+
+                TR(" Se abren desde el USB: déjalo conectado.");
+            if(!res->fallos.empty()){
+                if(!t.empty())t+="\n\n";
+                t+=TR("No se pudieron agregar:");
+                for(const auto& f:res->fallos)t+="\n· "+f;
+            }
+            if(t.empty())t=TR("No se agregó nada.");
+            if(std::any_of(res->ids.begin(),res->ids.end(),[](u64 id){return (id>>56)!=1;}))
+                t+=TR("\n\nUno de ellos parece un port (su ID no es de un juego de Switch). Los ports enlazados probablemente se quedan cargando: si pasa, quítalo del HOME e instálalo con Instalar juegos > USB.");
+            std::vector<nexus::batch::Entry> ports;
+            for(const auto& e:res->ports)if(nexus::batch::ValidEntry(e))ports.push_back(e);
+            if(!ports.empty()){
+                t+=ports.size()==1?TR("\n\nEl port se puede instalar al USB y se juega igual desde ahí."):TR("\n\nLos ports se pueden instalar al USB y se juegan igual desde ahí.");
+                App::Push<OptionBox>(t,TR("Cerrar"),TR("Instalar al USB"),1,[this,ports,gen](auto r){
+                    if(r&&*r==1)InstalarPortsUsb(ports,gen);
+                });
+                return;
+            }
+            App::Push<OptionBox>(t,TR("Cerrar"),[](auto){});
+        });
+    });
+}
+static std::string ConBoton(Button b,const char* texto){return std::string(gfx::getButton(b))+"  "+texto;}
+static void Destacar(NVGcontext* vg,const Vec4& r,const NVGcolor& c){
+    violet::Shape(vg,r,violet::Radius);nvgStrokeColor(vg,c);nvgStrokeWidth(vg,2);nvgStroke(vg);
+}
+void Menu::DibujarJugarUsb(NVGcontext* vg,const Vec4& r,bool grande,bool focus){
+    const auto fg=violet::Text(),muted=violet::Lilac();
+    const auto p=GetPolledData();
+    const double gb=1024.0*1024*1024;
+    const float x=r.x,y=r.y,w=r.w,h=r.h;
+    violet::Card(vg,r,focus);
+    if(grande&&!focus)Destacar(vg,r,violet::Accent());
+    MenuIcon(vg,view::MenuIcon::Usb,x+22,y+20,grande?48:40,grande||focus?violet::Accent():muted);
+    const float tx=x+(grande?84:74);
+    violet::TitleText(vg,tx,y+(grande?30:26),grande?26:22,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,TR("NSP y XCI sin instalar"));
+    if(grande)violet::Pill(vg,x+w-22,y+44,"Direct Play",violet::Accent());
+    nvgSave(vg);nvgTextLineHeight(vg,1.35f);
+    gfx::drawTextBox(vg,x+24,y+84,grande?18:16,w-48,muted,TR("Tus NSP y XCI no hace falta instalarlos: el juego se abre directo desde su archivo en el USB."));
+    nvgRestore(vg);
+    const auto ver_usb=ConBoton(Button::X,TR("Ver el USB"));
+    const float by=y+h-60;
+    const auto estado=[&](const char* titulo,const char* detalle){
+        BoundedLine(vg,{x+24,y+150,w-48,32},grande?24:20,fg,titulo);
+        nvgSave(vg);nvgTextLineHeight(vg,1.35f);
+        gfx::drawTextBox(vg,x+24,y+190,grande?17:16,w-48,muted,detalle);
+        nvgRestore(vg);
+    };
+    if(p.usb_state!=1){
+        estado(TR("Conecta el USB"),TR("Copia tus NSP o XCI al USB desde la PC y agrégalos aquí."));
+        return;
+    }
+    if(!dp_listo){estado(TR("Buscando juegos en el USB…"),"");return;}
+    if(dp_nuevos.empty()){
+        if(const size_t n=DpJugables()){
+            char t[96];std::snprintf(t,sizeof(t),n==1?TR("1 juego ya está en el HOME"):TR("%zu juegos ya están en el HOME"),n);
+            estado(t,TR("Se abren desde su NSP o XCI, sin instalar. Aquí les agregas una actualización o DLC."));
+            const auto adm=ConBoton(Button::A,TR("Administrar"));
+            nexusdialog::Button(vg,{x+24,by,std::min((w-60)/2,200.f),42},adm.c_str(),focus);
+            nexusdialog::Button(vg,{x+36+std::min((w-60)/2,200.f),by,std::min((w-60)/2,200.f),42},ver_usb.c_str(),false);
+            return;
+        }
+        if(dp_paquetes)estado(TR("Todos los del USB ya están en el HOME"),TR("Copia más juegos al USB y aparecen aquí."));
+        else estado(TR("No hay NSP ni XCI en el USB"),TR("Cópialos desde la PC, una carpeta por juego con su actualización y DLC."));
+        nexusdialog::Button(vg,{x+24,by,std::min(w-48,240.f),42},ver_usb.c_str(),false);
+        return;
+    }
+    const auto n=std::to_string(dp_nuevos.size());
+    violet::Title(vg,x+24,y+132,46,violet::Accent(),n.c_str());
+    const float nx=x+24+violet::TitleWidth(vg,46,n.c_str())+14;
+    BoundedLine(vg,{nx,y+134,x+w-24-nx,26},19,fg,dp_nuevos.size()==1?TR("juego del USB todavía no está en el HOME"):TR("juegos del USB todavía no están en el HOME"));
+    BoundedLine(vg,{nx,y+160,x+w-24-nx,22},15,muted,TR("Para jugarlos, agrégalos: Nexus les crea su acceso en el HOME."));
+    const size_t cols=3;const float gap=12,tw=(w-48-gap*(cols-1))/cols,th=h-60-196-12;
+    for(size_t i=0;i<std::min(cols,dp_nuevos.size());++i){
+        const Vec4 t{x+24+i*(tw+gap),y+196,tw,th};
+        violet::Card(vg,t,false,true);
+        if(i+1==cols&&dp_nuevos.size()>cols){
+            char m[48];std::snprintf(m,sizeof(m),TR("y %zu más"),dp_nuevos.size()-(cols-1));
+            gfx::drawText(vg,t.x+t.w/2,t.y+t.h/2,20,muted,m,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
+            continue;
+        }
+        const auto& u=dp_nuevos[i];
+        // Ícono real del juego (leído del NSP/XCI) a la izquierda y su nombre al lado.
+        const float is=std::min(72.f,t.h-34);
+        int img=0;
+        if(!u.icono.empty()){
+            auto it=dp_img.find(u.path);
+            if(it==dp_img.end()){
+                const auto dec=ImageLoadIcon(u.icono);
+                it=dp_img.emplace(u.path,dec.data.empty()?0:nvgCreateImageRGBA(vg,dec.w,dec.h,0,dec.data.data())).first;
+            }
+            img=it->second;
+        }
+        if(img>0)gfx::drawImage(vg,t.x+10,t.y+10,is,is,img,8);
+        else MenuIcon(vg,view::MenuIcon::Usb,t.x+10+(is-30)/2,t.y+10+(is-30)/2,30,violet::Accent());
+        const float nx2=t.x+10+is+10;
+        nvgSave(vg);nvgIntersectScissor(vg,nx2,t.y+8,t.x+t.w-8-nx2,is+4);nvgTextLineHeight(vg,1.2f);
+        gfx::drawTextBox(vg,nx2,t.y+10,16,t.x+t.w-10-nx2,fg,u.nombre.c_str());
+        nvgRestore(vg);
+        if(u.port)gfx::drawText(vg,t.x+12,t.y+t.h-12,14,violet::Gold(),TR("Port · se instala"),NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
+        else{
+            char sz[32];std::snprintf(sz,sizeof(sz),"%.1f GB",double(u.bytes)/gb);
+            gfx::drawText(vg,t.x+12,t.y+t.h-12,14,muted,sz,NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
+        }
+    }
+    char a[96];
+    if(dp_nuevos.size()==1)std::snprintf(a,sizeof(a),"%s",TR("Agregar al HOME"));
+    else std::snprintf(a,sizeof(a),TR("Agregar los %zu al HOME"),dp_nuevos.size());
+    const auto agregar=ConBoton(Button::A,a);
+    nexusdialog::Button(vg,{x+24,by,320,42},agregar.c_str(),focus);
+    nexusdialog::Button(vg,{x+356,by,220,42},ver_usb.c_str(),false);
+}
+void Menu::DibujarLiberarSd(NVGcontext* vg,const Vec4& r,bool grande,bool focus){
+    const auto fg=violet::Text(),muted=violet::Lilac();
+    const auto p=GetPolledData();
+    const double gb=1024.0*1024*1024;
+    const float x=r.x,y=r.y,w=r.w,h=r.h;
+    violet::Card(vg,r,focus);
+    if(grande&&!focus)Destacar(vg,r,violet::Gold());
+    MenuIcon(vg,view::MenuIcon::Sd,x+22,y+20,grande?48:40,grande||focus?violet::Gold():muted);
+    violet::TitleText(vg,x+(grande?84:74),y+(grande?30:26),grande?26:22,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,TR("Pasar juegos al USB"));
+    if(!p.sd_valid||p.sd_total<=1){BoundedLine(vg,{x+24,y+90,w-48,30},18,muted,TR("No se pudo leer el espacio de la SD."));return;}
+    const double usado=1.0-double(p.sd_free)/double(p.sd_total);
+    char t[160];std::snprintf(t,sizeof(t),TR("La SD está al %d %%"),int(usado*100+0.5));
+    BoundedLine(vg,{x+24,y+78,w-48,28},18,fg,t);
+    violet::Shape(vg,{x+24,y+112,w-48,8},4);nvgFillColor(vg,violet::Track());nvgFill(vg);
+    violet::Shape(vg,{x+24,y+112,float((w-48)*std::clamp(usado,0.0,1.0)),8},4);nvgFillColor(vg,usado>=0.85?violet::Gold():violet::Accent());nvgFill(vg);
+    const auto sg=CalcularSugerencia();
+    const bool y_libre=!por_agregar&&!CierresNuevos()&&!RestosUsb()&&!SueltosSd();
+    const auto boton=ConBoton(y_libre?Button::Y:Button::A,TR("Elegir y pasar"));
+    const float by=y+h-60;
+    // No se pierde nada: se copia, se comprueba y recién ahí se quita de la SD.
+    // Con botón va a su lado, centrado en su alto; sin botón, abajo a la izquierda.
+    const auto nota=[&](bool con_boton){
+        if(!grande){BoundedLine(vg,{x+24,by-30,w-48,24},14,muted,TR("No pierdes nada: el juego cambia de lugar y se juega igual."));return;}
+        const char* txt=TR("No pierdes nada: se copia al USB, se comprueba y recién ahí se quita de la SD.");
+        const float bw=std::min(w-48,260.f);
+        const float tx=con_boton?x+24+bw+20:x+24,tw=x+w-24-tx;
+        nvgSave(vg);nvgFontSize(vg,15);nvgTextAlign(vg,NVG_ALIGN_LEFT|NVG_ALIGN_TOP);nvgTextLineHeight(vg,1.3f);
+        float b[4]{};nvgTextBoxBounds(vg,0,0,tw,txt,nullptr,b);
+        const float th=b[3]-b[1];
+        gfx::drawTextBox(vg,tx,con_boton?by+(42-th)/2:by+42-th,15,tw,muted,txt);
+        nvgRestore(vg);
+    };
+    const size_t filas_max=grande?3:2;
+    const auto lista=[&](const std::vector<std::pair<u64,u64>>& filas,float ly){
+        for(size_t i=0;i<std::min(filas_max,filas.size());++i){
+            const float fy=ly+i*34;
+            char g[32];std::snprintf(g,sizeof(g),"%.1f GB",double(filas[i].second)/gb);
+            const int img=IconoSug(filas[i].first);
+            gfx::drawImage(vg,x+24,fy,28,28,img>0?img:App::GetDefaultImage(),5);
+            BoundedLine(vg,{x+62,fy,w-48-138,28},16,fg,NombreSug(filas[i].first));
+            BoundedLine(vg,{x+w-24-100,fy,100,28},16,muted,g,true);
+        }
+    };
+    const auto bytes_de=[&](u64 id){for(const auto& j:sug_juegos)if(j.id==id)return j.sd;return u64(0);};
+    if(sg.caso==1){
+        char cifra[32];std::snprintf(cifra,sizeof(cifra),"%.1f GB",double(sg.bytes)/gb);
+        violet::Title(vg,x+24,y+136,40,violet::Gold(),cifra);
+        const float nx=x+24+violet::TitleWidth(vg,40,cifra)+14;
+        const size_t n=sg.ids.size();
+        std::snprintf(t,sizeof(t),n==1?TR("más libres en la SD si pasas este juego al USB"):TR("más libres en la SD si pasas estos %zu juegos al USB"),n);
+        BoundedLine(vg,{nx,y+138,x+w-24-nx,40},17,muted,t);
+        std::vector<std::pair<u64,u64>> filas;for(const u64 id:sg.ids)filas.push_back({id,bytes_de(id)});
+        lista(filas,y+192);
+        nexusdialog::Button(vg,{x+24,by,std::min(w-48,260.f),42},boton.c_str(),focus);
+        nota(true);
+        return;
+    }
+    if(sg.caso==0){
+        char libres[32];std::snprintf(libres,sizeof(libres),"%.1f GB",double(p.sd_free)/gb);
+        violet::Title(vg,x+24,y+136,40,violet::Accent(),libres);
+        const float nx=x+24+violet::TitleWidth(vg,40,libres)+14;
+        BoundedLine(vg,{nx,y+138,x+w-24-nx,40},17,muted,TR("libres  ·  todo en orden"));
+        std::vector<std::pair<u64,u64>> filas;
+        for(const auto& j:sug_juegos)if(j.sd&&!j.fuera)filas.push_back({j.id,j.sd});
+        std::sort(filas.begin(),filas.end(),[](const auto& a,const auto& b){return a.second>b.second;});
+        if(!filas.empty()){
+            BoundedLine(vg,{x+24,y+186,w-48,24},15,muted,TR("Los que más ocupan en la SD"));
+            lista(filas,y+212);
+        }
+        const bool con=p.usb_state==1&&!filas.empty();
+        if(con)nexusdialog::Button(vg,{x+24,by,std::min(w-48,260.f),42},boton.c_str(),focus);
+        nota(con);
+        return;
+    }
+    const char* m=sg.caso==2?TR("Conecta el USB y te digo qué juegos mover."):
+        sg.caso==3?TR("Revisando qué juegos conviene mover…"):
+        sg.caso==4?TR("No hay juegos para proponer: los de la SD los abriste hace poco. Elige en Tus juegos."):
+        TR("El USB no tiene espacio para ningún juego de la SD. Libera espacio en el USB.");
+    nvgSave(vg);nvgTextLineHeight(vg,1.35f);
+    gfx::drawTextBox(vg,x+24,y+144,grande?20:18,w-48,sg.caso>=4?violet::Gold():fg,m);
+    nvgRestore(vg);
+    if(sg.caso==3){
+        // Barra de la revisión en segundo plano: así se ve que está trabajando.
+        const u32 t=sug_total,hh=sug_hechos;
+        const float bw=w-48,yb=y+(grande?196:186);
+        violet::Shape(vg,{x+24,yb,bw,8},4);nvgFillColor(vg,violet::Track());nvgFill(vg);
+        if(t){
+            violet::Shape(vg,{x+24,yb,std::max(8.f,bw*std::clamp(float(hh)/float(t),0.f,1.f)),8},4);nvgFillColor(vg,violet::Accent());nvgFill(vg);
+            char c[64];std::snprintf(c,sizeof(c),TR("%u de %u juegos de la SD"),unsigned(std::min(hh+1,t)),unsigned(t));
+            BoundedLine(vg,{x+24,yb+16,bw,22},15,muted,c);
+        }else{
+            // Antes de saber cuántos son: un tramo que se mueve.
+            const float k=float((armGetSystemTick()/(armGetSystemTickFreq()/1000))%1600)/1600.f;
+            const float seg=bw*0.25f,px=x+24+(bw-seg)*(k<0.5f?k*2:2-k*2);
+            violet::Shape(vg,{px,yb,seg,8},4);nvgFillColor(vg,violet::Accent());nvgFill(vg);
+            BoundedLine(vg,{x+24,yb+16,bw,22},15,muted,TR("Buscando los juegos de la SD…"));
+        }
+    }
+    if(sg.caso==4)nexusdialog::Button(vg,{x+24,by,std::min(w-48,260.f),42},boton.c_str(),focus);
+    nota(sg.caso==4);
 }
 void Menu::MoverVarios(std::vector<u64> ids){
     if(ids.empty())return;
@@ -508,6 +1118,7 @@ bool Menu::PasaFiltro(const nexusapp::Game& g,int f) const{
         case 2:return en_sd;
         case 3:return en_usb;
         case 4:return atajo&&!port;
+        case 5:return dp_juegos.contains(g.id);
         default:return true;
     }
 }
@@ -581,7 +1192,8 @@ void Menu::OrdenarYMostrar(){
 void Menu::AbrirVarios(){
     if(App::IsApplet()){Report(nexus::Unavailable,"Open Nexus Manager in full-memory mode (hold R while starting a game), not through Album.");return;}
     if(GetPolledData().usb_state!=1){App::Push<OptionBox>(TR("Conecta el USB\n\nPara mover juegos hace falta el USB conectado. No se cambió nada."),TR("Entendido"),[](auto){});return;}
-    if(sug_listo&&!sug_running){AbrirLiberar(0);return;}
+    if(sug_running){if(sug_listo_hilo)RecogerRevision();else{EsperarRevision(0);return;}}
+    if(sug_listo){AbrirLiberar(0);return;}
     DetenerDetalles();
     auto out=std::make_shared<std::vector<SugJuego>>();auto reg=std::make_shared<bool>(false);
     App::Push<ProgressBox>(0,TR("Revisando los juegos de la SD"),TR("Solo se lee; todavía no se mueve nada"),[out,reg](ProgressBox* p)->Result{
@@ -599,7 +1211,24 @@ void Menu::Report(Result rc,const std::string& text) {
     if(R_FAILED(rc)) App::PushErrorBox(rc,text);
     else App::Notify(text);
 }
-void Menu::ChooseSource(bool usb){packages.Clear();usb_source=usb;generation=0;path="/";selected=0;page=Page::Files;Refresh();}
+void Menu::ChooseSource(bool usb,u64 application_id,std::string game_name,bool direct){
+    packages.Clear();usb_source=usb;package_game_id=application_id;package_game_name=std::move(game_name);direct_nsp=direct;
+    generation=0;path="/";selected=0;page=Page::Files;Refresh();
+}
+void Menu::OpenDirectNsp(){
+    if(App::IsApplet()){Report(nexus::Unavailable,"Open Nexus Manager in full-memory mode to add games to HOME."_nx);return;}
+    ChooseSource(true,0,{},true);
+}
+void Menu::LeavePackageBrowser(){
+    packages.Clear();
+    if(package_game_id){
+        page=Page::Installed;selected=0;
+        for(size_t i=0;i<vista.size();++i)if(vista[i]<games.size()&&games[vista[i]].id==package_game_id){selected=i;break;}
+        package_game_id=0;package_game_name.clear();
+    }else{page=Page::Home;selected=direct_nsp?(DpGrande()?0:1):3;}
+    if(direct_nsp){DetenerSugerencia();sug_intentada=false;}
+    direct_nsp=false;actions_dirty=true;
+}
 void Menu::Back(){
     actions_dirty=true;
     if(page==Page::ModFolders){
@@ -609,6 +1238,8 @@ void Menu::Back(){
     if(page==Page::Queue || page==Page::Results){page=Page::Files;selected=0;return;}
     if((page==Page::Files || page==Page::Homebrew) && path!="/") {
         const auto end=path.find_last_of('/');path=end?path.substr(0,end):"/";selected=0;Refresh();
+    } else if(page==Page::Files && (direct_nsp || package_game_id)){
+        LeavePackageBrowser();
     } else if(page==Page::Files && !packages.Empty()){
         App::Push<OptionBox>("Leave this source?\n\nThe selected-package queue will be cleared. No files will be deleted.","Stay","Clear queue + leave",0,[this](auto choice){if(choice && *choice==1){packages.Clear();page=Page::Home;selected=0;actions_dirty=true;}});
     } else if(page==Page::Homebrew || page==Page::Mods){selected=page==Page::Homebrew?2:4;page=Page::More;
@@ -659,6 +1290,9 @@ void Menu::Refresh(){
             files.clear();if(R_FAILED(rc)){packages.Clear();Report(rc,"Could not read this drive. Selections were cleared. Reconnect, then reopen the source from Nexus Manager.");return;}
             generation=*gen;files=std::move(*result);
             if(page==Page::ModFolders)std::erase_if(files,[](const auto& e){return !e.directory;});
+            if(page==Page::Files && (direct_nsp || package_game_id))std::erase_if(files,[](const auto& e){
+                return !e.directory && (e.name.starts_with('.')||!nexus::package::Supported(e.path)||nexus::package::SplitPart(e.path));
+            });
 #if NEXUS_BUNDLED_PROBE
             if(homebrew && usb && folder=="/")files.insert(files.begin(),{"Run USB diagnostics","",0,false});
 #endif
@@ -670,7 +1304,9 @@ void Menu::ChooseInstall(const nexusapp::Item& item){
     if(item.directory || !nexus::batch::ValidEntry(entry)){
         Report(nexus::Invalid,"Select an NSP, XCI, NSZ or XCZ package.");return;
     }
+    if(direct_nsp || package_game_id){ConfirmPackageLinks({entry});return;}
     auto sidebar=std::make_unique<Sidebar>("Where to install?","The original file is kept",Sidebar::Side::RIGHT);
+    AddPackageLinkAction(*sidebar,{entry});
     for(auto target:{Target::Sd,Target::Internal,Target::Usb}){
         sidebar->Add<SidebarEntryCallback>(nexus::TargetName(target),[this,entry,target]{StartBatch(target,{entry});});
     }
@@ -733,35 +1369,16 @@ void Menu::LaunchHomebrew(const nexusapp::Item& item,u64 gen){
 }
 void Menu::HomebrewActions(const nexusapp::Item& item,u64 gen,bool usb){
     auto sidebar=std::make_unique<Sidebar>(item.name,usb?"Homebrew/USB":"Homebrew/SD timing",Sidebar::Side::RIGHT);
-    if(!usb){
-        sidebar->Add<SidebarEntryCallback>("Create SD timing shortcut",[this,item]{CreateSdTimingForwarder(item);});
-        App::Push(std::move(sidebar));return;
-    }
     if(!envIsNso())sidebar->Add<SidebarEntryCallback>("Open app",[this,item,gen]{LaunchHomebrew(item,gen);});
     sidebar->Add<SidebarEntryCallback>("Create HOME shortcut",[this,item,gen]{CreateForwarder(item,gen);});
-    sidebar->Add<SidebarEntryCallback>("Create USB timing shortcut",[this,item,gen]{CreateForwarder(item,gen,true);});
     App::Push(std::move(sidebar));
 }
-void Menu::CreateSdTimingForwarder(const nexusapp::Item& item){
-    if(R_FAILED(nexusapp::CheckStartupTimingSupport())){
-        Report(nexus::Unavailable,"Startup timing needs SD8 firmware. Install SD8 and reboot first.");return;
-    }
-    App::Push<OptionBox>("Create a separate SD timing shortcut?\n\n"+item.name+"\n"+item.path+"\n\nLaunch it from HOME, follow the same steps as the USB test, and leave it running for at least 60 seconds. Close the game and export startup captures with X in the benchmark app before rebooting.\n\nBoth timing shortcuts use the same memory and CPU settings. The launcher is installed internally; app files stay on SD.","Cancel","Create",0,[this,item](auto choice){
-        if(!choice || *choice!=1)return;
-        App::Push<ProgressBox>(0,"Create SD timing shortcut",item.name,[item](ProgressBox* p){
-            return nexusapp::CreateSdTimingForwarder(p,item);
-        },[this](Result rc){Report(rc,R_SUCCEEDED(rc)?"SD timing shortcut installed. Exit Nexus Manager and launch it from HOME.":"Could not create SD timing shortcut. Existing titles and app files were not replaced. If this timing shortcut exists, remove it in System Settings before recreating it.");refresh_pending=true;});
-    });
-}
 void Menu::CreateForwarder(const nexusapp::Item& item,u64 gen,bool timing){
-    if(timing && R_FAILED(nexusapp::CheckStartupTimingSupport())){
-        Report(nexus::Unavailable,"Startup timing needs SD8 firmware. Install SD8 and reboot first.");return;
-    }
-    const auto timing_help=timing?std::string("\n\nThis separate timing shortcut captures the first 60 seconds of filesystem activity. Follow the same steps as the SD test, then close the game and export startup captures with X in the benchmark app before rebooting."):std::string{};
-    App::Push<OptionBox>("Create a HOME shortcut?\n\n"+item.name+"\n"+item.path+"\n\nA small launcher is installed to Internal Storage. The app, data and saves stay on USB.\n\nOnly use trusted homebrew: it can write to the USB drive. Keep USB connected. After replacing the app's NRO file, remove the shortcut and recreate it. Existing titles are never replaced."+timing_help,"Cancel","Create",0,[this,item,gen,timing](auto choice){
+    const auto timing_help=timing?std::string("\n\nThis separate timing shortcut captures the first 60 seconds of filesystem activity. Follow the same steps as the SD test, then close the game and export startup captures with X in the benchmark app before rebooting."_nx):std::string{};
+    App::Push<OptionBox>(std::string("Create a HOME shortcut?"_nx)+"\n\n"+item.name+"\n"+item.path+"\n\n"+"A small launcher is installed to Internal Storage. The app, data and saves stay on USB.\n\nOnly use trusted homebrew: it can write to the USB drive. Keep USB connected. After replacing the app's NRO file, remove the shortcut and recreate it. Existing titles are never replaced."_nx+timing_help,"Cancel"_nx,"Create"_nx,0,[this,item,gen,timing](auto choice){
         if(!choice || *choice!=1)return;
         App::Push<ProgressBox>(0,"Create USB forwarder",item.name,[item,gen,timing](ProgressBox* p){
-            const auto rc=nexusapp::CreateHomebrewForwarder(p,item,gen,timing);
+            const auto rc=nexusapp::CreateHomebrewForwarder(p,item,gen);
             nexus::Log("homebrew-forwarder-create",rc);return rc;
         },[this](Result rc){
             Report(rc,R_SUCCEEDED(rc)?"HOME forwarder installed. Exit Nexus Manager, then launch it from HOME with USB connected.":
@@ -882,8 +1499,9 @@ void Menu::SetupActions(){
         SetAction(Button::X,Action{[this]{GameActions(true);}});
         SetAction(Button::R2,Action{TR("Ordenar"),[this]{OrdenarYMostrar();}});
         // Nexus Bacán (maqueta 2): L/R cambian el filtro, Y revisa el USB.
-        SetAction(Button::L,Action{[this]{filtro=(filtro+4)%5;selected=0;ArmarVista();actions_dirty=true;}});
-        SetAction(Button::R,Action{TR("Filtro"),[this]{filtro=(filtro+1)%5;selected=0;ArmarVista();actions_dirty=true;}});
+        // El filtro «Desde el USB» (5) solo existe si hay juegos agregados con Direct Play.
+        SetAction(Button::L,Action{[this]{const int n=DpJugables()?6:5;filtro=(filtro+n-1)%n;selected=0;ArmarVista();actions_dirty=true;}});
+        SetAction(Button::R,Action{TR("Filtro"),[this]{const int n=DpJugables()?6:5;filtro=(filtro+1)%n;selected=0;ArmarVista();actions_dirty=true;}});
         if(!por_agregar&&RestosUsb())SetAction(Button::Y,Action{TR("Limpiar restos"),[this]{LimpiarRestos();}});
         else SetAction(Button::Y,Action{por_agregar?TR("Agregar del USB"):TR("Revisar USB"),[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}});
         // Nexus Bacán: el pie solo muestra lo de esta pantalla (si no, no cabe).
@@ -895,7 +1513,15 @@ void Menu::SetupActions(){
         SetAction(Button::L,Action{"Recover",[this]{RecoverMods();}});
     }else if(page==Page::ModFolders){
         SetAction(Button::X,Action{"Use folder",[this]{mod_folder=path;page=Page::Mods;Refresh();}});
+    }else if(page==Page::Files && (direct_nsp || package_game_id)){
+        const bool file_selected=selected<files.size() && !files[selected].directory;
+        SetAction(Button::A,Action{file_selected?"Add to HOME"_nx:"Open folder"_nx,[this]{Activate();}});
+        if(file_selected)SetAction(Button::Y,Action{packages.Contains(files[selected].path)?"Deselect"_nx:"Select"_nx,[this]{TogglePackage();actions_dirty=true;}});
+        if(!packages.Empty())SetAction(Button::START,Action{"Add to HOME"_nx,[this]{ConfirmPackageLinks(packages.Entries());}});
+        else if(CanLinkFolder())SetAction(Button::L,Action{"Link game folder"_nx,[this]{ConfirmPackageLinks({},path);}});
+        SetAction(Button::SELECT,Action{"Refresh",[this]{Refresh();}});
     }else if(page==Page::Files){
+        if(CanLinkFolder())SetAction(Button::L,Action{"Link game folder"_nx,[this]{ConfirmPackageLinks({},path);}});
         SetAction(Button::Y,Action{"Select",[this]{TogglePackage();}});
         SetAction(Button::X,Action{"Select all",[this]{SelectAllPackages();}});
         SetAction(Button::START,Action{"Review",[this]{ReviewBatch();}});
@@ -904,11 +1530,12 @@ void Menu::SetupActions(){
         SetAction(Button::Y,Action{"Remove",[this]{if(selected<Count()){const auto path=packages.Entries()[selected].path;packages.Remove(path);selected=Count()?std::min(selected,Count()-1):0;}}});
         SetAction(Button::L,Action{"Earlier",[this]{if(packages.Move(selected,false))--selected;}});
         SetAction(Button::R,Action{"Later",[this]{if(packages.Move(selected,true))++selected;}});
-        SetAction(Button::START,Action{"Install",[this]{ChooseBatchDestination();}});
+        SetAction(Button::START,Action{direct_nsp || package_game_id?"Link to game"_nx:"Install",[this]{ChooseBatchDestination();}});
     }else if(page==Page::Results){
         SetAction(Button::START,Action{"Remaining",[this]{ReviewBatch();}});
     }else{
-        SetAction(Button::X,page==Page::Home || page==Page::More?Action{[this]{Refresh();}}:Action{"Refresh",[this]{Refresh();}});
+        if(page==Page::Home)SetAction(Button::X,Action{TR("Ver el USB"),[this]{if(GetPolledData().usb_state==1&&!App::IsApplet())OpenDirectNsp();else AbrirJugarUsb();}});
+        else SetAction(Button::X,page==Page::More?Action{[this]{Refresh();}}:Action{"Refresh",[this]{Refresh();}});
         if(page!=Page::More)SetAction(Button::SELECT,Action{"Help & options",[this]{Updates();}});
         SetAction(Button::START,Action{"Exit",App::Exit});
         // Y: refrescar el menú HOME (marcas USB e íconos). El tema está en Ayuda y opciones.
@@ -916,7 +1543,7 @@ void Menu::SetupActions(){
         if(page==Page::Home)SetAction(Button::Y,por_agregar?Action{[this]{por_agregar=0;actions_dirty=true;OpenUsbRepair();}}:
             CierresNuevos()?Action{[this]{VerCierres(true);}}:
             RestosUsb()?Action{[this]{LimpiarRestos();}}:SueltosSd()?Action{[this]{PasarSueltosAlUsb();}}:
-            sug_caso==1?Action{[this]{AbrirLiberar(2);}}:Action{TR("Actualizar HOME"),[this]{RefreshBadges();}});
+            Action{TR("Pasar al USB"),[this]{AbrirLiberar(sug_caso==1?2:0);}});
     }
 }
 void Menu::TogglePackage(){
@@ -946,17 +1573,82 @@ void Menu::ChooseBatchDestination(){
     if(packages.Empty()){App::Notify("The package queue is empty.");return;}
     if(App::IsApplet()){Report(nexus::Unavailable,"Use full-memory homebrew mode before installing, not Album applet mode.");return;}
     const auto entries=packages.Entries();
+    if(direct_nsp || package_game_id){ConfirmPackageLinks(entries);return;}
     auto sidebar=std::make_unique<Sidebar>("Where to install?",std::to_string(entries.size())+" selected files",Sidebar::Side::RIGHT);
+    AddPackageLinkAction(*sidebar,entries);
     for(auto target:{Target::Sd,Target::Internal,Target::Usb})
         sidebar->Add<SidebarEntryCallback>(nexus::TargetName(target),[this,target,entries]{StartBatch(target,entries);});
     App::Push(std::move(sidebar));
 }
+void Menu::AddPackageLinkAction(Sidebar& menu,const std::vector<nexus::batch::Entry>& entries){
+    if(!usb_source || entries.empty() || !std::ranges::all_of(entries,[](const auto& e){
+        return nexus::package::Supported(e.path) && !nexus::package::SplitPart(e.path);
+    }))return;
+    menu.Add<SidebarEntryCallback>(entries.size()==1?"Add to HOME from package"_nx:"Link files to one HOME game"_nx,
+        [this,entries]{ConfirmPackageLinks(entries);},true,
+        "Keep the linked files at the same names and locations on this USB drive."_nx);
+}
+bool Menu::CanLinkFolder() const{
+    return page==Page::Files && usb_source && generation && !files.empty() && packages.Empty() && nexusapp::IsUsbPackageGameFolder(path);
+}
+void Menu::ConfirmPackageLinks(const std::vector<nexus::batch::Entry>& entries,std::string folder){
+    if(entries.empty() && (folder.empty() || !CanLinkFolder()))return;
+    if(App::IsApplet()){Report(nexus::Unavailable,"Open Nexus Manager in full-memory mode to add games to HOME."_nx);return;}
+    std::vector<std::string> paths;
+    paths.reserve(entries.size());
+    for(const auto& e:entries)paths.push_back(e.path);
+    const auto subject=!folder.empty()?"USB:"+folder:entries.size()==1?entries.front().name:std::to_string(entries.size())+" selected files"_nx;
+    std::string prompt;
+    if(package_game_id)prompt="Link to "_nx+package_game_name+"?\n\n"+"Manager checks that the selected files belong to this game."_nx;
+    else if(!folder.empty())prompt="Link the base, updates and DLC in this folder to one HOME game?"_nx;
+    else if(direct_nsp)prompt="Keep the linked files at the same names and locations on this USB drive."_nx;
+    else prompt="Use these USB files for one game on HOME? You can add another update or DLC later by selecting just the new files."_nx;
+    if(!direct_nsp)prompt+="\n\n"+std::string("Choose Quick add for files you have already checked on PC. Full check reads the game files again. Press B to cancel."_nx);
+    const auto compressed=[](const auto& file){
+        const auto kind=nexus::package::Classify(file);
+        return kind==nexus::package::Kind::Nsz || kind==nexus::package::Kind::Xcz;
+    };
+    const bool folder_may_convert=!folder.empty() && std::ranges::any_of(files,[&](const auto& item){
+        return item.directory || compressed(item.path);
+    });
+    if(folder_may_convert || std::ranges::any_of(paths,compressed))
+        prompt+="\n\n"+std::string("Manager links NSP and XCI files directly. It converts NSZ to NSP and XCZ to XCI once in the same USB folder. Keep the drive connected."_nx);
+    const bool direct=direct_nsp;
+    App::Push<OptionBox>(subject+"\n\n"+prompt,direct?"Cancel"_nx:"Full check"_nx,direct?"Add to HOME"_nx:"Quick add"_nx,1,
+        [this,paths=std::move(paths),folder=std::move(folder),subject,gen=generation,application=package_game_id,direct](auto reply){
+            if(!reply || (direct && *reply!=1))return;
+            const bool quick_link=*reply==1;
+            auto detail=std::make_shared<std::string>();
+            auto ids=std::make_shared<std::set<u64>>();
+            App::Push<ProgressBox>(0,"Link game files"_nx,subject,[paths,folder,detail,gen,application,quick_link,ids](ProgressBox* progress){
+                const auto antes=IdsEnConsola();
+                const Result rc=!folder.empty()?nexusapp::LinkUsbPackageFolder(progress,gen,folder,*detail,application,quick_link):
+                    nexusapp::LinkUsbPackages(progress,gen,paths,*detail,application,quick_link);
+                if(R_SUCCEEDED(rc)){for(const u64 id:IdsEnConsola())if(!antes.contains(id))ids->insert(id);if(application)ids->insert(application);}
+                return rc;
+            },[this,paths,folder,detail,application,ids](Result rc){
+                if(R_FAILED(rc)){Report(rc,detail->empty()?std::string("The selected files could not be linked."_nx):*detail);return;}
+                GuardarAgregados(folder.empty()?paths:std::vector<std::string>{folder});GuardarJuegosDp(*ids,paths.empty()?std::string():TipoDeRuta(paths.front()));
+                if(std::any_of(ids->begin(),ids->end(),[](u64 id){return (id>>56)!=1;}))
+                    *detail+=TR("\n\nEste parece un port (su ID no es de un juego de Switch). Los ports enlazados probablemente se quedan cargando: si pasa, quítalo del HOME e instálalo con Instalar juegos > USB.");
+                if(application)LeavePackageBrowser();
+                else{
+                    for(const auto& file:paths)packages.Remove(file);
+                    page=Page::Files;selected=0;actions_dirty=true;
+                }
+                App::Push<OptionBox>(*detail,"Close"_nx,[this](auto){refresh_pending=true;});
+            });
+        });
+}
 void Menu::StartBatch(Target target,const std::vector<nexus::batch::Entry>& entries){
-    if(App::IsApplet()){Report(nexus::Unavailable,"Use full-memory homebrew mode before installing, not Album applet mode.");return;}
+    if(App::IsApplet()){Report(nexus::Unavailable,"Use full-memory homebrew mode before installing, not Album applet mode."_nx);return;}
     const bool from_usb=usb_source;const u64 source_generation=generation;
-    const auto message="Install "+std::to_string(entries.size())+" package(s) to "+nexus::TargetName(target)+"?\n\n"+
-        "All selected packages use this destination and the reviewed queue order. Select base, update, then DLC.\n\nThe queue stops on the first error or cancellation. Completed installs stay installed; a stopped package may be incomplete. Source files are kept.\n\nKeep the drive connected and other installers closed.";
-    App::Push<OptionBox>(message,"Cancel","Install",0,[this,target,entries,from_usb,source_generation](auto choice){
+    char cab[160];
+    if(entries.size()==1)std::snprintf(cab,sizeof(cab),TR("¿Instalar 1 paquete en %s?"),nexus::TargetName(target));
+    else std::snprintf(cab,sizeof(cab),TR("¿Instalar %zu paquetes en %s?"),entries.size(),nexus::TargetName(target));
+    const auto message=std::string(cab)+"\n\n"+
+        "All selected packages use this destination and the reviewed queue order. Select base, update, then DLC.\n\nThe queue stops on the first error or cancellation. Completed installs stay installed; a stopped package may be incomplete. Source files are kept.\n\nKeep the drive connected and other installers closed."_nx;
+    App::Push<OptionBox>(message,"Cancel"_nx,"Install"_nx,0,[this,target,entries,from_usb,source_generation](auto choice){
         if(!choice || *choice!=1)return;
         auto result=std::make_shared<nexus::batch::Report>(entries,target);
         auto huella=std::make_shared<nexusapp::diag::HuellaUsb>();
@@ -999,6 +1691,22 @@ void Menu::GameActions(bool primary_move){
     const auto game=*Elegido();
     if(!game.homebrew_path.empty()){
         HomebrewActions({game.name,game.homebrew_path,game.file_size,false},game.generation);return;
+    }
+    // Un juego agregado con Direct Play no está instalado: en el USB solo hay un enlace a su
+    // NSP/XCI. Moverlo copiaría el enlace y no el juego, así que no se ofrece mover.
+    if(dp_juegos.contains(game.id)){
+        auto sb=std::make_unique<Sidebar>(game.name,TR("Se juega desde su NSP/XCI en el USB"),Sidebar::Side::RIGHT);
+        sb->Add<SidebarEntryCallback>(TR("Agregar actualización o DLC"),[this,game]{ChooseSource(true,game.id,game.name);},true,
+            TR("Elige en el USB el NSP de la actualización o del DLC. Se enlaza igual que el juego, sin instalar nada."));
+        sb->Add<SidebarEntryCallback>(TR("Instalarlo de verdad"),[this]{
+            App::Push<OptionBox>(TR("Instalarlo de verdad\n\nEste juego no está instalado: se abre desde su NSP/XCI. Para tenerlo instalado en la SD o en la consola, elige su archivo en el USB y el destino. El archivo original se queda.\n\nDespués puedes quitar este acceso desde Configuración > Gestión de datos."),
+                TR("Cancelar"),TR("Elegir el archivo"),1,[this](auto r){if(r&&*r==1)ChooseSource(true);});
+        },true,TR("Copia el juego desde su NSP/XCI a la SD o la consola, como una instalación normal."));
+        sb->Add<SidebarEntryCallback>(TR("Quitar del HOME"),[]{
+            App::Push<OptionBox>(TR("Quitar del HOME\n\nBórralo en Configuración > Gestión de datos > Gestionar software. Se quita el acceso y el enlace; el NSP/XCI se queda en el USB y lo puedes volver a agregar cuando quieras."),TR("Entendido"),[](auto){});
+        },true,TR("El archivo del juego se queda en el USB."));
+        App::Push(std::move(sb));
+        return;
     }
     // Always refresh the selected title, even when an earlier location is
     // displayed. A cached row is never proof the same USB media is present.
@@ -1062,6 +1770,11 @@ void Menu::BorrarDelUsb(const nexusapp::Game& game){
 }
 void Menu::ShowGameActions(const nexusapp::Game& game){
     auto sidebar=std::make_unique<Sidebar>(game.name,StorageLabel(game),Sidebar::Side::RIGHT);
+    if(game.forwarder_path.empty() && (game.id>>56)==1){
+        sidebar->Add<SidebarEntryCallback>("Link USB update or DLC"_nx,[this,id=game.id,name=game.name]{
+            ChooseSource(true,id,name);
+        },true,"Choose new USB packages for this game's HOME entry. The base game can stay where it is."_nx);
+    }
     sidebar->Add<SidebarEntryCallback>(PrimaryLabel(game),[this,game]{MoveGameOptions(game,true,true);});
     if(game.forwarder_path.empty())sidebar->Add<SidebarEntryCallback>("Choose another destination",[this,game]{MoveGameOptions(game,true);});
     sidebar->Add<SidebarEntryCallback>("Copy game (keep original)",[this,game]{MoveGameOptions(game,false);});
@@ -1374,8 +2087,9 @@ void Menu::Updates(){
     options->Add<SidebarEntryCallback>(TR("Ayuda"),[this]{
         auto g=std::make_unique<Sidebar>(TR("Ayuda"),TR("Cómo se usa y versión"),Sidebar::Side::RIGHT);
         g->Add<SidebarEntryCallback>(TR("Cómo usar Nexus Bacán"),[]{
-            App::Push<OptionBox>(TR("Cómo se usa\n\nInicio: la franja de abajo te avisa lo que haga falta y Y lo hace: agregar los juegos que trae el USB, limpiar restos o actualizar los íconos del HOME.\n\nTus juegos: X mueve el juego elegido y A abre más opciones. L y R cambian el filtro: Juegos (con los ports), SD, USB y Apps (herramientas).\n\nAgregar juegos del USB: A marca o desmarca cada juego; solo se agregan los marcados.\n\nInstalar: busca un NSP, NSZ, XCI o XCZ en la SD o el USB y elige dónde instalarlo. El archivo original se queda.\n\nArchivos: copia, corta, pega o borra en la SD y el USB. X abre las acciones.\n\nMás: pasar a la PC, cartuchos, homebrew, respaldos, mods y ayuda.\n\nB vuelve y + sale. No desconectes nada durante un traspaso."),TR("Cerrar"),[](auto){});
+            App::Push<OptionBox>(TR("Cómo se usa\n\nInicio: dos tarjetas grandes. «Pasar juegos al USB» libera la SD: el juego se copia, se comprueba y recién ahí se quita de la SD. «NSP y XCI sin instalar» agrega al HOME los NSP y XCI que copiaste al USB, para jugarlos sin instalar. Abajo, una franja te avisa lo que haga falta y Y lo hace.\n\nTus juegos: X pasa el juego elegido al USB o a la SD y A abre más opciones. L y R cambian el filtro: Juegos, SD, USB, Apps y Sin instalar.\n\nInstalar: busca un NSP, NSZ, XCI o XCZ en la SD o el USB y elige dónde instalarlo. El archivo original se queda. Los ports se instalan; no se abren sin instalar.\n\nArchivos: copia, corta, pega o borra en la SD y el USB. X abre las acciones.\n\nMás: pasar a la PC, cartuchos, homebrew, respaldos, mods y ayuda.\n\nB vuelve y + sale. No desconectes nada durante un traspaso."),TR("Cerrar"),[](auto){});
         });
+        g->Add<SidebarEntryCallback>(TR("Primeros pasos"),[]{App::Push<PantallaBienvenida>();});
         g->Add<SidebarEntryCallback>(TR("Un USB, varias consolas"),[]{App::Push<PantallaVariasConsolas>();});
         g->Add<SidebarEntryCallback>(TR("Cómo mover un juego"),[]{
             App::Push<OptionBox>(TR("Mover un juego al USB\n\n1. Entra a Tus juegos. Con L y R eliges el filtro; «SD» muestra lo que puedes pasar. Los ports se mueven igual.\n2. Elige el juego y pulsa X. Primero se revisa dónde está.\n3. Mira el espacio antes y después y pulsa A para moverlo.\n\nSe copia, se comprueba la copia y recién ahí se borra de la SD. Tus partidas no se mueven. Al terminar, el juego queda listo para usarse también en tus otras consolas.\n\nPara otro destino o para quedarte con las dos copias, pulsa A en el juego.\n\nB detiene el traspaso: espera a que termine lo que se está escribiendo antes de sacar nada."),TR("Cerrar"),[](auto){});
@@ -1385,7 +2099,7 @@ void Menu::Updates(){
         });
         g->Add<SidebarEntryCallback>(TR("Enviar un reporte a OQB"),[this]{EnviarReporteOqb();},false,TR("Si algo falla, nos llega directo"));
         g->Add<SidebarEntryCallback>(TR("Acerca de Nexus Bacán"),[]{
-            App::Push<OptionBox>(VersionBacan()+TR(", de OH! QUÉ BACÁN\n\nBasado en Nexus Manager ")+nexus::updates::Version+TR(" de TR4UNEXUS y en Sphaira (GPL).\n\nSe actualiza con OQB Updater: la app no busca actualizaciones por su cuenta y no cambia tu firmware ni tus ajustes."),TR("Cerrar"),[](auto){});
+            App::Push<OptionBox>(VersionBacan()+TR(", de OH! QUÉ BACÁN\n\nBasado en Nexus Manager ")+nexus::updates::Version+TR(" de TR4UNEXUS y en Sphaira (GPL). El código está publicado en github.com/ohquebacan/Nexus-Bacan.\n\nSe actualiza con OQB Updater: la app no busca actualizaciones por su cuenta y no cambia tu firmware ni tus ajustes."),TR("Cerrar"),[](auto){});
         });
         App::Push(std::move(g));
     },false,TR("Cómo se usa, mover un juego, si algo no abre y versión"));
@@ -1426,7 +2140,8 @@ bool Menu::PollUsbLibraryStartup(){
     // Nexus Bacán: solo avisar si hay juegos listos para reparar, permisos que faltan o una
     // recuperación pendiente. Los restos de un movimiento cancelado («por revisar») no son
     // un problema del juego y quedan en Y Revisar USB, sin ventana al abrir.
-    if(!result.pending&&R_SUCCEEDED(result.result)&&!result.repairable_games&&!result.missing_ticket_games)return false;
+    // Sin nada para agregar no se abre ventana: lo que necesita su archivo original se ve en Y Revisar USB.
+    if(!result.pending&&R_SUCCEEDED(result.result)&&!result.repairable_games)return false;
     // Maqueta: si solo hay juegos para agregar, no se abre una ventana: avisa la
     // franja de Inicio (Y Agregar) y la etiqueta de Tus juegos.
     if(!result.pending&&R_SUCCEEDED(result.result)&&result.repairable_games&&!result.missing_ticket_games){
@@ -1434,11 +2149,11 @@ bool Menu::PollUsbLibraryStartup(){
     }
     std::string text;
     if(result.pending){
-        text="A USB game repair needs recovery\n\nAn earlier operation left a saved recovery journal. Review the backup before adding, installing or moving games.\n\nYour USB game files and saves remain in place. No automatic repair has been made.";
+        text="A USB game repair needs recovery\n\nAn earlier operation left a saved recovery journal. Review the backup before adding, installing or moving games.\n\nYour USB game files and saves remain in place. No automatic repair has been made."_nx;
     }else if(R_FAILED(result.result)){
-        text="The USB check could not finish\n\n"+(result.detail.empty()?std::string("Review a fresh scan to see what needs attention. Keep any existing repair backup folders."):result.detail)+
-            "\n\nNo automatic repair has been made.";
-        char code[40]{};snprintf(code,sizeof(code),"\n\nDiagnostic code: 0x%08X",result.result);text+=code;
+        text=std::string("The USB check could not finish"_nx)+"\n\n"+(result.detail.empty()?std::string("Review a fresh scan to see what needs attention. Keep any existing repair backup folders."_nx):result.detail)+
+            "\n\n"+"No automatic repair has been made."_nx;
+        char code[80]{};snprintf(code,sizeof(code),"\n\n%s 0x%08X","Diagnostic code:"_nx,result.result);text+=code;
     }else{
         text=TR("Este USB trae juegos para agregar\n\nSe pueden agregar: ")+std::to_string(result.repairable_games)+
             TR("\n\nEstán en el USB (de otra consola o de antes) y esta consola todavía no los muestra. Se agregan sin copiar nada: siguen en el USB.");
@@ -1653,7 +2368,6 @@ void Menu::ActivateMore(){
     else if(selected==2){
         auto sources=std::make_unique<Sidebar>("Homebrew apps","Choose the source",Sidebar::Side::RIGHT);
         sources->Add<SidebarEntryCallback>("USB apps and shortcuts",[this]{packages.Clear();usb_source=true;generation=0;path="/";selected=0;page=Page::Homebrew;Refresh();});
-        sources->Add<SidebarEntryCallback>("SD apps for startup timing",[this]{packages.Clear();usb_source=false;generation=0;path="/";selected=0;page=Page::Homebrew;Refresh();});
         App::Push(std::move(sources));
     }else if(selected==3)App::Push<managertools::Menu>(managertools::Mode::Saves);
     else if(selected==4){selected=0;page=Page::Mods;Refresh();}
@@ -1662,18 +2376,22 @@ void Menu::ActivateMore(){
 void Menu::Activate(){
     if(App::IsApplet() && page!=Page::Home && page!=Page::More){Report(nexus::Unavailable,"Open Nexus Manager in full-memory mode (hold R while starting a game), not through Album.");return;}
     if(page==Page::Home){
-        if(selected==0){page=Page::Installed;Refresh();}
-        else if(selected==1){
+        if(selected<2){if(SlotEsUsb(selected))AbrirJugarUsb();else AbrirLiberar(sug_caso==1?2:0);}
+        else if(selected==2){page=Page::Installed;Refresh();}
+        else if(selected==3){
             App::Push<InstallSourcesSidebar>([this](Sidebar& sources){
-                sources.Add<SidebarEntryCallback>("SD card",[this]{ChooseSource(false);});
-                sources.Add<SidebarEntryCallback>("USB drive",[this]{ChooseSource(true);});
+                // Se cierra al elegir: si no, se quedaba encima del explorador y volvía a la primera opción.
+                sources.Add<SidebarEntryCallback>("SD card",[this]{ChooseSource(false);},true);
+                sources.Add<SidebarEntryCallback>("USB drive",[this]{ChooseSource(true);},true);
+                sources.Add<SidebarEntryCallback>("Direct NSP Link"_nx,[this]{OpenDirectNsp();},true,
+                    "Link NSPs or game folders on USB, including updates and DLC. Each game gets its own HOME icon and plays from USB."_nx);
                 sources.Add<SidebarEntryCallback>("SMB",[]{devoptab::DisplayNetworkInstallLocations("SMB");},"Browse SMB and stream NSP, NSZ, XCI or XCZ installs to SD Card or USB Drive.");
                 sources.Add<SidebarEntryCallback>("NFS",[]{devoptab::DisplayNetworkInstallLocations("NFS");},"Browse NFS and stream NSP, NSZ, XCI or XCZ installs to SD Card or USB Drive.");
                 devoptab::AddNetworkInstallShortcuts(sources);
             });
         }
-        else if(selected==2)App::Push<managertools::Menu>(managertools::Mode::Volumes);
-        else if(selected==3)MoreOptions();
+        else if(selected==4)App::Push<managertools::Menu>(managertools::Mode::Volumes);
+        else if(selected==5)MoreOptions();
     }else if(page==Page::More)ActivateMore();
     else if(page==Page::Mods)ModActions();
     else if(page==Page::ModFolders && selected<files.size()){path=files[selected].path;Refresh();
@@ -1688,9 +2406,9 @@ void Menu::Activate(){
         else ChooseInstall(item);
     }else if(page==Page::Cleanup && selected<placeholders.size()){
         const auto item=placeholders[selected];
-        App::Push<OptionBox>(std::string("Remove this unfinished placeholder from ")+nexus::TargetName(item.target)+"?\n\n"+nexusapp::HexId(&item.id)+"\n"+utils::formatSizeStorage(item.size)+"\n\nOnly proceed if all installers/downloads are stopped and this is a failed install you no longer need. Size alone does not prove it is stale. Registered games, saves and tickets are excluded.","Cancel","Remove this file",0,[this,item](auto choice){if(choice && *choice==1){
+        App::Push<OptionBox>(std::string("Remove this unfinished placeholder from "_nx)+nexus::TargetName(item.target)+"?\n\n"+nexusapp::HexId(&item.id)+"\n"+utils::formatSizeStorage(item.size)+"\n\n"+"Only proceed if all installers/downloads are stopped and this is a failed install you no longer need. Size alone does not prove it is stale. Registered games, saves and tickets are excluded."_nx,"Cancel","Remove this file",0,[this,item](auto choice){if(choice && *choice==1){
             App::Push<ProgressBox>(0,"Remove reviewed placeholder",nexusapp::HexId(&item.id),[item](ProgressBox*){return nexusapp::RemovePlaceholder(item);},[this,item](Result rc){
-                Report(rc,R_SUCCEEDED(rc)?"Unfinished file removed (not recoverable); package can be reinstalled":"Cleanup stopped. Candidate changed or storage unavailable.");
+                Report(rc,R_SUCCEEDED(rc)?"Unfinished file removed (not recoverable); package can be reinstalled"_nx:"Cleanup stopped. Candidate changed or storage unavailable."_nx);
                 if(R_SUCCEEDED(rc))std::erase_if(placeholders,[&](const auto& v){return !memcmp(&v.id,&item.id,sizeof(item.id));});
                 selected=0;
             });
@@ -1700,19 +2418,31 @@ void Menu::Activate(){
 void Menu::Update(Controller* c,TouchInfo* touch){
     if(PollStartupUpdate())return;
     if(PollUsbLibraryStartup())return;
+    // La primera vez que se abre Nexus Bacán: la guía corta, una sola vez.
+    if(!guia_revisada&&page==Page::Home){
+        guia_revisada=true;
+        if(FILE* f=std::fopen(kGuiaVista,"rb"))std::fclose(f);
+        else{App::Push<PantallaBienvenida>();return;}
+    }
     if(det_running){
         RecogerDetalles();
         if(page!=Page::Installed || det_hechos>=det_ids.size())DetenerDetalles();
     }
     // Sugerencia de Inicio: se revisa en segundo plano mientras se ve Inicio.
-    if(sug_running&&sug_listo_hilo){
-        threadWaitForExit(&sug_thread);threadClose(&sug_thread);sug_running=false;
-        mutexLock(&sug_mutex);sug_juegos=std::move(sug_out);mutexUnlock(&sug_mutex);
-        sug_listo=true;
-        if(!title_service_ready&&R_SUCCEEDED(title::Init()))title_service_ready=true;
+    RecogerRevision();
+    if(dp_listo_hilo){
+        dp_listo_hilo=false;
+        mutexLock(&sug_mutex);
+        if(!dp_juegos_out.empty()){auto j=std::move(dp_juegos_out);dp_juegos_out.clear();GuardarJuegosDp(j);}
+        else if(!dp_juegos_archivo&&!dp_agregados.empty())GuardarJuegosDp({});
+        if(dp_ok_out){dp_nuevos=std::move(dp_out);dp_gen=dp_gen_out;dp_paquetes=dp_paquetes_out;}
+        else{dp_nuevos.clear();dp_paquetes=0;}
+        mutexUnlock(&sug_mutex);
+        dp_listo=true;actions_dirty=true;
     }
     {   // Al volver a conectar el USB se revisa de nuevo (cambia qué juegos están fuera de la SD).
         const auto usb=GetPolledData().usb_state;
+        if(usb!=1&&(!dp_nuevos.empty()||dp_paquetes)){dp_nuevos.clear();dp_paquetes=0;actions_dirty=true;}
         if(usb==1&&sug_usb_antes==2){DetenerSugerencia();sug_intentada=false;}
         sug_usb_antes=usb;
     }
@@ -1749,7 +2479,7 @@ void Menu::Update(Controller* c,TouchInfo* touch){
     }
     if(selected!=previous_selection)actions_dirty=true;
     if(refresh_pending && HasFocus()){refresh_pending=false;Refresh();}
-    SetSubHeading(page==Page::Home?"Home":page==Page::More?"More":page==Page::Files?std::to_string(packages.Entries().size())+" selected":
+    SetSubHeading(page==Page::Home?"Home":page==Page::More?"More":page==Page::Files?std::to_string(packages.Entries().size())+" selected"_nx:
         std::to_string(Count()?selected+1:0)+" / "+std::to_string(Count()));
     if(page==Page::More)SetTitleSubHeading("More / Tools, apps and help");
     else if(page==Page::Files)SetTitleSubHeading(std::string(usb_source?"USB: ":"SD: ")+path);
@@ -1814,34 +2544,32 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     // Keep file names and status reports readable over the shared artwork.
     // Nexus Bacán: sin marco grande en ninguna página (como Tus juegos).
     if(page==Page::Home){
-        // Nexus Bacán: tres caminos y Más, el espacio arriba y un aviso abajo.
-        const char* names[]={"Installed games","Install games","File manager","More"};
-        const char* desc[]={"See where each game is and move it between the SD and the USB.","Install NSP, NSZ, XCI or XCZ from the SD, the USB or your network.","Copy, move and delete files on the SD and the USB.","Cartridges, save backups, mods, PC transfer and help."};
-        const view::MenuIcon symbols[]={view::MenuIcon::HomeLibrary,view::MenuIcon::HomeInstall,view::MenuIcon::FileManager,view::MenuIcon::More};
-        static_assert(std::size(names)==view::HomeCount && std::size(desc)==view::HomeCount && std::size(symbols)==view::HomeCount);
-        for(size_t i=0;i<view::HomeCount;++i){
-            const auto r=view::HomeCard(i);const float x=r.x,y=r.y;
-            const bool focus=i==selected;
-            violet::Card(vg,{x,y,r.w,r.h},focus);
-            violet::Card(vg,{x+24,y+26,76,76},false,true);
-            MenuIcon(vg,symbols[i],x+32,y+34,60,focus?violet::Accent():violet::Lilac());
-            violet::TitleText(vg,x+24,y+128,26,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,names[i]);
-            nvgSave(vg);
-            nvgTextLineHeight(vg,1.4f);
-            gfx::drawTextBox(vg,x+24,y+172,19,r.w-48,muted,desc[i]);
-            nvgRestore(vg);
-            size_t solo_juegos=0;
-            if(i==0)for(const auto& g:games)solo_juegos+=PasaFiltro(g,1);
-            if(i==0 && solo_juegos){
-                const auto count=std::to_string(solo_juegos);
-                violet::Title(vg,x+24,y+r.h-74,46,violet::Accent(),count.c_str());
-                gfx::drawText(vg,x+24+violet::TitleWidth(vg,46,count.c_str())+10,y+r.h-50,17,muted,TR("juegos"));
+        // Nexus Bacán, inicio nuevo: arriba los tres discos; dos tarjetas grandes
+        // (la de la izquierda es Jugar desde el USB si trae juegos nuevos; si no,
+        // Liberar la SD); abajo los accesos y, si hace falta, un aviso.
+        const auto p=GetPolledData();
+        for(size_t i=0;i<2;++i){
+            const auto r=view::HomeCard(i);
+            if(SlotEsUsb(i))DibujarJugarUsb(vg,{r.x,r.y,r.w,r.h},i==0,selected==i);
+            else DibujarLiberarSd(vg,{r.x,r.y,r.w,r.h},i==0,selected==i);
+        }
+        {
+            const char* names[]={"Installed games","Install games","File manager","More"};
+            const view::MenuIcon symbols[]={view::MenuIcon::HomeLibrary,view::MenuIcon::HomeInstall,view::MenuIcon::FileManager,view::MenuIcon::More};
+            for(size_t k=0;k<4;++k){
+                const size_t i=k+2;const auto r=view::HomeCard(i);const bool focus=selected==i;
+                violet::Card(vg,{r.x,r.y,r.w,r.h},focus,true);
+                MenuIcon(vg,symbols[k],r.x+14,r.y+10,36,focus?violet::Accent():violet::Lilac());
+                violet::TitleText(vg,r.x+62,r.y+r.h/2,20,NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE,fg,names[k]);
+                if(k==0){
+                    size_t solo=0;for(const auto& g:games)solo+=PasaFiltro(g,1);
+                    if(solo)gfx::drawText(vg,r.x+r.w-14,r.y+r.h/2,16,muted,std::to_string(solo).c_str(),NVG_ALIGN_RIGHT|NVG_ALIGN_MIDDLE);
+                }
             }
         }
-        // Aviso: dorado si la SD está casi llena; si no, la sugerencia de siempre.
-        const auto p=GetPolledData();
-        const bool sd_llena=p.sd_valid && p.sd_total>0 && double(p.sd_free)/double(p.sd_total)<0.10;
+        // Aviso de abajo (solo si hay algo que atender): la misma franja de antes, 38 px más abajo.
         const Vec4 aviso{54,540,1172,56};
+        nvgSave(vg);nvgTranslate(vg,0,38);
         if(por_agregar){
             // Maqueta: «Este USB trae N juegos», con el número grande y Y Agregar.
             violet::Shape(vg,aviso,8);
@@ -1888,61 +2616,10 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             BoundedLine(vg,{nx,540,1206-nx-220,56},19,fg,TR("de actualizaciones o DLC de juegos del USB quedaron en la SD · pásalos con el juego"));
             const auto boton=std::string(gfx::getButton(Button::Y))+TR("  Pasar al USB");
             nexusdialog::Button(vg,{1006,548,200,40},boton.c_str(),true);
-        }else if(const auto sg=CalcularSugerencia();sg.caso>=0){
-            // Maqueta «Inicio que te dice qué hacer»: una franja según el caso.
-            const double gb=1024.0*1024*1024;
-            char libres[32];std::snprintf(libres,sizeof(libres),"%.1f GB",double(p.sd_free)/gb);
-            if(sg.caso==1){
-                const Vec4 caja{54,532,1172,72};
-                const auto col=sg.por_usb?violet::Gold():violet::Accent();
-                violet::Shape(vg,caja,8);
-                auto f=col;f.a=0.14f;nvgFillColor(vg,f);nvgFill(vg);
-                nvgStrokeColor(vg,col);nvgStrokeWidth(vg,2);nvgStroke(vg);
-                float x=72;
-                for(size_t i=0;i<sg.ids.size();++i){const int img=IconoSug(sg.ids[i]);gfx::drawImage(vg,x+i*30,546,44,44,img>0?img:App::GetDefaultImage(),6);}
-                x+=float(sg.ids.size()-1)*30+44+18;
-                char cifra[32];std::snprintf(cifra,sizeof(cifra),"%.1f GB",double(sg.bytes)/gb);
-                violet::Title(vg,x,551,30,col,cifra);
-                x+=violet::TitleWidth(vg,30,cifra)+18;
-                const size_t n=sg.ids.size();
-                char l1[220];std::snprintf(l1,sizeof(l1),TR("Moviendo %s al USB pasas de %.1f a %.1f GB libres en la SD"),
-                    n==1?TR("este juego"):n==2?TR("estos 2 juegos"):TR("estos 3 juegos"),double(p.sd_free)/gb,double(p.sd_free+s64(sg.bytes))/gb);
-                std::string l2;
-                for(size_t i=0;i<n;++i)l2+=(i?(i+1==n?TR(" y "):", "):"")+NombreSug(sg.ids[i]);
-                l2+=sg.por_usb?TR("  ·  es lo que cabe en el USB"):!sug_pdm_ok?TR("  ·  los más pesados de la SD"):n==1?TR("  ·  no lo abriste en las últimas 2 semanas"):TR("  ·  no los abriste en las últimas 2 semanas");
-                const float w=1206-x-216;
-                BoundedLine(vg,{x,538,w,30},18,fg,l1);
-                BoundedLine(vg,{x,566,w,28},15,muted,l2);
-                const auto boton=std::string(gfx::getButton(Button::Y))+TR("  Ver y mover");
-                nexusdialog::Button(vg,{1006,548,200,40},boton.c_str(),true);
-            }else{
-                violet::Shape(vg,aviso,8);
-                const bool dorado=sg.caso!=0&&sg.caso!=3;
-                auto fondo=dorado?violet::Gold():violet::Accent();fondo.a=sg.caso==0?0.06f:0.10f;
-                nvgFillColor(vg,fondo);nvgFill(vg);
-                nvgStrokeColor(vg,dorado?violet::Gold():violet::Line());nvgStrokeWidth(vg,1);nvgStroke(vg);
-                if(sg.caso==0){
-                    violet::Title(vg,74,554,26,violet::Accent(),libres);
-                    const float nx=74+violet::TitleWidth(vg,26,libres)+16;
-                    BoundedLine(vg,{nx,540,700,56},19,fg,TR("libres en la SD  ·  todo en orden"));
-                    BoundedLine(vg,{760,540,446,56},16,muted,std::string(gfx::getButton(Button::Y))+TR(" actualiza los íconos del HOME"),true);
-                }else{
-                    std::string t=TR("Tu SD tiene ")+std::string(libres)+TR(" libres. ");
-                    if(sg.caso==2)t+=TR("Conecta el USB y te digo qué juegos mover.");
-                    else if(sg.caso==3)t+=TR("Revisando qué juegos conviene mover…");
-                    else if(sg.caso==4)t+=TR("No hay juegos para proponer: los de la SD los abriste hace poco. Elige en Tus juegos.");
-                    else{char u[32];std::snprintf(u,sizeof(u),"%.1f GB",double(p.usb_free)/gb);t+=TR("El USB tiene ")+std::string(u)+TR(" libres: no cabe ningún juego de la SD. Libera espacio en el USB.");}
-                    BoundedLine(vg,{74,540,1132,56},19,dorado?violet::Gold():muted,t);
-                }
-            }
         }else{
-        violet::Shape(vg,aviso,8);
-        auto fondo=sd_llena?violet::Gold():violet::Accent();fondo.a=0.10f;
-        nvgFillColor(vg,fondo);nvgFill(vg);
-        nvgStrokeColor(vg,sd_llena?violet::Gold():violet::Line());nvgStrokeWidth(vg,1);nvgStroke(vg);
-        BoundedLine(vg,{74,540,1132,56},19,sd_llena?violet::Gold():violet::Accent(),
-            sd_llena?"Your SD is almost full. Move games to the USB to free space: your saves stay on the console.":"Start with Installed games to free space on your SD card.");
+            BoundedLine(vg,{54,548,1172,40},16,muted,TR("Consejo: copia tus NSP o XCI al USB, una carpeta por juego con su actualización y DLC, y agrégalos aquí sin instalarlos."));
         }
+        nvgRestore(vg);
     }else if(page==Page::More){
         violet::TitleText(vg,54,116,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"More");
         gfx::drawText(vg,54+violet::TitleWidth(vg,30,TR("MÁS"))+18,123,18,muted,TR("Herramientas, apps y ayuda"));
@@ -1981,11 +2658,12 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,"Installed games");
         {
             // Filtros como pestañas (L/R), con cuántos hay en cada uno.
-            const char* nombres[]={TR("Todos"),TR("Juegos"),"SD","USB","Apps"};
+            const char* nombres[]={TR("Todos"),TR("Juegos"),"SD","USB","Apps",TR("Sin instalar")};
             float tx=54+violet::TitleWidth(vg,30,TR("TUS JUEGOS"))+26;
             gfx::drawText(vg,tx,122,15,muted,gfx::getButton(Button::L));
             tx+=30;
-            for(int f=0;f<5;++f){
+            const int tabs=DpJugables()?6:5;
+            for(int f=0;f<tabs;++f){
                 size_t n=0;for(const auto& g:games)n+=Visible(g,f);
                 char t[48];std::snprintf(t,sizeof(t),"%s %zu",nombres[f],n);
                 nvgSave(vg);nvgFontSize(vg,16);float bb[4]{};nvgTextBounds(vg,0,0,t,nullptr,bb);nvgRestore(vg);
@@ -2023,8 +2701,10 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             violet::Pill(vg,1226,130,t,violet::Gold());
         }else Text(vg,1226,121,18,NVG_ALIGN_RIGHT|NVG_ALIGN_TOP,muted,page_label.c_str());
         // Dónde está cada juego, como píldora: SD en dorado, USB en el acento.
-        const auto pill_of=[](const nexusapp::Game& g,std::string& text,NVGcolor& colour)->bool{
+        const auto pill_of=[this](const nexusapp::Game& g,std::string& text,NVGcolor& colour)->bool{
             colour=violet::Lilac();
+            // Sin instalar: se abre desde su archivo en el USB.
+            if(dp_juegos.contains(g.id)){const auto t=TipoDp(g);text=t.empty()?std::string("USB NSP/XCI"):"USB "+t;colour=violet::Accent();return true;}
             if(!g.homebrew_path.empty()){text="APP";return true;}
             if(g.faltan){text=TR("INCOMPLETO");colour=violet::Red();return true;}
             if(g.usb_sin_conectar && !g.bytes[0] && !g.bytes[1]){text="USB";return true;}
@@ -2032,21 +2712,26 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             if(!g.forwarder_path.empty()){text=g.usb_forwarder?"USB":"SD";return true;}
             if(!g.location_checked){if(g.badge_state==1){text="USB";colour=violet::Accent();return true;}return false;}
             const bool sd=g.bytes[0],in=g.bytes[1],usb=g.bytes[2];
-            if(sd+in+usb>1){text=std::string(sd?"SD":"")+(sd&&(in||usb)?" + ":"")+(in?"CONSOLE":"")+(in&&usb?" + ":"")+(usb?"USB":"");colour=violet::Gold();return true;}
+            if(sd+in+usb>1){text=std::string(sd?"SD":"")+(sd&&(in||usb)?" + ":"")+(in?TR("CONSOLA"):"")+(in&&usb?" + ":"")+(usb?"USB":"");colour=violet::Gold();return true;}
             if(usb){text="USB";colour=violet::Accent();return true;}
             if(sd){text="SD";colour=violet::Gold();return true;}
-            if(in){text="CONSOLE";return true;}
+            if(in){text=TR("CONSOLA");return true;}
             return false;
         };
-        const auto size_of=[](const nexusapp::Game& g)->std::string{
+        const auto size_of=[this](const nexusapp::Game& g)->std::string{
             const u64 total=g.bytes[0]+g.bytes[1]+g.bytes[2];
-            if(!g.homebrew_path.empty())return "Homebrew app on the USB";
-            if(!g.forwarder_path.empty())return g.usb_forwarder?"USB port shortcut":"SD port shortcut";
+            if(dp_juegos.contains(g.id)){const auto t=TipoDp(g);return std::string(TR("Sin instalar · se abre desde su "))+(t.empty()?std::string("NSP/XCI"):t)+TR(" en el USB");}
+            if(!g.homebrew_path.empty())return TR("App homebrew en el USB");
+            if(!g.forwarder_path.empty())return g.usb_forwarder?TR("Acceso a un port · en el USB"):TR("Acceso a un port · en la SD");
             if(g.faltan){char b[96];std::snprintf(b,sizeof(b),TR("Faltan archivos · %.1f GB no están"),double(g.bytes_faltan)/(1024.0*1024*1024));return b;}
             if(g.usb_sin_conectar && !g.bytes[0] && !g.bytes[1])return TR("En el USB · conéctalo para jugarlo");
             if(!g.location_checked)return TR("Revisando dónde está…");
             if(!total)return TR("Sin archivos instalados");
-            char b[32];std::snprintf(b,sizeof(b),"%.1f GB",double(total)/(1024.0*1024*1024));return b;
+            // Tres estados con el mismo nombre en todas partes: «En la SD»,
+            // «Instalado en el USB» y «Sin instalar» (arriba).
+            const bool sd=g.bytes[0],in=g.bytes[1],usb=g.bytes[2];
+            const char* donde=sd+in+usb>1?TR("En varios lugares"):usb?TR("Instalado en el USB"):sd?TR("En la SD"):TR("En la consola");
+            char b[96];std::snprintf(b,sizeof(b),"%s · %.1f GB",donde,double(total)/(1024.0*1024*1024));return b;
         };
         for(size_t i=start;i<end;++i){
             if(vista[i]==kVarios){
@@ -2147,7 +2832,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
             !game.forwarder_path.empty()?TR("Es un acceso directo a un port: se mueve el port, no un juego instalado. Tus partidas no se tocan."):
             game.location_checked?"The game, its update and DLC move together. Your saves stay on the console.":"Press A or X to check where this game is. Nothing is moved yet.";
         nexusdialog::Body(vg,{detail.x+20,hint_y,detail.w-40,80},hint,18);
-        const auto action=view::PrimaryAction();const auto label=std::string("X  ")+PrimaryLabel(game);
+        const auto action=view::PrimaryAction();const auto label=std::string("X  ")+(dp_juegos.contains(game.id)?std::string(TR("Opciones del USB")):PrimaryLabel(game));
         const bool bloqueado=Protegido(game)||game.faltan;
         nexusdialog::Button(vg,{action.x,action.y,action.w,action.h},bloqueado?(game.faltan?TR("Faltan archivos"):TR("Se queda en la SD")):label.c_str(),!bloqueado);
     }else if(page==Page::Queue || page==Page::Results){
@@ -2182,7 +2867,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
         BoundedLine(vg,{54,602,1172,31},16,muted,detail);
     }else{
         const bool browsing=page==Page::Files || page==Page::Homebrew;
-        const auto heading=page==Page::Cleanup?std::string("Unfinished installations"):page==Page::Homebrew?std::string(usb_source?"Homebrew apps on USB":"SD apps for startup timing"):std::string(usb_source?"Install from USB":"Install from SD");
+        const auto heading=page==Page::Cleanup?std::string("Unfinished installations"):page==Page::Homebrew?std::string(usb_source?"Homebrew apps on USB":"SD apps for startup timing"):std::string(package_game_id?"Link to "_nx+package_game_name:direct_nsp?std::string("Direct NSP Link"_nx):usb_source?"Install from USB":"Install from SD");
         violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading.c_str());
         path_line(page==Page::Cleanup?"Review one file at a time; registered games are excluded.":path);
         if(!Count()){Text(vg,640,320,25,NVG_ALIGN_CENTER,fg,page==Page::Cleanup?"Nothing to clean up":"This folder is empty. Press B to go back.");return;}
@@ -2212,7 +2897,9 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
                 browsing && usb_source && !files[i].directory && nexus_vsd::Nro(files[i].path)?std::string(envIsNso()?"NRO / Shortcut":"NRO / Launch"):utils::formatSizeStorage(size);
             BoundedLine(vg,{1000,y,208,56},18,muted,label,true);
         }
-        if(page==Page::Files)BoundedLine(vg,{54,602,1172,31},16,muted,"A: open folder or choose file. For several files: Y to select, then + to review and choose where to install.");
+        if(page==Page::Files && (direct_nsp || package_game_id))BoundedLine(vg,{54,602,1172,31},16,muted,CanLinkFolder()?"Press L to link this game folder, or select individual files with Y."_nx:
+            package_game_id?"Select just the new update or DLC. Use Y for multiple files."_nx:"Open a game's folder to link its base, updates and DLC together."_nx);
+        else if(page==Page::Files)BoundedLine(vg,{54,602,1172,31},16,muted,"A: open folder or choose file. For several files: Y to select, then + to review and choose where to install.");
         if(page==Page::Homebrew)BoundedLine(vg,{54,602,1172,31},16,muted,!usb_source?"Choose an app to create a timed SD HOME shortcut. Use the same app version and test steps as USB.":envIsNso()?"Choose an app to create a HOME shortcut. Its files stay on USB; keep the drive connected.":"Choose an app to open it or create a HOME shortcut. Keep its data files together on USB.");
     }
 }

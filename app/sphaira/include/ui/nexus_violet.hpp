@@ -28,6 +28,9 @@ inline NVGcolor Gold() { return nvgRGB(230, 185, 92); }      // SD y avisos
 inline NVGcolor Green() { return nvgRGB(157, 234, 154); }    // listo / al día
 inline NVGcolor Red() { return nvgRGB(240, 149, 149); }      // falla
 inline NVGcolor Track() { return Tema(ThemeEntryID_PROGRESSBAR_BACKGROUND); }
+// Nombres del Nexus oficial (0.2.7x) para las mismas superficies del tema.
+inline NVGcolor Surface() { return Panel(); }
+inline NVGcolor Selected() { return PanelSelected(); }
 
 inline constexpr float Radius = 10.0f;
 

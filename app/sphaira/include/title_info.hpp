@@ -47,6 +47,7 @@ struct ThreadResultData {
     u64 id{};
     std::vector<u8> icon;
     NacpLanguageEntry lang{};
+    std::string display_version;
     NacpLoadStatus status{NacpLoadStatus::None};
 };
 
@@ -57,7 +58,7 @@ Result Init();
 // closes the background thread.
 void Exit();
 // clears cache and empties the result array.
-void Clear();
+void Clear(bool clear_disk_cache=true);
 
 // adds new entry to queue.
 void PushAsync(u64 app_id);
@@ -78,7 +79,7 @@ Result GetControlPathFromStatus(const NsApplicationContentMetaStatus& status, u6
 
 auto GetEnglishTitleName(u64 app_id) -> std::string;
 // Best-effort, cache-only label: never open unverified USB content for reporting.
-auto GetCachedTitleName(u64 app_id) -> std::string;
+auto GetCachedTitleName(u64 app_id, std::vector<u8>* icon = nullptr) -> std::string;
 
 auto MakeExportTitleName(std::string_view current_name, std::string_view english_name, bool fix_name) -> std::string;
 

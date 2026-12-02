@@ -1,5 +1,8 @@
+#include "nexus/localize.hpp"
+#include "nexus/routing_backup.hpp"
 #include "ui/progress_box.hpp"
 #include "nexus_traduccion.hpp"
+#include "ui/paired_activity.hpp"
 #include "ui/option_box.hpp"
 #include "ui/nvg_util.hpp"
 #include "ui/nexus_dialog.hpp"
@@ -102,7 +105,7 @@ ProgressBox::ProgressBox(int image, const std::string& action, const std::string
 
     SetAction(Button::B, Action{[this](){
         if(ShouldExit())return;
-        App::Push<OptionBox>("Stop this task?\n\nThe current storage request must finish first. Keep the SD card and USB drive connected until the result appears.", "Keep going", "Stop task", 0, [this](auto op_index){
+        App::Push<OptionBox>("Stop this task?\n\nThe current storage request must finish first. Keep the SD card and USB drive connected until the result appears."_nx, "Keep going"_nx, "Stop task"_nx, 0, [this](auto op_index){
             if (op_index && *op_index) {
                 RequestExit();
             }
@@ -112,7 +115,7 @@ ProgressBox::ProgressBox(int image, const std::string& action, const std::string
     SetAction(Button::X, Action{[this](){
         if (!(ShouldExit() || m_safety.Slow(armGetSystemTick(), armNsToTicks(15ULL*1000*1000*1000))) ||
             !m_safety.CanClose(m_operation, nexusWatchdogCanExit())) return;
-        App::Push<OptionBox>("This check is taking longer than expected.\n\nIt is not changing files. You can keep waiting or close Nexus Manager. Keep the USB drive connected.", "Keep waiting", "Close app", 0, [this](auto choice){
+        App::Push<OptionBox>("This check is taking longer than expected.\n\nIt is not changing files. You can keep waiting or close Nexus Manager. Keep the USB drive connected."_nx, "Keep waiting"_nx, "Close app"_nx, 0, [this](auto choice){
             if (choice && *choice == 1 && m_safety.CanClose(m_operation, nexusWatchdogCanExit()))
                 nexusWatchdogTryExit();
         });
@@ -125,16 +128,28 @@ ProgressBox::ProgressBox(int image, const std::string& action, const std::string
         }});
     }
 
-    m_pos.w = 920.f;
-    m_pos.h = 465.f;
+    m_pos.w = 960.f;
+    m_pos.h = 480.f;
     m_pos.x = (SCREEN_WIDTH / 2.f) - (m_pos.w / 2.f);
     m_pos.y = (SCREEN_HEIGHT / 2.f) - (m_pos.h / 2.f);
+
+    m_transfer_log=option==ProgressBoxOption::TransferLog;
+    if(m_transfer_log){
+
+        SetAction(Button::UP,Action{[this]{m_activity_cursor.Scroll(nexus::transfer::activity::Get().Read(),-1);}});
+        SetAction(Button::DOWN,Action{[this]{m_activity_cursor.Scroll(nexus::transfer::activity::Get().Read(),1);}});
+        SetAction(Button::Y,Action{[this]{
+            m_show_details=!m_show_details;m_activity_cursor.Follow();
+            m_pos=m_show_details?Vec4{24,80,1232,624}:Vec4{160,120,960,480};
+        }});
+    }
 
     // create cancel event.
     ueventCreate(&m_uevent, false);
 
     m_thread_data.pbox = this;
     m_thread_data.callback = callback;
+    m_transfer_rate.Begin(armTicksToNs(armGetSystemTick()));
     m_safety.Touch(armGetSystemTick());
     m_protected = m_operation == nexus::safety::Operation::MayWrite;
     if (m_protected) nexusWatchdogProtect();
@@ -149,6 +164,7 @@ ProgressBox::ProgressBox(int image, const std::string& action, const std::string
 
 void ProgressBox::WorkerFinished() {
     EndNetworkTransfer();
+    {SCOPED_MUTEX(&m_mutex);m_task_progress.Finish(R_SUCCEEDED(m_thread_data.result));if(m_task_progress.known){m_overall=true;m_size=10000;m_offset=m_task_progress.value;}}
     if (m_protected) {
         nexusWatchdogUnprotect();
         m_protected = false;
@@ -202,26 +218,28 @@ auto ProgressBox::Draw(NVGcontext* vg, Theme* theme) -> void {
     mutexLock(&m_mutex);
     std::vector<u8> image_data{};
     std::swap(m_image_data, image_data);
-    if (m_timestamp.GetSeconds()) {
-        m_timestamp.Update();
-        m_speed = m_offset - m_last_offset;
-        m_last_offset = m_offset;
-    }
 
     const auto action = m_action;
     const auto title = m_title;
     const auto transfer = m_transfer;
     const auto size = m_size;
     const auto offset = m_offset;
-    const auto speed = m_speed;
-    const auto last_offset = m_last_offset;
+    // Nexus Bacán: la pantalla de traspaso calcula su velocidad por segundo.
+    if (m_timestamp.GetSeconds()) {
+        m_timestamp.Update();
+        m_speed = m_offset - m_last_offset;
+        m_last_offset = m_offset;
+    }
+    const auto velocidad = m_speed;
+    const auto ultimo_offset = m_last_offset;
     const auto overall = m_overall;
     const auto finishing = m_finishing;
     const auto final_fijo = m_final_fijo;
     const auto bytes_reales = m_bytes_reales;
     const auto final_etapa = m_final_etapa;
+    const auto detailed = m_detailed;
     const auto progress_note = m_progress_note;
-    const auto byte_detail = m_byte_detail;
+    const auto payload = m_transfer_rate.Sample(armTicksToNs(armGetSystemTick()));
     const auto network = m_network_rate.Sample(armTicksToNs(armGetSystemTick()));
     auto image = m_image;
 
@@ -246,80 +264,74 @@ auto ProgressBox::Draw(NVGcontext* vg, Theme* theme) -> void {
         return;
     }
     if(overall && size>0 && !network.active){
-        DrawTraspaso(vg,theme,action,title,transfer,offset,size,speed,last_offset,finishing,bytes_reales);
+        DrawTraspaso(vg,theme,action,title,transfer,offset,size,velocidad,ultimo_offset,finishing,bytes_reales);
         return;
     }
 
     gfx::dimBackground(vg);
+    const auto paired=m_transfer_log?nexus::wifi::activity::Current().Read():nexus::wifi::activity::File{};
+    if(m_transfer_log&&m_show_details){
+        nexusdialog::Panel(vg,{24,80,1232,624});
+        const transferui::InstallView view{true,transfer,progress_note,offset,size,overall||detailed,ShouldExit(),
+            m_safety.Slow(armGetSystemTick(),armNsToTicks(15ULL*1000*1000*1000))};
+        if(paired.operation=="Game install" && paired.phase==nexus::wifi::activity::Phase::Receiving)
+            transferui::DrawPaired(vg,{42,106,1196,533},paired);
+        else transferui::Draw(vg,{42,106,1196,533},nexus::transfer::activity::Get().Read(),m_activity_cursor,view);
+        for(auto& button:GetFooterButtons())button.Draw(vg,theme);
+        return;
+    }
     nexusdialog::Panel(vg,m_pos);
-    nexusdialog::Brand(vg,GetX()+32,GetY()+22,TR("/  TRASPASO"));
+    const bool pasa_datos=network.active||(payload.active&&((size>0&&overall)||(payload.sampled&&payload.bytes_per_second>0)));
+    nexusdialog::Brand(vg,GetX()+32,GetY()+22,pasa_datos?TR("/  TRASPASO"):TR("/  EN CURSO"));
 
+    if(!image&&action.find("Install"_nx)!=std::string::npos)image=App::GetDefaultImage();
     const auto layout=nexus::progressui::Make({GetX(),GetY(),GetW(),GetH()},image!=0,network.active);
     const auto colour=theme->GetColour(ThemeEntryID_TEXT);
     const Vec4 prog_bar{layout.bar.x,layout.bar.y,layout.bar.w,layout.bar.h};
     const auto end_y=layout.footer_y;
-    const bool has_progress=size>0&&(offset>0||overall);
+    const bool has_progress=size>0&&overall;
 
     nvgSave(vg);
     nvgIntersectScissor(vg,GetX(),GetY(),GetW(),GetH());
     if(image)gfx::drawImage(vg,layout.cover.x,layout.cover.y,layout.cover.w,layout.cover.h,image,12);
 
-    DrawProgressLine(vg,m_scroll_action,layout.action,action,26,layout.centered,colour);
-    DrawProgressLine(vg,m_scroll_title,layout.title,title,22,layout.centered,colour);
-    DrawProgressLine(vg,m_scroll_transfer,layout.stage,transfer,18,layout.centered,colour);
+    DrawProgressLine(vg,m_scroll_action,layout.action,action,20,layout.centered,colour);
+    nvgSave(vg);
+    if(nvgFindFont(vg,"ProgressBold")>=0)nvgFontFace(vg,"ProgressBold");
+    DrawProgressBody(vg,layout.title,title,32,layout.centered,colour);
+    nvgRestore(vg);
+    DrawProgressLine(vg,m_scroll_transfer,layout.stage,nexus::progressui::Status(transfer,action),22,layout.centered,colour);
 
     const bool stopping=ShouldExit();
     const bool slow=m_safety.Slow(armGetSystemTick(),armNsToTicks(15ULL*1000*1000*1000));
     if(stopping||slow){
-        const auto message=stopping
-            ? "Stopping safely. Waiting for the current storage request to finish."
-            : "The drive is taking longer than usual. Please keep it connected.";
-        const auto advice=m_safety.CanClose(m_operation,nexusWatchdogCanExit())
-            ? "This is a read-only check. X: Close app, or keep waiting."
-            : "Please wait for the result before unplugging or closing the app.";
-        DrawProgressBody(vg,layout.status,message,18,layout.centered,colour);
-        DrawProgressBody(vg,layout.advice,advice,17,layout.centered,colour);
-    }else if(!byte_detail.empty()){
-        DrawProgressBody(vg,layout.status,byte_detail,22,layout.centered,colour);
-    }else if(overall){
-        DrawProgressBody(vg,layout.status,"Copy, check, finish. Keep both storage devices connected.",18,layout.centered,colour);
+        DrawProgressBody(vg,layout.status,stopping?"Stopping safely. Please wait."_nx:"The drive is taking longer than usual."_nx,18,true,colour);
+        DrawProgressBody(vg,layout.advice,m_safety.CanClose(m_operation,nexusWatchdogCanExit())
+            ?"Keep waiting, or press X to close this read-only check."_nx
+            :"Keep storage connected until the task finishes."_nx,17,true,colour);
     }
 
+    // One bar for the entire task. Unknown totals use a moving segment rather
+    // than pretending that the current file is the entire operation.
+    gfx::drawRect(vg,prog_bar,theme->GetColour(ThemeEntryID_PROGRESSBAR_BACKGROUND),5);
     if(has_progress){
-        gfx::drawRect(vg,prog_bar,theme->GetColour(ThemeEntryID_PROGRESSBAR_BACKGROUND),5);
         const auto fraction=std::clamp(double(offset)/double(size),0.0,1.0);
-        const u32 percentage=fraction*100.0;
         gfx::drawRect(vg,prog_bar.x,prog_bar.y,fraction*prog_bar.w,prog_bar.h,nexusdialog::Accent(),5);
-        char percent[16]{};std::snprintf(percent,sizeof(percent),"%u%%",percentage);
-        DrawProgressBody(vg,layout.percent,percent,18,false,colour);
-        gfx::drawSpinner(vg,theme,layout.spinner_x,layout.spinner_y,13,armTicksToNs(armGetSystemTick())/1e+9);
-    }
-
-    std::string metric;
-    if(network.active){
-        char text[160]{};
-        if(network.sampled)
-            std::snprintf(text,sizeof(text),"NAS download: %.2f MiB/s  |  Received: %.1f MiB",network.bytes_per_second/(1024.0*1024.0),double(network.received)/(1024.0*1024.0));
-        else
-            std::snprintf(text,sizeof(text),"NAS download: measuring...  |  Received: %.1f MiB",double(network.received)/(1024.0*1024.0));
-        DrawProgressBody(vg,layout.metric,text,20,layout.centered,colour);
-        DrawProgressBody(vg,layout.note,progress_note,16,layout.centered,colour);
+        char percent[16]{};std::snprintf(percent,sizeof(percent),"%u%%",unsigned(fraction*100.0));
+        DrawProgressBody(vg,layout.percent,percent,20,false,colour);
     }else{
-        if(!progress_note.empty())metric=progress_note;
-        else if(has_progress){
-            if(finishing||speed<=0)metric=finishing?"Almost done - keep storage connected":"Calculating time remaining...";
-            else{
-                const auto left=std::max<s64>(0,size-last_offset);
-                const auto left_seconds=left/speed;
-                const auto hours=left_seconds/(60*60),minutes=left_seconds%(60*60)/60,seconds=left_seconds%60;
-                char time_str[96]{};
-                if(hours)std::snprintf(time_str,sizeof(time_str),"%zu hours %zu minutes remaining"_i18n.c_str(),hours,minutes);
-                else if(minutes)std::snprintf(time_str,sizeof(time_str),"%zu minutes %zu seconds remaining"_i18n.c_str(),minutes,seconds);
-                else std::snprintf(time_str,sizeof(time_str),"%zu seconds remaining"_i18n.c_str(),seconds);
-                metric=std::string(time_str)+" ("+utils::formatSizeNetwork(speed)+"/s)";
-            }
-        }
-        DrawProgressBody(vg,layout.metric,metric,18,layout.centered,colour);
+        const auto phase=std::fmod(double(armTicksToNs(armGetSystemTick()))/2e9,2.0);
+        const auto fraction=phase<=1?phase:2-phase;
+        gfx::drawRect(vg,prog_bar.x+fraction*prog_bar.w*0.8,prog_bar.y,prog_bar.w*0.2,prog_bar.h,nexusdialog::Accent(),5);
+    }
+    // Nexus Bacán: la velocidad solo cuando de verdad se pasan datos. Una revisión
+    // (íconos del HOME, buscar juegos) no copia nada y «0.00 MiB/s» confunde.
+    const auto rate=network.active?network:payload;
+    if(pasa_datos){
+        char speed[80]{};
+        if(rate.sampled)std::snprintf(speed,sizeof(speed),"%s: %.2f MiB/s",network.active?"Download speed"_nx:"Speed"_nx,rate.bytes_per_second/(1024.0*1024.0));
+        else std::snprintf(speed,sizeof(speed),"Speed: measuring..."_nx);
+        DrawProgressBody(vg,layout.metric,speed,24,true,colour);
     }
 
     nvgRestore(vg);
@@ -351,41 +363,46 @@ auto ProgressBox::GetFooterButtons() const -> Widget::uiButtons {
         buttons.emplace_back(std::move(item));
     };
 
-    if(m_screen_toggle_enabled)add_button(Button::Y, "Screen off", m_pos.x + m_pos.w * 0.25f);
-    add_button(Button::B, m_stop_source.stop_requested()?"Stopping...":"Stop task", m_pos.x + m_pos.w * (m_screen_toggle_enabled?0.75f:0.5f));
+    if(m_transfer_log)add_button(Button::Y,m_show_details?"Simple view"_nx:"Details"_nx,m_pos.x+m_pos.w*0.25f);
+    if(m_screen_toggle_enabled)add_button(Button::Y, "Screen off"_nx, m_pos.x + m_pos.w * 0.25f);
+    add_button(Button::B, m_stop_source.stop_requested()?"Stopping..."_nx:"Stop task"_nx, m_pos.x + m_pos.w * ((m_screen_toggle_enabled||m_transfer_log)?0.75f:0.5f));
     return buttons;
 }
 
 auto ProgressBox::SetActionName(const std::string& action)  -> ProgressBox& {
+    if(m_transfer_log)nexus::transfer::activity::Get().Stage(action);
     SCOPED_MUTEX(&m_mutex);
     m_action = action;
     m_safety.Touch(armGetSystemTick());
     return *this;
 }
 
+void ProgressBox::SetItem(const std::string& title){
+    SCOPED_MUTEX(&m_mutex);m_title=title;m_image_data.clear();m_image_pending=0;m_is_image_pending=true;m_byte_cursor.Reset();
+}
+
 auto ProgressBox::SetTitle(const std::string& title)  -> ProgressBox& {
     SCOPED_MUTEX(&m_mutex);
-    if(m_detailed)return *this;
+    if(m_detailed&&m_task_progress.parents.empty())return *this;
     m_title = title;
     m_safety.Touch(armGetSystemTick());
     return *this;
 }
 
-auto ProgressBox::NewTransfer(const std::string& transfer)  -> ProgressBox& {
-    SCOPED_MUTEX(&m_mutex);
-    if(m_detailed)return *this;
-    m_transfer = transfer;
-    m_safety.Touch(armGetSystemTick());
-    m_size = 0;
-    m_offset = 0;
-    m_last_offset = 0;
-    m_timestamp.Update();
+auto ProgressBox::NewTransfer(const std::string& transfer) -> ProgressBox& {
+    if(m_transfer_log)nexus::transfer::activity::Get().Stage(transfer);
+    SCOPED_MUTEX(&m_mutex);m_safety.Touch(armGetSystemTick());
+    m_byte_cursor.Reset();
+    if(m_detailed&&m_task_progress.parents.empty())return *this;
+    m_transfer=transfer;
+    if(!m_overall){m_size=0;m_offset=0;m_last_offset=0;m_timestamp.Update();}
     return *this;
 }
 
 auto ProgressBox::ResetTranfser() -> ProgressBox& {
     SCOPED_MUTEX(&m_mutex);
-    if(m_detailed)return *this;
+    m_byte_cursor.Reset();
+    if(m_overall)return *this;
     m_size = 0;
     m_offset = 0;
     m_last_offset = 0;
@@ -393,20 +410,39 @@ auto ProgressBox::ResetTranfser() -> ProgressBox& {
     return *this;
 }
 
-auto ProgressBox::UpdateTransfer(s64 offset, s64 size)  -> ProgressBox& {
-    SCOPED_MUTEX(&m_mutex);
-    if(m_detailed)return *this;
-    if (m_size != size || m_offset != offset) m_safety.Touch(armGetSystemTick());
-    m_size = size;
-    m_offset = offset;
-    return *this;
+auto ProgressBox::UpdateTransfer(s64 offset,s64 size) -> ProgressBox& {
+    SCOPED_MUTEX(&m_mutex);m_safety.Touch(armGetSystemTick());
+    if(!m_task_progress.parents.empty()){
+        if(offset>=0&&size>0)m_task_progress.Set(offset,size);
+        m_size=10000;m_offset=m_task_progress.value;return *this;
+    }
+    if(m_overall)return *this;
+    m_size=size;m_offset=offset;return *this;
 }
+void ProgressBox::BeginProgressRange(unsigned begin,unsigned end){
+    SCOPED_MUTEX(&m_mutex);m_task_progress.Push(begin,end);m_overall=true;m_detailed=true;
+    m_size=10000;m_offset=m_task_progress.value;m_speed=0;m_last_offset=m_offset;
+    if(m_progress_note.empty())m_progress_note="Overall task progress"_nx;
+}
+void ProgressBox::EndProgressRange(){SCOPED_MUTEX(&m_mutex);m_task_progress.Pop();}
 
 auto ProgressBox::SetProgressNote(const std::string& note) -> ProgressBox& {
     SCOPED_MUTEX(&m_mutex);
-    if(m_detailed)return *this;
+    if(m_detailed&&m_task_progress.parents.empty())return *this;
+    if(m_transfer_log&&!note.empty()&&note!=m_progress_note)nexus::transfer::activity::Get().Event(note);
     m_progress_note=note;
     return *this;
+}
+
+void ProgressBox::AddTransferBytes(u64 bytes){
+    if(!bytes)return;
+    SCOPED_MUTEX(&m_mutex);
+    m_transfer_rate.Add(bytes);m_safety.Touch(armGetSystemTick());
+}
+auto ProgressBox::UpdateTransferBytes(s64 offset,s64 size) -> ProgressBox& {
+    u64 bytes{};
+    {SCOPED_MUTEX(&m_mutex);if(offset>=0&&size>0)bytes=m_byte_cursor.Advance(offset,size);}
+    AddTransferBytes(bytes);return UpdateTransfer(offset,size);
 }
 
 void ProgressBox::BeginNetworkTransfer() {
@@ -427,16 +463,13 @@ void ProgressBox::EndNetworkTransfer() {
 }
 
 auto ProgressBox::SetDetailedProgress(unsigned percent,const std::string& stage,const std::string& bytes,const std::string& note) -> ProgressBox& {
-    SCOPED_MUTEX(&m_mutex);
-    if(percent>100 || (m_detailed && percent<m_offset))return *this;
-    if(!m_detailed){m_last_offset=0;m_speed=0;m_timestamp.Update();}
-    m_detailed=true;m_overall=true;m_size=100;m_offset=percent;
-    m_transfer=stage;m_byte_detail=bytes;m_progress_note=note;
-    m_safety.Touch(armGetSystemTick());
-    return *this;
+    if(m_transfer_log)nexus::transfer::activity::Get().Stage(stage);
+    SCOPED_MUTEX(&m_mutex);if(percent>100||m_task_progress.Position(percent,100)<m_task_progress.value)return *this;
+    m_task_progress.Set(percent,100);m_detailed=true;m_overall=true;m_size=10000;m_offset=m_task_progress.value;
+    m_transfer=stage;m_byte_detail=bytes;m_progress_note=note;m_safety.Touch(armGetSystemTick());return *this;
 }
-
 auto ProgressBox::SetOverallTransfer(s64 offset,s64 size,const std::string& stage,bool finishing) -> ProgressBox& {
+    if(m_transfer_log)nexus::transfer::activity::Get().Stage(stage);
     SCOPED_MUTEX(&m_mutex);
     if(m_detailed)return *this;
     if(size<=0 || offset<0 || offset>size)return *this;

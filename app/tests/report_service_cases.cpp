@@ -1,0 +1,63 @@
+using namespace nexus::reports;
+size_t Queued(){return std::count_if(disk.begin(),disk.end(),[](auto& e){return e.first.ends_with(".json");});}
+void Reset(){Stop();disk.clear();trace.clear();seen.clear();preference=-2;offered=false;started=false;finished=false;cancel=false;last_receipt.clear();next_attempt={};starts=sends=notifications=0;send_rc=0;bad_receipt=write_receipt_failure=remove_failure=sd_failure=false;nexus::lifecycle::foreground=true;resume_pending=false;resume_reports=0;crash_scanned=false;previous_battery_valid=false;nexus::diagnostics::game=0;}
+int main(){
+ Reset();assert(OfferChoice()&&!OfferChoice());QueueFailure("install",1);assert(!Queued());
+ assert(!SetPreference(false));QueueFailure("repair",2);assert(!Queued());
+ assert(!SetPreference(true));QueueFailure("install",1);QueueFailure("install",1);QueueFailure("install",0);assert(Queued()==1);
+ for(const auto& [name,bytes]:disk)if(name.ends_with(".json")){
+  const std::string body(bytes.begin(),bytes.end());
+  assert(body.find("report-failure-install rc=0x00000001")!=std::string::npos);
+  assert(body.find("usb_live_snapshot_current=1")!=std::string::npos);
+  assert(body.find("usb_completion_failure_wait_ns=123")!=std::string::npos);
+  assert(body.find("password=private")==std::string::npos);
+ }
+ Poll(false);assert(!starts&&!sends);nexus::lifecycle::foreground=false;Poll(true);assert(!starts);nexus::lifecycle::foreground=true;
+ send_rc=Fault;Poll(true);assert(starts==1&&sends==1&&Queued()==1);Poll(false);assert(!started);Poll(true);assert(starts==1); // retry delay
+ cancel=false;send_rc=0;bad_receipt=true;assert(UploadOne()==nexus::Invalid&&Queued()==1);assert(!disk.contains(Receipt));
+ bad_receipt=false;write_receipt_failure=true;assert(UploadOne()==Fault&&Queued()==1);write_receipt_failure=false;remove_failure=true;assert(UploadOne()==Fault&&Queued()==1&&disk.contains(Receipt));
+ remove_failure=false;trace.clear();assert(!UploadOne()&&!Queued());assert(trace.size()==2&&trace[0]==std::string("write:")+Receipt&&trace[1].starts_with("remove:"));
+ Reset();assert(!SetPreference(true));QueueFailure("repair",1);assert(Queued()==1);assert(!SetPreference(false));cancel=false;assert(!UploadOne()&&sends==0&&Queued()==1);
+ std::string preview;assert(!QueueManual("Game did not start",preview));assert(Queued()==2);cancel=false;assert(!UploadOne()&&sends==1&&Queued()==1); // manual is explicitly authorised
+ assert(QueueManual("password: private",preview)==nexus::Invalid);assert(Queued()==1);
+ disk[std::string(Root)+"/other.txt"]={'a'};assert(!ClearQueued()&&!Queued()&&disk.contains(std::string(Root)+"/other.txt"));
+ Reset();assert(!SetPreference(true));for(unsigned i=1;i<=20;++i)QueueFailure("install",i);assert(Queued()==MaxQueued);assert(QueueManual("overflow",preview)==nexus::Unavailable);
+ Reset();sd_failure=true;assert(SetPreference(true)==Fault&&Preference()==0);QueueFailure("repair",1);assert(!Queued());
+ Reset();const std::string status="usb_query=0x00000000 mounted=1 ready=1 state=0 usb_result=0x00000000 backup_query=0x00000000 backup_flags=1 backup_result=0x00000000";
+ const auto valid=Payload("0.2.28","manual",0,"user description","","",status);bool manual{};assert(QueuedPayload(valid,manual)&&manual);
+ auto bad=valid;bad.replace(bad.find(status),status.size(),"private details");assert(!QueuedPayload(bad,manual));
+ bad=valid;bad.replace(bad.find("manual"),6,"install");assert(!QueuedPayload(bad,manual));
+ bad=valid;bad.replace(bad.find("manual"),6,"manual\\u0000secret");assert(!QueuedPayload(bad,manual));
+ bad=valid;bad.insert(1,"\"schema\":1,");assert(!QueuedPayload(bad,manual));
+ bad=valid;bad.replace(bad.find("schema\":1")+8,1,"true");assert(!QueuedPayload(bad,manual));
+ const auto id=Digest(bad);disk[std::string(Root)+"/"+id+".json"]={bad.begin(),bad.end()};assert(!UploadOne()&&!sends&&Queued()==1);
+ Reset();nexus::snapshot_result=Fault;assert(!SetPreference(true));QueueFailure("install",1);assert(Queued()==1);
+ for(const auto&[name,bytes]:disk)if(name.ends_with(".json")){const std::string body(bytes.begin(),bytes.end());assert(body.find("usb_live_snapshot_current=0")!=std::string::npos);assert(body.find("usb_live_snapshot_current=1")==std::string::npos);}
+ nexus::snapshot_result=0;
+ Reset();assert(!SetPreference(true));OnResume();cancel=false;CollectIdleObservations();assert(Queued()==1);
+ for(const auto&[name,bytes]:disk)if(name.ends_with(".json")){const std::string body(bytes.begin(),bytes.end());bool manual=true;assert(QueuedPayload(body,manual)&&!manual);assert(body.find("report-auto-applet-resume")!=body.npos);}
+ assert(!SetPreference(false));cancel=false;assert(!UploadOne()&&!sends&&Queued()==1);
+ Reset();assert(!SetPreference(true));nexus::diagnostics::game=0x0100000000010000;QueueFailure("install",9);nexus::diagnostics::game=0x0100000000020000;QueueFailure("install",9);assert(Queued()==2);
+ Reset();const std::string legacy="NEXUS-REPORTS-1 enabled\n";disk[Choice]={legacy.begin(),legacy.end()};assert(Preference()==-1&&OfferChoice());
+ const auto add_crash=[](long long age,const char* title="010013c00e930000"){
+  char name[64];snprintf(name,sizeof(name),"%011lld_%s.log",(long long)std::time(nullptr)-age,title);
+  const std::string body=std::string("Atmosph\u00e8re Crash Report (v1.7):\nNexus HATS: NX2\nResult: 0x299C02\nProgram ID: ")+title+"\nType: User Break\nRegisters: PRIVATE_RAW_MEMORY\npassword: PRIVATE_PASSWORD\n";
+  disk[std::string("/atmosphere/crash_reports/")+name]={body.begin(),body.end()};return std::string(name);
+ };
+ Reset();assert(!SetPreference(true));auto crash_name=add_crash(60);cancel=false;CollectIdleObservations();assert(Queued()==1);
+ assert(disk.contains(std::string(Root)+"/last-crash.txt"));
+ for(const auto&[name,bytes]:disk)if(name.ends_with(".json")){
+  const std::string body(bytes.begin(),bytes.end());bool manual=true;assert(QueuedPayload(body,manual)&&!manual);
+  const auto capture=body.find("event=report-auto-game-crash");
+  const auto identity=body.find("event=report-crash-hats-sequence rc=0x00000000 value=2",capture);
+  const auto origin=body.find("event=report-origin",identity);
+  assert(capture<identity&&identity<origin&&origin!=body.npos);
+  assert(body.find("Nexus HATS:")==body.npos);
+  assert(body.find("report-auto-game-crash")!=body.npos&&body.find("PRIVATE_RAW_MEMORY")==body.npos&&body.find("PRIVATE_PASSWORD")==body.npos);
+ }
+ assert(!ClearQueued());crash_scanned=false;cancel=false;CollectIdleObservations();assert(!Queued());
+ Reset();assert(!SetPreference(true));add_crash(8*24*60*60);cancel=false;CollectIdleObservations();assert(!Queued());
+ Reset();assert(!SetPreference(true));add_crash(-3600);cancel=false;CollectIdleObservations();assert(!Queued());
+ Reset();assert(!SetPreference(false));add_crash(60);cancel=false;CollectIdleObservations();assert(!Queued());
+ std::cout<<"PASS: production report queue, consent, idle/retry gating, receipt persistence, deduplication, limits, live snapshot/fallback and private-field rejection.\n";
+}

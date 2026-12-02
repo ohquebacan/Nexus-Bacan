@@ -1,3 +1,5 @@
+#include "nexus/nx_Client.hpp"
+#include "nexus/localize.hpp"
 #include "yati/nx/nca.hpp"
 #include "yati/nx/crypto.hpp"
 #include "yati/nx/es.hpp"
@@ -103,15 +105,15 @@ const unsigned char acid_fixed_key_moduli_retail[0x2][0x100] = { /* Fixed RSA ke
 
 auto GetContentTypeStr(u8 content_type) -> const char* {
     switch (content_type) {
-        case ContentType_Program: return "Program";
+        case ContentType_Program: return "Program"_nx;
         case ContentType_Meta: return "Meta";
         case ContentType_Control: return "Control";
-        case ContentType_Manual: return "Manual";
-        case ContentType_Data: return "Data";
+        case ContentType_Manual: return "Manual"_nx;
+        case ContentType_Data: return "Data"_nx;
         case ContentType_PublicData: return "PublicData";
     }
 
-    return "Unknown";
+    return "Unknown"_nx;
 }
 
 auto GetDistributionTypeStr(u8 distribution_type) -> const char* {
@@ -120,7 +122,7 @@ auto GetDistributionTypeStr(u8 distribution_type) -> const char* {
         case DistributionType_GameCard: return "GameCard";
     }
 
-    return "Unknown";
+    return "Unknown"_nx;
 }
 
 Result DecryptHeader(const void* in, const keys::Keys& keys, Header& out) {
@@ -163,12 +165,13 @@ Result EncryptKeak(const keys::Keys& keys, Header& header, u8 key_generation) {
     R_SUCCEED();
 }
 
-Result VerifyFixedKey(const Header& header) {
+Result VerifyFixedKey(const Header& header,bool allow_converted) {
     R_UNLESS(header.sig_key_gen < std::size(nca_hdr_fixed_key_moduli_retail), Result_NcaBadSigKeyGen);
     auto mod = nca_hdr_fixed_key_moduli_retail[header.sig_key_gen];
 
     const u8 E[3] = { 1, 0, 1 };
     if (!rsa2048VerifySha256BasedPssSignature(&header.magic, 0x200, header.rsa_fixed_key, mod, E, sizeof(E))) {
+        R_UNLESS(allow_converted,Result_NcaFailedNcaHeaderHashVerify);
         auto new_header = header;
         // if failed, detect if this is a eshop/xci convert.
         new_header.distribution_type ^= 1;
@@ -186,7 +189,9 @@ Result VerifyFixedKey(const Header& header) {
 
 Result ParseCnmt(const fs::FsPath& path, u64 program_id, ncm::PackagedContentMeta& header, std::vector<u8>& extended_header, std::vector<NcmPackagedContentInfo>& infos, std::vector<u8>* metadata_tail) {
     fs::FsNativeId fs{program_id,FsFileSystemType_ContentMeta,path,FsContentAttributes_All};
-    R_TRY(fs.GetFsOpenResult());
+    const auto opened=fs.GetFsOpenResult();
+    nexus::Log("install-open-meta-filesystem",opened);
+    R_TRY(opened);
     fs::Dir dir;R_TRY(fs.OpenDirectory("/",FsDirOpenMode_ReadFiles,&dir));
     s64 entries{};FsDirectoryEntry entry{};
     R_TRY(dir.Read(&entries,1,&entry));R_UNLESS(entries==1,Result_YatiNcmDbCorruptHeader);
@@ -219,7 +224,9 @@ Result ParseCnmt(const fs::FsPath& path, u64 program_id, ncm::PackagedContentMet
 
 Result ParseControl(const fs::FsPath& path, u64 program_id, void* nacp_out, s64 nacp_size, std::vector<u8>* icon_out, s64 nacp_off) {
     fs::FsNativeId fs{program_id, FsFileSystemType_ContentControl, path, FsContentAttributes_All};
-    R_TRY(fs.GetFsOpenResult());
+    const auto opened=fs.GetFsOpenResult();
+    nexus::Log("install-open-control-filesystem",opened);
+    R_TRY(opened);
 
     // read nacp.
     if (nacp_out) {
@@ -324,7 +331,7 @@ auto GetKeyGenStr(u8 key_gen) -> const char* {
         case KeyGeneration_2000: return "20.0.0";
     }
 
-    return "Unknown";
+    return "Unknown"_nx;
 }
 
 Result GetDecryptedTitleKey(Header& header, const keys::Keys& keys, keys::KeyEntry& out) {
