@@ -2235,3 +2235,7 @@ Checking remaining originals	Comprobando lo que queda del original
 Finish this game's interrupted move in Repair first	Primero termina el movimiento cortado de este juego en Reparar
 To finish it, open Help and options > Your USB > Repair > Finish interrupted moves.	Para terminarlo, abre Ayuda y opciones › Tu USB › Reparar › Terminar movimientos cortados.
 The destination is checked again and only the remaining originals are removed; the game is not copied again.	Se vuelve a comprobar el destino y solo se borra lo que queda del original; el juego no se copia otra vez.
+Choose where to open. Inside, - copies, moves or deletes the highlighted item.	Elige dónde abrir. Adentro, − copia, mueve o borra lo elegido.
+Highlight an item and press - to copy, move or delete it. R changes drive. Left / right: page.	Elige algo y con − lo copias, mueves o borras. R cambia de disco. ← → cambia de página.
+. Open the destination and paste it there. R changes drive.	. Abre el destino y pégalo ahí. R cambia de disco.
+Actions	Acciones

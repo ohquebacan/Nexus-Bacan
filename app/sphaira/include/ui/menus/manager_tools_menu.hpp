@@ -9,7 +9,7 @@
 namespace sphaira::ui::menu::managertools {
 enum class Mode { Volumes, Files, Saves };
 struct Menu final : MenuBase {
-    explicit Menu(Mode,const std::string& folder="/");
+    explicit Menu(Mode,const std::string& folder="/",bool en_usb=false);
     ~Menu();
     const char* GetShortTitle() const override {return "Nexus Manager";}
     void Update(Controller*,TouchInfo*) override;

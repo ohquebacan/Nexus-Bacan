@@ -70,8 +70,23 @@ void SidebarEntryBase::Draw(NVGcontext* vg, Theme* theme, const Vec4& root_pos, 
             nvgTextLineHeight(vg, 1.25);
             nvgTextBoxBounds(vg, 0, 0, end_w, info.c_str(), nullptr, bounds);
             info_box.h = std::clamp(pad_after_title + info_pad * 2 + bounds[3] - bounds[1],140.f,SCREEN_HEIGHT-info_box.y-50.f);
+            // Nexus Bacán: a la altura de la opción elegida, con una flecha hacia ella,
+            // para que se lea como su explicación y no como un aviso suelto.
+            info_box.y = std::clamp(m_pos.y + m_pos.h/2.f - 40.f, 86.f, SCREEN_HEIGHT - 50.f - info_box.h);
 
             nexusdialog::Panel(vg,info_box);
+            {
+                const float cy = std::clamp(m_pos.y + m_pos.h/2.f, info_box.y + 20.f, info_box.y + info_box.h - 20.f);
+                const float bx = left ? info_box.x : info_box.x + info_box.w;
+                const float dir = left ? -1.f : 1.f;
+                nvgBeginPath(vg);
+                nvgMoveTo(vg, bx, cy - 10.f);
+                nvgLineTo(vg, bx + dir * 9.f, cy);
+                nvgLineTo(vg, bx, cy + 10.f);
+                nvgClosePath(vg);
+                nvgFillColor(vg, nexusdialog::Accent());
+                nvgFill(vg);
+            }
 
             float y = info_box.y + info_pad;
             m_scolling_info_title.Draw(vg, true, x, y, end_w, title_font_size, NVG_ALIGN_LEFT | NVG_ALIGN_TOP, theme->GetColour(ThemeEntryID_TEXT), m_title.c_str());

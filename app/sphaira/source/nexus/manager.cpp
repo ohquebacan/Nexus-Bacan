@@ -1685,7 +1685,7 @@ Result ScanPlaceholders(ui::ProgressBox* p,Target target,std::vector<Placeholder
     R_TRY(ncmContentStorageListPlaceHolder(&s.cs,ids.data(),ids.size(),&count));
     R_UNLESS(count>=0 && count<static_cast<s32>(ids.size()),Invalid);
     for(s32 i=0;i<count;++i) {
-        R_TRY(p->ShouldExitResult());
+        if(p)R_TRY(p->ShouldExitResult());   // sin barra: revisión en segundo plano del Inicio
         s64 size{};R_TRY(ncmContentStorageGetSizeFromPlaceHolderId(&s.cs,&size,&ids[i]));
         R_UNLESS(size>=0,Invalid);
         if(target==Target::Usb) {

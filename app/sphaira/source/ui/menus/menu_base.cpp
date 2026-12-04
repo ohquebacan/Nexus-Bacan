@@ -19,7 +19,7 @@ namespace {
 class StoragePoller {
     Mutex mutex{};UEvent wake{};Thread thread{};
     std::atomic_bool stop{},paused{};bool started{};
-    PolledData data{};
+    PolledData data{};u64 revisando_desde{};
     static void Run(void* ptr){static_cast<StoragePoller*>(ptr)->Loop();}
     void Loop(){
         nexus::startup::Event("storage-worker-entered");
@@ -42,6 +42,12 @@ class StoragePoller {
                         next.usb_free=space.free;next.usb_total=space.total;next.usb_state=1;
                     }else next.usb_state=4;
                 }else if(R_SUCCEEDED(rc) && (status.mounted || status.result))next.usb_state=status.result?4:0;
+                // Nexus Bacán: sin disco, el servicio puede quedarse en «montado, sin terminar».
+                // Montar tarda segundos; si pasan 20 s así, lo más probable es que no haya USB.
+                if(next.usb_state==0){
+                    if(!revisando_desde)revisando_desde=armGetSystemTick();
+                    else if(armTicksToNs(armGetSystemTick()-revisando_desde)>20'000'000'000ULL)next.usb_state=2;
+                }else revisando_desde=0;
                 mutexLock(&mutex);data=next;mutexUnlock(&mutex);
             }
             waitSingle(waiterForUEvent(&wake),2'000'000'000ULL);

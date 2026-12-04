@@ -662,7 +662,7 @@ Nexus hace dos cosas. Las dos están en Inicio:	Nexus does two things. Both are 
 Pasar juegos al USB	Move games to USB
 ¿Se llena la SD? Pasa juegos al USB. Se copian, se comprueban y recién ahí se quitan de la SD.	SD filling up? Move games to the USB. They're copied, checked, and only then removed from the SD.
 LIBERA LA SD	FREES THE SD
-NSP y XCI sin instalar	NSP and XCI without installing
+NSP y XCI desde USB	NSP and XCI from USB
 Copia tus NSP o XCI al USB desde la PC y agrégalos al HOME. Se juegan sin necesidad de instalarlos.	Copy your NSP or XCI files to the USB from your PC and add them to HOME. They play without installing.
 Deja el USB conectado	Keep the USB connected
 Lo que está en el USB abre solo con el USB puesto. Si un juego no abre, revisa primero eso.	What's on the USB only opens with the USB plugged in. If a game won't open, check that first.
@@ -676,7 +676,7 @@ Pasar a la SD	Move to SD
 Pasar a la consola	Move to console
 Conecta el USB\n\nLos NSP y XCI del USB se juegan sin instalarlos: Nexus los agrega al HOME y se quedan en el USB.	Connect the USB\n\nNSP and XCI files on the USB play without installing: Nexus adds them to HOME and they stay on the USB.
 Se abren desde el USB tal como están	They open from the USB as they are
-Mis juegos sin instalar	My games without installing
+Mis juegos desde USB	My games from USB
 Los que ya están en el HOME: agrégales una actualización o DLC o revísalos.	The ones already on HOME: add an update or DLC, or check them.
 Elegir en el USB	Choose on the USB
 Abre las carpetas del USB para elegir archivos o la carpeta de un juego.	Open the USB folders to choose files or a game's folder.
@@ -741,12 +741,12 @@ Copia el juego desde su NSP/XCI a la SD o la consola, como una instalación norm
 Quitar del HOME	Remove from HOME
 Quitar del HOME\n\nBórralo en Configuración > Gestión de datos > Gestionar software. Se quita el acceso y el enlace; el NSP/XCI se queda en el USB y lo puedes volver a agregar cuando quieras.	Remove from HOME\n\nDelete it in System Settings > Data Management > Manage Software. The entry and link are removed; the NSP/XCI stays on the USB and you can add it again anytime.
 El archivo del juego se queda en el USB.	The game file stays on the USB.
-Cómo se usa\n\nInicio: dos tarjetas grandes. «Pasar juegos al USB» libera la SD: el juego se copia, se comprueba y recién ahí se quita de la SD. «NSP y XCI sin instalar» agrega al HOME los NSP y XCI que copiaste al USB, para jugarlos sin instalar. Abajo, una franja te avisa lo que haga falta y Y lo hace.\n\nTus juegos: X pasa el juego elegido al USB o a la SD y A abre más opciones. L y R cambian el filtro: Juegos, SD, USB, Apps y Sin instalar.\n\nInstalar: busca un NSP, NSZ, XCI o XCZ en la SD o el USB y elige dónde instalarlo. El archivo original se queda. Los ports se instalan; no se abren sin instalar.\n\nArchivos: copia, corta, pega o borra en la SD y el USB. X abre las acciones.\n\nMás: pasar a la PC, cartuchos, homebrew, respaldos, mods y ayuda.\n\nB vuelve y + sale. No desconectes nada durante un traspaso.	How to use it\n\nHome: two big cards. «Move games to USB» frees the SD: the game is copied, checked, and only then removed from the SD. «NSP and XCI without installing» adds the NSP and XCI files you copied to the USB to HOME, to play them without installing. Below, a strip tells you what's needed and Y does it.\n\nYour games: X moves the chosen game to the USB or the SD and A opens more options. L and R change the filter: Games, SD, USB, Apps and Not installed.\n\nInstall: find an NSP, NSZ, XCI or XCZ on the SD or USB and choose where to install it. The original file stays. Ports get installed; they can't open without installing.\n\nFiles: copy, cut, paste or delete on the SD and USB. X opens the actions.\n\nMore: send to PC, cartridges, homebrew, backups, mods and help.\n\nB goes back and + exits. Don't disconnect anything during a transfer.
+Cómo se usa\n\nInicio: dos tarjetas grandes. «Pasar juegos al USB» libera la SD: el juego se copia, se comprueba y recién ahí se quita de la SD. «NSP y XCI desde USB» agrega al HOME los NSP y XCI que copiaste al USB, para jugarlos sin instalar. Abajo, una franja te avisa lo que haga falta y Y lo hace.\n\nTus juegos: X pasa el juego elegido al USB o a la SD y A abre más opciones. L y R cambian el filtro: Juegos, SD, USB, Apps y NSP y XCI.\n\nInstalar: busca un NSP, NSZ, XCI o XCZ en la SD o el USB y elige dónde instalarlo. El archivo original se queda. Los ports se instalan; no se abren sin instalar.\n\nArchivos: copia, corta, pega o borra en la SD y el USB. − abre las acciones.\n\nMás: pasar a la PC, cartuchos, homebrew, respaldos, mods y ayuda.\n\nB vuelve y + sale. No desconectes nada durante un traspaso.	How to use it\n\nHome: two big cards. «Move games to USB» frees the SD: the game is copied, checked, and only then removed from the SD. «NSP and XCI from USB» adds the NSP and XCI files you copied to the USB to HOME, to play them without installing. Below, a strip tells you what's needed and Y does it.\n\nYour games: X moves the chosen game to the USB or the SD and A opens more options. L and R change the filter: Games, SD, USB, Apps and NSP and XCI.\n\nInstall: find an NSP, NSZ, XCI or XCZ on the SD or USB and choose where to install it. The original file stays. Ports get installed; they can't open without installing.\n\nFiles: copy, cut, paste or delete on the SD and USB. − opens the actions.\n\nMore: send to PC, cartridges, homebrew, backups, mods and help.\n\nB goes back and + exits. Don't disconnect anything during a transfer.
 Primeros pasos	Getting started
 Consejo: copia tus NSP o XCI al USB, una carpeta por juego con su actualización y DLC, y agrégalos aquí sin instalarlos.	Tip: copy your NSP or XCI files to the USB, one folder per game with its update and DLC, and add them here without installing.
 Sin instalar	Not installed
 CONSOLA	CONSOLE
-Sin instalar · se abre desde su 	Not installed · opens from its 
+Se abre desde su 	Opens from its 
  en el USB	 on the USB
 App homebrew en el USB	Homebrew app on the USB
 Acceso a un port · en el USB	Port shortcut · on the USB
@@ -758,3 +758,103 @@ En la consola	On the console
 Opciones del USB	USB options
 Solo se lee; todavía no se mueve nada. Cuando termine, se abre la lista sola.	Read only; nothing is moved yet. The list opens by itself when it's done.
 Si vuelves, la revisión sigue y la tarjeta de Inicio muestra su avance.	If you go back, the check keeps going and the Home card shows its progress.
+ NSP o XCI encontrado	 NSP or XCI found
+ NSP y XCI encontrados	 NSP and XCI found
+ nuevo	 new
+ nuevos	 new
+%zu juegos del USB están en tu HOME	%zu USB games are on your HOME
+1 juego del USB está en tu HOME	1 USB game is on your HOME
+Abiertas hace poco	Opened recently
+Abrir	Open
+Abrir Más	Open More
+Abrir archivos	Open files
+Actualizaciones o DLC de juegos del USB en la SD	Updates or DLC of USB games on the SD
+Ahora	Now
+Así se empieza:	How to start:
+Busca en toda la SD	Searches the whole SD
+Busca tus NSP, NSZ, XCI y XCZ y los muestra agrupados por juego, con su actualización y DLC. El archivo original se queda.	Finds your NSP, NSZ, XCI and XCZ and groups them by game, with their update and DLC. The original file stays.
+Buscando el USB…	Looking for the USB…
+Cargando…	Loading…
+Carpetas compartidas de tu PC	Shared folders on your PC
+Conecta el USB para pasarlos	Connect the USB to move them
+Conecta el USB primero.	Connect the USB first.
+Copia, corta, pega o borra	Copy, cut, paste or delete
+Desde tu PC por SMB o NFS	From your PC over SMB or NFS
+Elegir de dónde	Choose where from
+Esa carpeta está en el USB: conéctalo primero.	That folder is on the USB: connect it first.
+Instalar desde	Install from
+Juego del USB	USB game
+Jugados hace poco	Played recently
+Libera la SD	Free up the SD
+Lo abriste 	You opened it 
+NSP y XCI	NSP and XCI
+No sale en el registro de juego	Not in the play log
+Para revisar	To review
+Red de la casa	Home network
+Restos de movimientos cancelados en el USB	Leftovers from cancelled moves on the USB
+Revisando tus juegos…	Checking your games…
+Se abren cuando el USB está conectado. Conéctalo para jugarlos o agregar más.	They open when the USB is connected. Connect it to play them or add more.
+Todavía no hay juegos jugados en esta consola.	No games played on this console yet.
+Todo limpio	All clean
+Tus juegos y carpetas del disco	Your games and folders on the drive
+Ver tus juegos	See your games
+con algo en la SD	with something on the SD
+juegos en la consola	games on the console
+se juegan desde el USB	play from the USB
+→ para elegir	→ to choose
+→ para elegir una carpeta	→ to choose a folder
+→ para ir directo a uno	→ to go straight to one
+Copia tus NSP o XCI al USB desde la PC, una carpeta por juego	Copy your NSP or XCI to the USB from your PC, one folder per game
+Conecta el USB a la consola	Connect the USB to the console
+Agrégalos al HOME desde aquí y juégalos sin instalar	Add them to the HOME from here and play them without installing
+Sin fecha de juego	No play date
+Red de la casa · SMB	Home network · SMB
+Red de la casa · NFS	Home network · NFS
+Míralo o guarda una copia	View it or save a copy
+Ábrelas o crea su acceso	Open them or make a shortcut
+Guarda o restaura	Back up or restore
+Activa o quita mods	Turn mods on or off
+Guías, reparar y temas	Guides, repair and themes
+ actualizaciones	 updates
+ actualización	 update
+ · ya instalado	 · already installed
+%zu archivos	%zu files
+%zu archivos ._ de macOS en el USB	%zu macOS ._ files on the USB
+%zu carpetas	%zu folders
+%zu instalaciones a medias	%zu unfinished installs
+%zu juegos	%zu games
+%zu juegos en el USB · %zu sin instalar	%zu games on the USB · %zu not installed
+%zu juegos en el USB · todos instalados	%zu games on the USB · all installed
+1 archivo	1 file
+1 archivo ._ de macOS en el USB	1 macOS ._ file on the USB
+1 carpeta	1 folder
+1 instalación a medias	1 unfinished install
+1 juego	1 game
+1 juego en el USB · sin instalar	1 game on the USB · not installed
+1 juego en el USB · ya instalado	1 game on the USB · already installed
+ACT.	UPD.
+BASE	BASE
+Cómo empezar	How to start
+El archivo original se queda.	The original file stays.
+Elegir juegos	Choose games
+Instalar	Install
+Instalar desde:	Install from:
+Moverlo casi no libera espacio.	Moving it frees almost no space.
+Pesa muy poco	Very small
+Se limpia en Ayuda y opciones › Tu USB › Reparar	Clean it in Help & options › Your USB › Repair
+Sin leer	Not read
+USB	USB
+Ver el juego	See the game
+Ver este juego	See this game
+Ver los %zu	See all %zu
+Ver los del USB	See the USB ones
+no molestan	harmless
+vacía	empty
+→ para elegir uno	→ to choose one
+→ para otra fuente  ·  el archivo original se queda	→ for another source  ·  the original file stays
+1 juego en el USB · ya se juega desde el HOME	1 game on the USB · already plays from HOME
+%zu juegos en el USB · ya se juegan desde el HOME	%zu games on the USB · already play from HOME
+ · en el HOME sin instalar	 · on HOME without installing
+Abrir carpeta	Open folder
+Instalar los elegidos	Install selected
+A instala el juego elegido. Para varios: márcalos con Y (o todos con R) y + los instala juntos.	A installs the highlighted game. For several: mark them with Y (or all with R) and + installs them together.

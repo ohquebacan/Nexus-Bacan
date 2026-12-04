@@ -1,3 +1,4 @@
+#include "nexus/carpetas_recientes.hpp"
 #include "nexus/localize.hpp"
 // SPDX-License-Identifier: GPL-3.0-or-later
 #include "ui/nexus_iconos_bacan.hpp"
@@ -67,7 +68,7 @@ void ChooseRestore(const nexusmanager::Save& save){
 }
 void Menu::ClearSaveIcons(){for(auto [_,icon]:save_icons)if(icon>0)nvgDeleteImage(App::GetVg(),icon);save_icons.clear();}
 Menu::~Menu(){ClearSaveIcons();}
-Menu::Menu(Mode initial,const std::string& folder):MenuBase("Nexus Manager",MenuFlag_None),mode(initial),pending(initial==Mode::Saves || initial==Mode::Files),path(folder){
+Menu::Menu(Mode initial,const std::string& folder,bool en_usb):MenuBase("Nexus Manager",MenuFlag_None),mode(initial),pending(initial==Mode::Saves || initial==Mode::Files),usb(en_usb),path(folder){
     SetupActions();
     SetAction(Button::UP,Action{[this]{if(selected)--selected;}});
     SetAction(Button::DOWN,Action{[this]{if(selected+1<Count())++selected;}});
@@ -78,11 +79,11 @@ void Menu::SetupActions(){
     actions_dirty=false;
     for(auto button:{Button::X,Button::Y,Button::R2,Button::L,Button::R,Button::SELECT})RemoveAction(button);
     SetAction(Button::A,Action{"Open"_nx,[this]{Open();}});
-    SetAction(Button::B,Action{mode==Mode::Files?"Up"_nx:"Back"_nx,[this]{Back();}});
+    SetAction(Button::B,Action{"Back"_nx,[this]{Back();}});
     SetAction(Button::START,Action{"Exit"_nx,App::Exit});
     if(mode==Mode::Saves){SetAction(Button::X,Action{"Refresh"_nx,[this]{Refresh();}});return;}
     SetAction(Button::R,Action{"Storage"_nx,[this]{Storage();}});
-    SetAction(Button::SELECT,Action{"More"_nx,[this]{FileActions();}});
+    SetAction(Button::SELECT,Action{"Actions"_nx,[this]{FileActions();}});
     if(mode==Mode::Files){
         // These shortcuts are labelled on the touch toolbar, leaving room in
         // the footer for navigation. Both input methods use the same handler.
@@ -137,6 +138,11 @@ void Menu::Refresh(){
             actions_dirty=true;
             files.clear();if(R_FAILED(rc)){generation=0;path="/";mode=Mode::Volumes;App::PushErrorBox(rc,"Could not read this storage. Reconnect it, then choose it again. No files were changed."_nx);return;}
             files=std::move(*rows);generation=*gen;
+            // Lo que macOS deja en los discos (._*, .Trashes, .Spotlight…) no se muestra: solo estorba.
+            std::erase_if(files,[](const auto& e){
+                const std::string_view n=e.name;
+                return n.starts_with("._")||n==".DS_Store"||n==".Trashes"||n==".fseventsd"||n==".TemporaryItems"||n==".apdisk"||n.starts_with(".Spotlight-");
+            });
             const auto previous=std::find_if(files.begin(),files.end(),[&](const auto& item){return item.path==keep;});
             selected=previous==files.end()?0:size_t(previous-files.begin());
         },ProgressBoxOption::None,nexus::safety::Operation::ReadOnly);
@@ -161,7 +167,7 @@ void Menu::Storage(){
 void Menu::ClearClipboard(){clipboard.reset();cut=false;actions_dirty=true;App::Notify("Clipboard cleared. No files were changed."_nx);}
 void Menu::SelectClipboard(const nexusapp::Item& item,bool move){
     clipboard=nexusfiles::Selection{usb,generation,item};cut=move;actions_dirty=true;
-    App::Notify(std::string(move?"Ready to move: "_nx:"Ready to copy: "_nx)+nexusmanager::Display(item.name)+". Open the destination, then Paste here. R Storage changes drive."_nx);
+    App::Notify(std::string(move?"Ready to move: "_nx:"Ready to copy: "_nx)+nexusmanager::Display(item.name)+". Open the destination and paste it there. R changes drive."_nx);
 }
 void Menu::FileActions(){
     if(mode==Mode::Saves || !FullMemory())return;
@@ -246,7 +252,7 @@ void Menu::Open(){
     if(mode==Mode::Volumes){if(selected==2){devoptab::DisplayNetworkLocations();return;}usb=selected==1;generation=0;path="/";mode=Mode::Files;Refresh();return;}
     if(mode==Mode::Files){
         const auto item=files[selected];
-        if(item.directory){path=item.path;Refresh();return;}
+        if(item.directory){path=item.path;nexus::recientes::Anotar(usb,path);Refresh();return;}
         FileActions();return;
     }
     const auto save=saves[selected];
@@ -322,7 +328,8 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     const auto footer=view::ClipboardLine();nvgSave(vg);nvgScissor(vg,footer.x,footer.y,footer.w,footer.h);
     const auto hint=mode==Mode::Saves?std::string("Backups stay on SD. Keep a separate copy on your PC."_nx):
         clipboard?std::string(cut?"Ready to move: "_nx:"Ready to copy: "_nx)+(clipboard->usb?"USB:":"SD:")+nexusmanager::Display(clipboard->item.path):
-        "Select an item, then choose Copy, Move or Delete. R Storage changes drive. Left / right: page."_nx;
+        mode==Mode::Volumes?std::string("Choose where to open. Inside, - copies, moves or deletes the highlighted item."_nx):
+        std::string("Highlight an item and press - to copy, move or delete it. R changes drive. Left / right: page."_nx);
     Text(vg,footer.x,footer.y+3,17,muted,hint);nvgRestore(vg);
 }
 }

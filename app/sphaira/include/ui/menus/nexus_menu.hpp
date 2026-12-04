@@ -49,6 +49,9 @@ private:
     Mutex det_mutex{};
     std::vector<nexusapp::Game> det_out;
     std::vector<u64> det_ids;
+    // Lo ya revisado en esta sesión: al volver a Tus juegos no se revisa de nuevo.
+    std::map<u64,nexusapp::Game> det_cache;
+    u64 abrir_juego{};   // al cargar Tus juegos, dejar elegido este juego
     std::atomic<size_t> det_hechos{};
     static void DetWorker(void*);
     void IniciarDetalles();
@@ -99,6 +102,9 @@ private:
     Sugerencia CalcularSugerencia() const;
     std::string NombreSug(u64 id) const;
     int IconoSug(u64 id);
+    std::string NombreVisible(u64 id) const;
+    void GuardarRevisionSd() const;
+    void Portada(NVGcontext* vg,float x,float y,float s,u64 id,float radio);
     void AbrirLiberar(int orden=0);
     // Nexus Bacán, inicio nuevo: NSP/XCI del USB que todavía no están en el HOME
     // (los revisa el mismo hilo de la sugerencia). Una unidad es un archivo suelto
@@ -106,6 +112,15 @@ private:
     struct DpUnidad{std::string nombre,path;bool carpeta{};u64 id{};u64 bytes{};std::vector<std::string> extra;u64 tam{};std::vector<u8> icono;bool port{};};
     std::map<std::string,int> dp_img;  // ícono de cada NSP/XCI ya subido a la GPU
     std::vector<DpUnidad> dp_nuevos,dp_out;
+    // Instalar: los juegos que hay en el USB, agrupados (base con sus actualizaciones y DLC).
+    struct DpEnUsb{std::string nombre,ext;u64 id{};u64 bytes{};int act{},dlc{};bool base{},instalado{},en_home{};};
+    std::vector<DpEnUsb> dp_usb,dp_usb_out;
+    // Archivos › Para revisar y lo que tiene cada carpeta reciente (revisado en segundo plano).
+    size_t medias_n{},medias_n_out{},ocultos_n{},ocultos_n_out{};u64 medias_b{},medias_b_out{};
+    std::map<std::string,std::string> carpetas_info,carpetas_info_out;
+    // Inicio › Tus juegos: los últimos jugados (ID y minutos desde que se jugó), del registro de la consola.
+    std::vector<std::pair<u64,u32>> jugados,jugados_out;
+    size_t juegos_consola{};std::atomic<size_t> juegos_consola_out{};
     std::set<std::string> dp_agregados,dp_agregados_hilo;
     u64 dp_gen{},dp_gen_out{};
     size_t dp_paquetes{},dp_paquetes_out{};
@@ -115,14 +130,27 @@ private:
     std::set<u64> dp_juegos,dp_juegos_out;
     bool dp_juegos_archivo{};
     size_t DpJugables() const;
-    void GuardarJuegosDp(const std::set<u64>& nuevos,const std::string& tipo={});
+    void GuardarJuegosDp(const std::set<u64>& nuevos,const std::string& tipo={},const std::map<u64,std::string>& nombres={});
     // «NSP» o «XCI» de cada juego sin instalar (para la etiqueta de Tus juegos).
     std::map<u64,std::string> dp_tipo;
+    std::map<u64,std::string> dp_nombre;   // nombre guardado al agregar (para los que no traen datos)
     std::string TipoDp(const nexusapp::Game& g);
     void AdministrarUsb();
-    static void EscanearUsb(const std::atomic_bool& stop,const std::set<std::string>& agregados,std::vector<DpUnidad>& out,u64& gen,size_t& paquetes,bool& ok);
+    static void EscanearUsb(const std::atomic_bool& stop,const std::set<std::string>& agregados,std::vector<DpUnidad>& out,u64& gen,size_t& paquetes,bool& ok,std::vector<DpEnUsb>* lista=nullptr,size_t* ocultos=nullptr);
     bool DpGrande() const{return !dp_nuevos.empty();}
-    bool SlotEsUsb(size_t slot) const{return (slot==0)==DpGrande();}
+    // Inicio: orden fijo; la fila 1 es la del USB.
+    bool SlotEsUsb(size_t slot) const{return slot==1;}
+    // Inicio: -1 = la lista; 0.. = dentro del panel (carpetas de Archivos o la cuadrícula de Más).
+    int panel_sel{-1};
+    bool PanelNavegable() const;
+    bool PanelApagado(int i) const;
+    void PanelMover(int dx,int dy);
+    void PanelAbrir();
+    void AbrirMas(size_t i);
+    void DibujarPanelTusJuegos(NVGcontext*,const Vec4&);
+    void DibujarPanelInstalar(NVGcontext*,const Vec4&);
+    void DibujarPanelArchivos(NVGcontext*,const Vec4&);
+    void DibujarPanelMas(NVGcontext*,const Vec4&);
     void GuardarAgregados(const std::vector<std::string>& paths);
     void AgregarNuevosAlHome();
     void InstalarPortsUsb(const std::vector<nexus::batch::Entry>& ports,u64 gen);
@@ -175,6 +203,12 @@ private:
     void CreateForwarder(const nexusapp::Item&,u64 gen,bool timing=false);
     // Direct Play (Nexus 0.2.55+): enlazar NSP/XCI del USB al HOME sin instalar.
     bool direct_nsp{};
+    // Nexus Bacán: Instalar abre con los juegos encontrados (NSP/XCI/NSZ/XCZ) agrupados
+    // por juego; las carpetas solo con X. encontrados va en paralelo a files.
+    struct Encontrado{std::string juego;u8 tipo{};bool instalado{},primero{};};
+    std::vector<Encontrado> encontrados;
+    bool ver_carpetas{};
+    bool VistaJuegos() const{return page==Page::Files&&!ver_carpetas&&!direct_nsp&&!package_game_id&&path=="/";}
     u64 package_game_id{};
     std::string package_game_name;
     void OpenDirectNsp();

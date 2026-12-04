@@ -6,21 +6,14 @@
 namespace sphaira::ui::nexusview {
 inline constexpr std::size_t Columns=1, Rows=6, PageSize=Columns*Rows;
 struct Rect { float x,y,w,h; };
-// Nexus Bacán, inicio nuevo: 0 Jugar desde el USB, 1 Liberar la SD (las dos grandes)
-// y abajo 2 Tus juegos, 3 Instalar, 4 Archivos, 5 Más.
-inline constexpr Rect HomeCard(std::size_t index) {
-    if(index==0)return {54.f,116.f,700.f,384.f};
-    if(index==1)return {770.f,116.f,456.f,384.f};
-    return {54.f+(index-2)*296.f,512.f,284.f,56.f};
-}
+// Nexus Bacán, Inicio: lista a la izquierda (0 Pasar juegos al USB, 1 NSP y XCI
+// sin instalar, 2 Tus juegos, 3 Instalar, 4 Archivos, 5 Más) y a la derecha el
+// panel de la fila elegida. Debajo, la franja de avisos cuando hace falta.
+inline constexpr Rect HomeCard(std::size_t index) {return {54.f,122.f+index*72.f,430.f,62.f};}
+inline constexpr Rect HomePanel() {return {500.f,122.f,726.f,422.f};}
 inline constexpr std::size_t HomeCount=6;
 inline constexpr std::size_t HomeVertical(std::size_t index,bool down) {
-    if(down)return index==0?2:index==1?4:index;
-    return index<2?index:index<4?0:1;
-}
-inline constexpr std::size_t HomeHorizontal(std::size_t index,bool right) {
-    if(index<2)return right?1:0;
-    return right?std::min<std::size_t>(index+1,HomeCount-1):(index>2?index-1:2);
+    return down?std::min<std::size_t>(index+1,HomeCount-1):(index?index-1:0);
 }
 inline constexpr std::size_t MoreCount=6,MoreColumns=3;
 inline constexpr Rect MoreCard(std::size_t index){return {54.f+(index%MoreColumns)*394.f,174.f+(index/MoreColumns)*210.f,374.f,192.f};}
