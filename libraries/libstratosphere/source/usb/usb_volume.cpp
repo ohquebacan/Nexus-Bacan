@@ -71,6 +71,30 @@ namespace ams::usb::volume {
 
         using impl::IsSuperFloppyBootSector;
 
+        /* OQB: particion de sistema EFI. Los discos formateados en GPT desde la
+         * Mac o Windows la traen delante de la de datos (unos 200 MB en FAT32),
+         * y como se monta la primera que se deja, Nexus quedaba en la EFI en vez
+         * del disco. Se marca con el tipo MBR equivalente (0xEF) y va al final. */
+        constexpr u8 EfiSystemPartitionType = 0xEF;
+        constexpr u8 EfiSystemPartitionGuid[16] = {
+            0x28, 0x73, 0x2A, 0xC1, 0x1F, 0xF8, 0xD2, 0x11, 0xBA, 0x4B, 0x00, 0xA0, 0xC9, 0x3E, 0xC9, 0x3B,
+        };
+
+        /* Deja las particiones EFI al final sin cambiar el orden del resto. Si el
+         * disco solo tiene la EFI, sigue siendo la unica y se monta como antes. */
+        void MoveEfiPartitionsLast(Partition *out, size_t count) {
+            size_t write = 0;
+            for (size_t i = 0; i < count; ++i) {
+                if (out[i].type != EfiSystemPartitionType) {
+                    const Partition p = out[i];
+                    for (size_t j = i; j > write; --j) {
+                        out[j] = out[j - 1];
+                    }
+                    out[write++] = p;
+                }
+            }
+        }
+
         constexpr bool IsZeroGuid(const u8 *guid) {
             for (size_t i = 0; i < 16; ++i) {
                 if (guid[i] != 0) {
@@ -215,7 +239,7 @@ namespace ams::usb::volume {
                 Partition partition{};
                 partition.first_lba = first_lba;
                 partition.sector_count = last_lba - first_lba + 1;
-                partition.type = 0;
+                partition.type = std::memcmp(entry, EfiSystemPartitionGuid, sizeof(EfiSystemPartitionGuid)) == 0 ? EfiSystemPartitionType : 0;
                 partition.bootable = false;
                 partition.style = PartitionStyle::Gpt;
                 CopyAsciiName(partition.name, sizeof(partition.name), entry + GptPartitionNameOffset, GptPartitionNameSize);
@@ -271,6 +295,7 @@ namespace ams::usb::volume {
 
         if (has_protective_gpt) {
             R_TRY(DiscoverGptPartitions(device, out, out_count, out_found, sector, sector_size));
+            MoveEfiPartitionsLast(out, std::min(*out_found, out_count));
             R_SUCCEED();
         }
 
@@ -300,6 +325,7 @@ namespace ams::usb::volume {
                 R_TRY(AppendPartition(out, out_count, out_found, partition));
             }
             if (*out_found > 0) {
+                MoveEfiPartitionsLast(out, std::min(*out_found, out_count));
                 R_SUCCEED();
             }
         }

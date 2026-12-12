@@ -2891,8 +2891,14 @@ namespace ams::mitm::usb_storage {
             char from[128]{}, to[160]{};
             const auto *mount = ams::fs::impl::SdCardFileSystemMountName;
             util::SNPrintf(from, sizeof(from), "%s:%s", mount, temp);
-            util::SNPrintf(to, sizeof(to), "%s:%s/%s-%llx_%u.notify", mount,
-                           UltrahandNotificationDirectory, icon, static_cast<unsigned long long>(::armGetSystemTick()), g_notification_sequence++);
+            /* OQB: Ultrahand 2.6.5 descarta los avisos que cree viejos. Toma la
+             * hora del nombre solo si es "<icono>-<tick en decimal>.notify"; con el
+             * formato anterior (hexadecimal y _secuencia) usaba la fecha del archivo,
+             * que en la consola queda corrida, y los borraba sin mostrarlos. Cada
+             * aviso suma su secuencia al tick para que dos seguidos no choquen. */
+            util::SNPrintf(to, sizeof(to), "%s:%s/%s-%llu.notify", mount,
+                           UltrahandNotificationDirectory, icon,
+                           static_cast<unsigned long long>(::armGetSystemTick() + g_notification_sequence++));
             static_cast<void>(ams::fs::DeleteFile(from));
             if (R_FAILED(mitm::fs::CreateSdFile(temp, written, ams::fs::CreateOption_None))) return false;
             ON_SCOPE_EXIT { static_cast<void>(ams::fs::DeleteFile(from)); };

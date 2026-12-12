@@ -4,4 +4,4 @@
 #define NEXUS_PACK_SEQUENCE 2
 #define NEXUS_PACK_VERSION "NX2"
 #define NEXUS_BUILD_REVISION "Nexus-NX2"
-#define NEXUS_FIRMWARE_BUILD_ID "NEXUS-1.12.2-NX2-independent-loader"
+#define NEXUS_FIRMWARE_BUILD_ID "NEXUS-1.12.3-NX2-independent-loader"
