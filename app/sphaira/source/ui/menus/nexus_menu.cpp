@@ -1547,6 +1547,8 @@ void Menu::MoverVarios(std::vector<u64> ids){
             if(R_SUCCEEDED(r)&&plan.complete&&plan.tickets_to_save)r=nexusapp::PrepareUsbTickets(p,plan,res);
             e->viaja=R_SUCCEEDED(r)?1:0;
             if(R_FAILED(r))nexus::Log("preparar-al-mover",r,0);
+            // Qué encontró al preparar: sin esto, un juego que no quedó listo para otra consola no deja rastro.
+            nexus::Log("preparar-al-mover-revision",r,(u64(scan.complete)<<32)|u64(plan.complete)<<31|u64(plan.tickets_to_save)<<16|u64(res.saved));
         }
         return 0;
     },[this,e,total=ids.size(),sd_antes,huella](Result rc){
@@ -2455,6 +2457,7 @@ void Menu::BeginTransfer(const nexusapp::Game& game,Target source,Target target,
                 if(R_SUCCEEDED(r)&&plan.complete&&plan.tickets_to_save)r=nexusapp::PrepareUsbTickets(p,plan,res);
                 *viaja=R_SUCCEEDED(r)?1:0;
                 if(R_FAILED(r))nexus::Log("preparar-al-mover",r,game.id);
+                nexus::Log("preparar-al-mover-revision",r,(u64(scan.complete)<<32)|u64(plan.complete)<<31|u64(plan.tickets_to_save)<<16|u64(res.saved));
             }
             return rc;
         },[this,route,report,game,source,target,move,viaja,huella](Result rc){

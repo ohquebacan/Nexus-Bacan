@@ -18,6 +18,11 @@ bool ReadInstalledIdentity(Identity& identity) {
 }
 
 bool SupportsPcLibrary() {
+    // Nexus Bacán: nuestro pack no trae /atmosphere/nexus-pack.json. Sin ese
+    // archivo se acepta; si está, se respeta la regla del pack oficial.
+    support::Storage sd;
+    support::Bytes bytes;
+    if (R_SUCCEEDED(sd.Open()) && sd.Read(IdentityPath, 4096, bytes) == FsError_PathNotFound) return true;
     Identity identity;
     return ReadInstalledIdentity(identity) && PcLibrarySequence(identity.sequence);
 }

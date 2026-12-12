@@ -70,7 +70,9 @@ class ReviewMenu final:public ui::menu::MenuBase {
     std::map<u64,int> imagenes;std::set<u64> pedidos;
     static Vec4 Row(size_t index){return {54,164+float(index%PageRows)*72,748,64};}
     bool Active() const{return HasFocus()&&!ShouldPop();}
-    void Open(){if(!Active()||selected>=rows.size())return;if(rows[selected].accion){rows[selected].accion();return;}App::Push<OptionBox>(rows[selected].detail,"Back",[](auto){});}
+    void Open(){if(!Active()||selected>=rows.size())return;if(rows[selected].accion){rows[selected].accion();return;}const auto t=TextoDetalle(rows[selected]);if(!t.empty())App::Push<OptionBox>(t,TR("Volver"),[](auto){});}
+    // Sin detalle propio, la ventana muestra el nombre y el resumen del panel (antes salía en blanco).
+    static std::string TextoDetalle(const ReviewRow& r){if(!r.detail.empty())return r.detail;if(r.resumen.empty())return {};return r.title+"\n\n"+r.resumen;}
 public:
     ReviewMenu(std::string title,std::string counts,std::string guidance,std::vector<ReviewRow> items)
         :MenuBase("USB games",ui::menu::MenuFlag_None),heading(std::move(title)),summary(std::move(counts)),note(std::move(guidance)),rows(std::move(items)){
@@ -89,14 +91,14 @@ public:
     void SetPrimaryLabel(std::string label){primary_label=std::move(label);}
     // Y abre el detalle de la fila aunque A haga otra cosa (marcar/desmarcar).
     void SetDetallesEnY(){SetAction(Button::Y,Action{TR("Detalles"),[this]{
-        if(!Active()||selected>=rows.size()||rows[selected].detail.empty())return;
-        const auto& r=rows[selected];
+        if(!Active()||selected>=rows.size()||TextoDetalle(rows[selected]).empty())return;
+        const auto& r=rows[selected];const auto texto=TextoDetalle(r);
         if(r.borrar_copia){
-            App::Push<OptionBox>(r.detail,TR("Volver"),TR("Borrar copia del USB"),0,[this,app=r.borrar_copia,nombre=r.title,bytes=r.bytes_copia](auto c){if(c&&*c==1)ConfirmarBorradoCopia(app,nombre,bytes);});
+            App::Push<OptionBox>(texto,TR("Volver"),TR("Borrar copia del USB"),0,[this,app=r.borrar_copia,nombre=r.title,bytes=r.bytes_copia](auto c){if(c&&*c==1)ConfirmarBorradoCopia(app,nombre,bytes);});
             return;
         }
-        if(!r.borrar){App::Push<OptionBox>(r.detail,TR("Volver"),[](auto){});return;}
-        App::Push<OptionBox>(r.detail,TR("Volver"),TR("Borrar del USB"),0,[this,app=r.borrar,nombre=r.title](auto c){if(c&&*c==1)ConfirmarBorrado(app,nombre);});
+        if(!r.borrar){App::Push<OptionBox>(texto,TR("Volver"),[](auto){});return;}
+        App::Push<OptionBox>(texto,TR("Volver"),TR("Borrar del USB"),0,[this,app=r.borrar,nombre=r.title](auto c){if(c&&*c==1)ConfirmarBorrado(app,nombre);});
     }});}
     // Nexus Bacán: un juego que esta consola no tiene (por ejemplo, borrado desde
     // HOME) sigue ocupando el USB. Esto borra sus archivos.

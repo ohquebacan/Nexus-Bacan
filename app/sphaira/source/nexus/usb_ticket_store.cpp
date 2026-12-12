@@ -103,9 +103,35 @@ Result SaveUsbTicketPair(u64 generation,const FsRightsId& rights,std::span<const
     R_TRY(usb.RenameNew(generation,stage,path));R_TRY(usb.Flush(generation));
     R_TRY(Read(usb,generation,path,check));R_UNLESS(check==raw,InvalidUsbTicket);return 0;
 }
+// Nexus Bacán («Llevar el USB a otra consola»): cada consola guarda sus permisos en su
+// propia carpeta. La consola que agrega el juego no es la que lo guardó, así que si no
+// está en la suya se busca en las de las demás. Solo sirven permisos comunes (no atados
+// a una consola); el sistema vuelve a comprobar la firma al importarlo.
+Result LoadFromOtherConsoles(u64 generation,const FsRightsId& rights,UsbTicketPair& out){
+    nexus::Client usb;R_TRY(usb.Check(generation));
+    std::array<u8,32> mine{};R_TRY(Console(mine));const auto propia=Hex(mine.data(),mine.size());
+    std::vector<nexus::Entry> carpetas;
+    if(R_FAILED(usb.List(generation,"/nexus/tickets/v1",carpetas)))return MissingUsbTicket;
+    const auto archivo=Hex(&rights,sizeof(rights))+".bin";
+    for(const auto& c:carpetas){
+        const std::string nombre(c.name,strnlen(c.name,sizeof(c.name)));
+        if(!c.directory||nombre.size()!=64||nombre==propia)continue;
+        std::vector<u8> raw;
+        if(R_FAILED(Read(usb,generation,"/nexus/tickets/v1/"+nombre+"/"+archivo,raw))||raw.size()<sizeof(Header))continue;
+        Header expected;memcpy(&expected.console,raw.data()+offsetof(Header,console),sizeof(expected.console));
+        if(Hex(expected.console.data(),expected.console.size())!=nombre)continue;
+        expected.rights=rights;UsbTicketPair pair;
+        if(R_FAILED(Decode(raw,expected,pair)))continue;
+        es::TicketData data{};
+        if(R_FAILED(es::GetTicketData(pair.ticket,&data))||data.title_key_type!=es::TitleKeyType_Common)continue;
+        out=std::move(pair);return 0;
+    }
+    return MissingUsbTicket;
+}
 Result LoadUsbImportTicketPair(u64 generation,const FsRightsId& rights,UsbTicketPair& out){
     const Result archived=LoadUsbTicketPair(generation,rights,out);
     if(archived!=MissingUsbTicket)return archived;
+    if(R_SUCCEEDED(LoadFromOtherConsoles(generation,rights,out)))return 0;
     Header expected;
     expected.magic=0x3150434e; // NCP1: original package pair, no console binding
     expected.rights=rights;
