@@ -345,6 +345,10 @@ namespace ams::settings::fwdbg {
             /* Set to "normal" for normal reboot, "rcm" for rcm reboot. */
             R_ABORT_UNLESS(ParseSettingsItemValue("atmosphere", "power_menu_reboot_function", "str!payload"));
 
+            /* OQB: marca de que ams_mitm lee contents_emummc/ y contents_sysmmc/
+               (NXThemes OQB instala ahi solo si la ve; si no, en contents/). */
+            R_ABORT_UNLESS(ParseSettingsItemValue("atmosphere", "oqb_contents_por_lado", "u8!0x1"));
+
             /* Enable writing to BIS partitions for HBL. */
             /* This is probably undesirable for normal usage. */
             R_ABORT_UNLESS(ParseSettingsItemValue("atmosphere", "enable_hbl_bis_write", "u8!0x0"));

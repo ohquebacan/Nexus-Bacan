@@ -36,6 +36,34 @@ namespace ams::mitm::fs {
             return FormatAtmosphereSdPath(dst_path, dst_path_size, program_id, "romfs", src_path);
         }
 
+        /* OQB: contenido distinto en emuMMC y sysMMC (temas hechos para otra
+           version de HOS). Si existe /atmosphere/contents_emummc/<id> (o
+           contents_sysmmc/<id>, segun donde se arranco), ese titulo se toma
+           de ahi entero; si no, de contents/ como siempre. Una carpeta vacia
+           ahi deja al titulo sin nada en ese lado. Se recuerda 2 s por
+           titulo: al armar un RomFS se piden miles de rutas seguidas. */
+        constinit os::SdkMutex g_contents_lock;
+        constinit u64 g_contents_id = 0;
+        constinit os::Tick g_contents_tick = os::Tick(0);
+        constinit bool g_contents_propio = false;
+
+        const char *ContentsDir(ncm::ProgramId program_id) {
+            const bool emu = emummc::IsActive();
+            const char *propio = emu ? "contents_emummc" : "contents_sysmmc";
+            std::scoped_lock lk(g_contents_lock);
+            const os::Tick now = os::GetSystemTick();
+            if (g_contents_id != static_cast<u64>(program_id) || (now - g_contents_tick).ToTimeSpan() > TimeSpan::FromSeconds(2)) {
+                char path[0x40];
+                util::SNPrintf(path, sizeof(path), "/atmosphere/%s/%016lx", propio, static_cast<u64>(program_id));
+                FsDirEntryType type;
+                g_contents_propio = serviceIsActive(std::addressof(g_sd_filesystem.s)) &&
+                                    R_SUCCEEDED(fsFsGetEntryType(std::addressof(g_sd_filesystem), path, std::addressof(type))) && type == FsDirEntryType_Dir;
+                g_contents_id = static_cast<u64>(program_id);
+                g_contents_tick = now;
+            }
+            return g_contents_propio ? propio : "contents";
+        }
+
     }
 
     void OpenGlobalSdCardFileSystem() {
@@ -170,17 +198,17 @@ namespace ams::mitm::fs {
 
     void FormatAtmosphereSdPath(char *dst_path, size_t dst_path_size, ncm::ProgramId program_id, const char *src_path) {
         if (src_path[0] == '/') {
-            util::SNPrintf(dst_path, dst_path_size, "/atmosphere/contents/%016lx%s", static_cast<u64>(program_id), src_path);
+            util::SNPrintf(dst_path, dst_path_size, "/atmosphere/%s/%016lx%s", ContentsDir(program_id), static_cast<u64>(program_id), src_path);
         } else {
-            util::SNPrintf(dst_path, dst_path_size, "/atmosphere/contents/%016lx/%s", static_cast<u64>(program_id), src_path);
+            util::SNPrintf(dst_path, dst_path_size, "/atmosphere/%s/%016lx/%s", ContentsDir(program_id), static_cast<u64>(program_id), src_path);
         }
     }
 
     void FormatAtmosphereSdPath(char *dst_path, size_t dst_path_size, ncm::ProgramId program_id, const char *subdir, const char *src_path) {
         if (src_path[0] == '/') {
-            util::SNPrintf(dst_path, dst_path_size, "/atmosphere/contents/%016lx/%s%s", static_cast<u64>(program_id), subdir, src_path);
+            util::SNPrintf(dst_path, dst_path_size, "/atmosphere/%s/%016lx/%s%s", ContentsDir(program_id), static_cast<u64>(program_id), subdir, src_path);
         } else {
-            util::SNPrintf(dst_path, dst_path_size, "/atmosphere/contents/%016lx/%s/%s", static_cast<u64>(program_id), subdir, src_path);
+            util::SNPrintf(dst_path, dst_path_size, "/atmosphere/%s/%016lx/%s/%s", ContentsDir(program_id), static_cast<u64>(program_id), subdir, src_path);
         }
     }
 
