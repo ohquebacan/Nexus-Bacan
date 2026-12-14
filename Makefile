@@ -39,7 +39,7 @@ include $(DEVKITPRO)/libnx/switch_rules
 #---------------------------------------------------------------------------------
 
 APP_TITLE			:=		Nexus Bacán
-APP_VERSION 	:= 		1.1.1
+APP_VERSION 	:= 		1.2.0
 
 TARGET		:=	$(notdir $(CURDIR))
 BUILD		:=	build

@@ -10,6 +10,8 @@
 #include <cstring>
 #include <cstdlib>
 #include <vector>
+#include <cmath>
+#include <algorithm>
 
 namespace {
 
@@ -28,8 +30,19 @@ constexpr const char *EstadoUsb = "sdmc:/atmosphere/logs/usb_storage_status.txt"
 // Nexus escribe el estado del USB en la SD cada pocos segundos. Leerlo no
 // necesita hablar con ningún servicio (en un overlay eso falla o puede esperar).
 // 0 = no hay archivo (USB apagado en la configuración), 1 = leído.
+std::string Recortar(const char *s) {
+    std::string t = s;
+    const auto a = t.find_first_not_of(" \t\r\n");
+    if (a == std::string::npos) return {};
+    const auto b = t.find_last_not_of(" \t\r\n");
+    return t.substr(a, b - a + 1);
+}
+
+std::string g_disco;  // «vendor product» del último USB visto
+
 int Consultar(Status &st, Space &sp, std::string &estado, std::string &formato) {
     st = {}; sp = {}; estado.clear(); formato.clear();
+    std::string vendor, product;
     FILE *f = std::fopen(EstadoUsb, "rb");
     if (!f) return 0;
     char linea[256];
@@ -50,9 +63,12 @@ int Consultar(Status &st, Space &sp, std::string &estado, std::string &formato) 
         else if (k == "total_space") sp.total = n;
         else if (k == "state") estado = v;
         else if (k == "filesystem") formato = v;
+        else if (k == "vendor") vendor = Recortar(v);
+        else if (k == "product") product = Recortar(v);
     }
     std::fclose(f);
     if (st.mounted && st.ready) st.state = 4;
+    if (!vendor.empty() || !product.empty()) g_disco = Recortar((vendor + " " + product).c_str());
     return enabled ? 1 : 0;
 }
 
@@ -63,13 +79,6 @@ int Consultar(Status &st, Space &sp, std::string &estado, std::string &formato) 
 // overlay mostraba ese estado viejo como si siguiera andando.
 constexpr const char *IniAtmosphere = "sdmc:/atmosphere/config/system_settings.ini";
 
-std::string Recortar(const char *s) {
-    std::string t = s;
-    const auto a = t.find_first_not_of(" \t\r\n");
-    if (a == std::string::npos) return {};
-    const auto b = t.find_last_not_of(" \t\r\n");
-    return t.substr(a, b - a + 1);
-}
 
 bool NexusActivo() {
     FILE *f = std::fopen(IniAtmosphere, "rb");
@@ -187,8 +196,180 @@ std::string MotivoEnUso(u64 nonce) {
     return Generico;
 }
 
+// ── Estilo de Nexus Bacán ────────────────────────────────────────────────────
+// Colores en 4 bits por canal (RGBA4444) como los usa libtesla.
+using tsl::Color;
+constexpr Color Fondo   = {0x1, 0x1, 0x3, 0xE};   // 0b0f2b, casi opaco
+constexpr Color Tarjeta = {0x1, 0x1, 0x4, 0xF};   // 151a3d
+constexpr Color Pista   = {0x2, 0x3, 0x6, 0xF};   // 272d5c
+constexpr Color Texto   = {0xF, 0xF, 0xF, 0xF};
+constexpr Color Tenue   = {0xA, 0xA, 0xC, 0xF};   // 9fa0cc
+constexpr Color Verde   = {0x9, 0xE, 0x9, 0xF};
+constexpr Color Rojo    = {0xF, 0x3, 0x4, 0xF};
+constexpr Color Ambar   = {0xF, 0xD, 0x5, 0xF};
+constexpr Color Negro   = {0x0, 0x0, 0x1, 0xF};
+
+Color g_acento = {0xC, 0xA, 0xE, 0xF};  // lila de la marca
+
+// El color de la marca USB que se eligió en Nexus Manager: marca-color.txt lo
+// escribe Nexus con el color ya resuelto (también «Del tema»); insignia-color.txt
+// es el que se eligió a mano. Sin ninguno, el lila de siempre.
+void LeerAcento() {
+    for (const char *ruta : {"sdmc:/config/nexusmanager/marca-color.txt", "sdmc:/config/nexusmanager/insignia-color.txt"}) {
+        FILE *f = std::fopen(ruta, "rb");
+        if (!f) continue;
+        char b[32]{}; std::fgets(b, sizeof(b), f); std::fclose(f);
+        const char *p = b; while (*p == ' ' || *p == '#') ++p;
+        char *fin{}; const unsigned long v = std::strtoul(p, &fin, 16);
+        if (fin == p) continue;
+        g_acento = {u8((v >> 20) & 0xF), u8((v >> 12) & 0xF), u8((v >> 4) & 0xF), 0xF};
+        // Un color muy oscuro (Negro) no se ve sobre el fondo: se queda el lila.
+        if (g_acento.r + g_acento.g + g_acento.b < 6) g_acento = {0xC, 0xA, 0xE, 0xF};
+        return;
+    }
+}
+
+Color Mezcla(Color c, u8 alfa) { c.a = alfa; return c; }
+
+// Fila por fila, sin que nada se pinte dos veces: con colores translúcidos
+// (la pastilla del estado) las esquinas hechas con círculos salían más oscuras.
+void Redondeado(tsl::gfx::Renderer *r, s32 x, s32 y, s32 w, s32 h, s32 rad, Color c) {
+    rad = std::min(rad, std::min(w, h) / 2);
+    for (s32 i = 0; i < h; ++i) {
+        s32 dentro = 0;
+        const float dy = i < rad ? float(rad - i) - 0.5f : i >= h - rad ? float(i - (h - rad)) + 0.5f : -1.f;
+        if (dy >= 0) dentro = rad - s32(std::sqrt(std::max(0.f, float(rad * rad) - dy * dy)) + 0.5f);
+        r->drawRect(x + dentro, y + i, w - 2 * dentro, 1, c);
+    }
+}
+
+void Borde(tsl::gfx::Renderer *r, s32 x, s32 y, s32 w, s32 h, s32 rad, Color c) {
+    for (s32 g = 0; g < 2; ++g) {
+        r->drawRect(x + rad, y + g, w - 2 * rad, 1, c);
+        r->drawRect(x + rad, y + h - 1 - g, w - 2 * rad, 1, c);
+        r->drawRect(x + g, y + rad, 1, h - 2 * rad, c);
+        r->drawRect(x + w - 1 - g, y + rad, 1, h - 2 * rad, c);
+        // Cuartos de círculo de las esquinas.
+        const s32 rr = rad - g;
+        for (s32 i = 0; i <= rr; ++i) {
+            const s32 j = s32(std::sqrt(float(rr * rr - i * i)) + 0.5f);
+            const s32 px[4] = {x + rad - i, x + w - 1 - rad + i, x + rad - i, x + w - 1 - rad + i};
+            const s32 py[4] = {y + rad - j, y + rad - j, y + h - 1 - rad + j, y + h - 1 - rad + j};
+            const s32 qx[4] = {x + rad - j, x + w - 1 - rad + j, x + rad - j, x + w - 1 - rad + j};
+            const s32 qy[4] = {y + rad - i, y + rad - i, y + h - 1 - rad + i, y + h - 1 - rad + i};
+            for (int k = 0; k < 4; ++k) { r->drawRect(px[k], py[k], 1, 1, c); r->drawRect(qx[k], qy[k], 1, 1, c); }
+        }
+    }
+}
+
+// La carita de Nexus (la U con dos ojos) en un cuadro de lado «t».
+void Carita(tsl::gfx::Renderer *r, s32 x, s32 y, s32 t, Color c) {
+    auto f = [t](float v) { return s32(v * t + 0.5f); };
+    const s32 g = std::max<s32>(2, f(0.12f));
+    r->drawRect(x + f(0.08f), y + f(0.18f), g, f(0.64f), c);
+    r->drawRect(x + f(0.92f) - g, y + f(0.18f), g, f(0.64f), c);
+    r->drawRect(x + f(0.08f), y + f(0.82f) - g, f(0.84f), g, c);
+    r->drawRect(x + f(0.32f), y + f(0.40f), f(0.13f), f(0.13f), c);
+    r->drawRect(x + f(0.55f), y + f(0.40f), f(0.13f), f(0.13f), c);
+}
+
+std::string Gb1(u64 bytes) { char b[32]; std::snprintf(b, sizeof(b), "%.1f GB", double(bytes) / (1024.0 * 1024 * 1024)); return b; }
+std::string Gb0(u64 bytes) { char b[32]; std::snprintf(b, sizeof(b), "%.0f GB", double(bytes) / (1024.0 * 1024 * 1024)); return b; }
+
+class Marco : public tsl::elm::OverlayFrame {
+public:
+    Marco() : OverlayFrame("Nexus Bacán", "OH! QUÉ BACÁN") {}
+    void draw(tsl::gfx::Renderer *r) override {
+        r->fillScreen(a(Fondo));
+        r->drawRect(tsl::cfg::FramebufferWidth - 1, 0, 1, tsl::cfg::FramebufferHeight, a(Pista));
+        Redondeado(r, 20, 24, 52, 52, 12, a(Negro));
+        Carita(r, 26, 30, 40, a(g_acento));
+        r->drawString("Nexus Bacán", false, 86, 52, 28, a(Texto));
+        r->drawString("OH! QUÉ BACÁN", false, 87, 73, 14, a(g_acento));
+        r->drawRect(20, tsl::cfg::FramebufferHeight - 73, tsl::cfg::FramebufferWidth - 40, 1, a(Pista));
+        r->drawString("  Atrás       Aceptar", false, 30, 693, 23, a(Texto));
+        if (this->m_contentElement) this->m_contentElement->frame(r);
+    }
+    void layout(u16 px, u16 py, u16 pw, u16 ph) override {
+        this->setBoundaries(px, py, pw, ph);
+        if (this->m_contentElement) {
+            this->m_contentElement->setBoundaries(px + 20, py + 100, pw - 40, ph - 73 - 100);
+            this->m_contentElement->invalidate();
+        }
+    }
+};
+
+// Tarjeta con el estado del USB: nombre, estado en una pastilla de color,
+// espacio libre en grande con su barra, y el formato.
+class TarjetaUsb : public tsl::elm::Element {
+public:
+    std::string estado{"..."}, formato;
+    Color tono = Tenue;
+    u64 libre{}, total{};
+    void draw(tsl::gfx::Renderer *r) override {
+        const s32 x = getX(), y = getY(), w = getWidth();
+        Redondeado(r, x, y, w, total ? 168 : 128, 14, a(Tarjeta));
+        std::string nombre = g_disco.empty() ? "Tu USB" : g_disco;
+        if (nombre.size() > 22) nombre = nombre.substr(0, 21) + "…";
+        r->drawString(nombre.c_str(), false, x + 18, y + 36, 20, a(Texto));
+        // Pastilla del estado, pegada a la derecha.
+        auto [tw, th] = r->drawString(estado.c_str(), false, 0, 0, 15, tsl::style::color::ColorTransparent);
+        const s32 pw = s32(tw) + 24, pxx = x + w - 16 - pw;
+        Redondeado(r, pxx, y + 17, pw, 26, 13, a(Mezcla(tono, 0x4)));
+        r->drawString(estado.c_str(), false, pxx + 12, y + 36, 15, a(tono));
+        if (total) {
+            auto [lw, lh] = r->drawString(Gb1(libre).c_str(), false, x + 18, y + 92, 36, a(Texto));
+            r->drawString(("libres de " + Gb0(total)).c_str(), false, x + 26 + s32(lw), y + 92, 16, a(Tenue));
+            const s32 bw = w - 36;
+            Redondeado(r, x + 18, y + 110, bw, 8, 4, a(Pista));
+            const s32 usado = s32(double(bw) * double(total - std::min(libre, total)) / double(total));
+            if (total > libre) Redondeado(r, x + 18, y + 110, std::max<s32>(usado, 8), 8, 4, a(g_acento));
+            r->drawString(formato.empty() ? "USB" : formato.c_str(), false, x + 18, y + 148, 15, a(Tenue));
+        } else {
+            r->drawString(m_pista.c_str(), false, x + 18, y + 96, 22, a(Tenue));
+        }
+    }
+    void pista(const char *t) { m_pista = t; }
+    void layout(u16, u16, u16, u16) override { this->setBoundaries(getX(), getY(), getWidth(), m_alto); }
+    // Más baja sin USB; al cambiar hay que volver a acomodar la lista.
+    bool alto(bool con_espacio) { const u16 n = con_espacio ? 184 : 144; if (n == m_alto) return false; m_alto = n; return true; }
+    u16 m_alto = 144;
+    tsl::elm::Element *requestFocus(tsl::elm::Element *, tsl::FocusDirection) override { return nullptr; }
+private:
+    std::string m_pista{"Conéctalo para ver su espacio."};
+};
+
+// Botón con ícono, fondo redondeado y borde del color de la marca al elegirlo.
+enum class Icono { Expulsar, Conectar };
+class Boton : public tsl::elm::ListItem {
+    Icono m_icono;
+public:
+    Boton(const std::string &t, Icono i) : ListItem(t), m_icono(i) {}
+    void draw(tsl::gfx::Renderer *r) override {
+        const s32 x = getX(), y = getY() + 4, w = getWidth(), h = getHeight() - 8;
+        Redondeado(r, x, y, w, h, 12, a(Tarjeta));
+        if (m_focused) Borde(r, x, y, w, h, 12, a(g_acento));
+        const Color c = m_focused ? g_acento : Tenue;
+        const s32 ix = x + 20, iy = y + h / 2;
+        if (m_icono == Icono::Expulsar) {
+            for (s32 i = 0; i < 9; ++i) r->drawRect(ix + 9 - i, iy - 10 + i, 2 * i + 2, 1, a(c));
+            r->drawRect(ix, iy + 2, 20, 4, a(c));
+        } else {
+            r->drawRect(ix + 3, iy - 5, 14, 9, a(c));
+            r->drawRect(ix + 6, iy - 11, 2, 6, a(c));
+            r->drawRect(ix + 12, iy - 11, 2, 6, a(c));
+            r->drawRect(ix + 9, iy + 4, 2, 7, a(c));
+        }
+        std::string t = m_text;
+        if (t.size() > 30) t = t.substr(0, 29) + "…";
+        r->drawString(t.c_str(), false, x + 54, y + h / 2 + 8, 21, a(Texto));
+    }
+    void drawFocusBackground(tsl::gfx::Renderer *) override {}
+    void drawHighlight(tsl::gfx::Renderer *) override {}
+};
+
 // Texto de varios renglones (tres como máximo) debajo de los botones: los avisos
-// largos no caben como valor de un ListItem y se dibujaban encima del nombre.
+// largos no caben en un botón.
 class Nota : public tsl::elm::Element {
 public:
     explicit Nota(const std::string &texto) { setText(texto); }
@@ -203,10 +384,10 @@ public:
         }
     }
     void draw(tsl::gfx::Renderer *r) override {
-        u16 y = this->getY() + 24;
-        for (const auto &l : m_lineas) { r->drawString(l.c_str(), false, this->getX() + 13, y, 15, tsl::gfx::Renderer::a(tsl::style::color::ColorText)); y += 20; }
+        u16 y = this->getY() + 26;
+        for (const auto &l : m_lineas) { r->drawString(l.c_str(), false, this->getX() + 6, y, 16, a(Tenue)); y += 22; }
     }
-    void layout(u16, u16, u16, u16) override { this->setBoundaries(this->getX(), this->getY(), this->getWidth(), 80); }
+    void layout(u16, u16, u16, u16) override { this->setBoundaries(this->getX(), this->getY(), this->getWidth(), 86); }
     tsl::elm::Element *requestFocus(tsl::elm::Element *, tsl::FocusDirection) override { return nullptr; }
 private:
     std::vector<std::string> m_lineas;
@@ -214,48 +395,55 @@ private:
 
 constexpr const char *NotaNormal = "Cierra el juego antes de expulsar.\nPara usarlo otra vez: «Volver a conectar»\no sácalo y vuelve a ponerlo.";
 
-std::string Gb(u64 bytes) { char b[32]; std::snprintf(b, sizeof(b), "%.1f", double(bytes) / (1024.0 * 1024 * 1024)); return b; }
 
 class Panel : public tsl::Gui {
-    tsl::elm::ListItem *m_estado{}, *m_espacio{}, *m_expulsar{}, *m_volver{};
+    TarjetaUsb *m_tarjeta{};
+    Boton *m_expulsar{}, *m_volver{};
+    // El estado reemplaza el nombre de la fila en vez de ir a la derecha:
+    // «Expulsar con seguridad» + «Ya puedes sacarlo» no caben juntos y se enciman.
+    std::string m_txt_exp{"Expulsar con seguridad"}, m_txt_vol{"Volver a conectar el USB"};
+    static void Poner(tsl::elm::ListItem *item, std::string &actual, const char *t, const char *normal) {
+        const std::string nuevo = *t ? t : normal;
+        if (nuevo == actual) return;  // setText reinicia el desplazamiento: solo si cambia
+        actual = nuevo; item->setText(nuevo); item->setValue("");
+    }
+    void Exp(const char *t) { Poner(m_expulsar, m_txt_exp, t, "Expulsar con seguridad"); }
+    void Vol(const char *t) { Poner(m_volver, m_txt_vol, t, "Volver a conectar el USB"); }
     Nota *m_nota{};
     Status m_st{}; Space m_sp{};
     u64 m_ultima{}, m_nonce{}; u32 m_accion{}; u64 m_desde{}, m_listo{}; bool m_ocultar{}; u64 m_nonce_volver{}, m_desde_volver{};
     bool m_activo = true, m_avisado{};
 public:
     tsl::elm::Element *createUI() override {
-        auto *frame = new tsl::elm::OverlayFrame("Nexus Bacán", "USB · OH! QUÉ BACÁN");
+        LeerAcento();
+        auto *frame = new Marco();
         auto *list = new tsl::elm::List();
-        list->addItem(new tsl::elm::CategoryHeader("Tu USB"));
-        m_estado = new tsl::elm::ListItem("Estado", "...");
-        m_espacio = new tsl::elm::ListItem("Libre", "...");
-        list->addItem(m_estado);
-        list->addItem(m_espacio);
-        list->addItem(new tsl::elm::CategoryHeader("Antes de desconectarlo"));
-        m_expulsar = new tsl::elm::ListItem("Expulsar con seguridad");
+        m_tarjeta = new TarjetaUsb();
+        list->addItem(m_tarjeta);
+        m_expulsar = new Boton("Expulsar con seguridad", Icono::Expulsar);
         m_expulsar->setClickListener([this](u64 keys) {
             if (!(keys & HidNpadButton_A)) return false;
-            if (!m_activo) { m_expulsar->setValue("Desactivado"); return true; }
-            if (!(m_st.mounted && m_st.ready)) { m_expulsar->setValue("No hay USB"); return true; }
+            if (!m_activo) { Exp("Desactivado"); return true; }
+            if (!(m_st.mounted && m_st.ready)) { Exp("No hay USB"); return true; }
             m_nota->setText(NotaNormal);
             // Con el overlay abierto Nexus no termina de expulsar: se pide y se cierra el
             // overlay; la notificación de Nexus avisa cuando ya se puede sacar.
-            if (PedirExpulsion(nexus_eject::Eject, m_st.generation, m_nonce)) { m_accion = nexus_eject::Eject; m_desde = AhoraMs(); m_ocultar = true; m_expulsar->setValue("Expulsando..."); }
-            else m_expulsar->setValue("No se pudo pedir");
+            if (PedirExpulsion(nexus_eject::Eject, m_st.generation, m_nonce)) { m_accion = nexus_eject::Eject; m_desde = AhoraMs(); m_ocultar = true; Exp("Expulsando…"); }
+            else Exp("No se pudo pedir");
             return true;
         });
         list->addItem(m_expulsar);
         // Monta otra vez un USB expulsado sin sacarlo (útil en el dock).
-        m_volver = new tsl::elm::ListItem("Volver a conectar el USB");
+        m_volver = new Boton("Volver a conectar el USB", Icono::Conectar);
         m_volver->setClickListener([this](u64 keys) {
             if (!(keys & HidNpadButton_A)) return false;
-            if (!m_activo) { m_volver->setValue("Desactivado"); return true; }
-            if (m_st.mounted && m_st.ready) { m_volver->setValue("Ya está conectado"); return true; }
+            if (!m_activo) { Vol("Desactivado"); return true; }
+            if (m_st.mounted && m_st.ready) { Vol("Ya está conectado"); return true; }
             nexus_eject::Snapshot ej{};
-            if (!LeerEstadoExpulsion(ej)) { m_volver->setValue("No se pudo pedir"); return true; }
-            if (ej.phase != 3) { m_volver->setValue("No se puede"); m_nota->setText("Para volver a conectarlo, sácalo\ny vuelve a ponerlo."); return true; }
-            if (PedirExpulsion(nexus_eject::Resume, ej.generation, m_nonce_volver)) { m_desde_volver = AhoraMs(); m_volver->setValue("Conectando..."); }
-            else m_volver->setValue("No se pudo pedir");
+            if (!LeerEstadoExpulsion(ej)) { Vol("No se pudo pedir"); return true; }
+            if (ej.phase != 3) { Vol("No se puede"); m_nota->setText("Para volver a conectarlo, sácalo\ny vuelve a ponerlo."); return true; }
+            if (PedirExpulsion(nexus_eject::Resume, ej.generation, m_nonce_volver)) { m_desde_volver = AhoraMs(); Vol("Conectando…"); }
+            else Vol("No se pudo pedir");
             return true;
         });
         list->addItem(m_volver);
@@ -287,41 +475,43 @@ public:
         m_activo = NexusActivo();
         if (!m_activo) {
             m_st = {}; m_sp = {};
-            m_estado->setValue("Desactivado");
-            m_espacio->setValue("-");
+            m_tarjeta->estado = "Desactivado"; m_tarjeta->tono = Rojo; m_tarjeta->total = 0;
+            m_tarjeta->pista("Reactívalo en OQB Updater.");
             if (!m_avisado) { m_nota->setText(NotaDesactivado); m_avisado = true; }
             return;
         }
-        if (m_avisado) { m_nota->setText(NotaNormal); m_avisado = false; m_expulsar->setValue(""); m_volver->setValue(""); }
+        if (m_avisado) { m_nota->setText(NotaNormal); m_avisado = false; Exp(""); Vol(""); }
         std::string estado, formato;
         if (m_listo && ahora - m_listo < 20000) {}
         else if (!Consultar(m_st, m_sp, estado, formato)) {
-            m_estado->setValue("Apagado");
-            m_espacio->setValue("-");
+            m_tarjeta->estado = "Apagado"; m_tarjeta->tono = Tenue; m_tarjeta->total = 0;
+            m_tarjeta->pista("El USB está apagado en Nexus.");
         } else if (m_st.mounted && m_st.ready) {
             std::string fs = formato == "exfat" ? "exFAT" : formato == "fat32" ? "FAT32" : formato;
-            m_estado->setValue(fs.empty() || fs == "unknown" ? "Conectado" : "Conectado · " + fs);
-            m_espacio->setValue(m_sp.total ? Gb(m_sp.free) + " de " + Gb(m_sp.total) + " GB" : "-");
+            m_tarjeta->estado = "Conectado"; m_tarjeta->tono = Verde;
+            m_tarjeta->formato = fs.empty() || fs == "unknown" ? "" : fs;
+            m_tarjeta->libre = m_sp.free; m_tarjeta->total = m_sp.total;
         } else {
             nexus_eject::Snapshot ej{};
             const bool expulsado = LeerEstadoExpulsion(ej) && ej.phase == 3 && !ej.ready;
-            m_estado->setValue(expulsado ? "Expulsado" : estado == "waiting_for_device" ? "Sin conectar" : "Revisando...");
-            m_espacio->setValue("-");
+            m_tarjeta->estado = expulsado ? "Expulsado" : estado == "waiting_for_device" ? "Sin conectar" : "Revisando…";
+            m_tarjeta->tono = expulsado ? Ambar : Tenue; m_tarjeta->total = 0;
+            m_tarjeta->pista(expulsado ? "Ya puedes sacarlo." : estado == "waiting_for_device" ? "Conéctalo para ver su espacio." : "Un momento…");
         }
         // Respuesta al pedido de expulsar: se ve aquí mismo, sin cerrar el overlay.
         if (m_nonce) {
             nexus_eject::Snapshot ej{};
             if (LeerEstadoExpulsion(ej) && ej.ack == m_nonce) {
-                if (ej.ack_result) { m_expulsar->setValue("En uso"); m_nota->setText(MotivoEnUso(m_nonce)); m_nonce = 0; m_ocultar = false; }
-                else if (ej.phase == 4) { m_expulsar->setValue("No se pudo"); m_nota->setText("No se pudo expulsar: el USB sigue\nconectado. Vuelve a intentar."); m_nonce = 0; }
+                if (ej.ack_result) { Exp("En uso"); m_nota->setText(MotivoEnUso(m_nonce)); m_nonce = 0; m_ocultar = false; }
+                else if (ej.phase == 4) { Exp("No se pudo"); m_nota->setText("No se pudo expulsar: el USB sigue\nconectado. Vuelve a intentar."); m_nonce = 0; }
                 else if (ej.phase == 3 && !ej.ready) {
-                    m_expulsar->setValue("Ya puedes sacarlo");
-                    m_estado->setValue("Expulsado");
-                    m_espacio->setValue("-");
+                    Exp("Ya puedes sacarlo");
+                    m_tarjeta->estado = "Expulsado"; m_tarjeta->tono = Ambar; m_tarjeta->total = 0;
+                    m_tarjeta->pista("Ya puedes sacarlo.");
                     m_nonce = 0; m_listo = ahora; m_ocultar = false;
                 }
             } else if (ahora - m_desde > 30000) {
-                m_expulsar->setValue("Sin respuesta");
+                Exp("Sin respuesta");
                 m_nota->setText("No hubo respuesta. Vuelve a intentar\nen unos segundos.");
                 m_nonce = 0;
             }
@@ -329,17 +519,15 @@ public:
         if (m_nonce_volver) {
             nexus_eject::Snapshot ej{};
             if (LeerEstadoExpulsion(ej) && ej.ack == m_nonce_volver) {
-                m_volver->setValue(ej.ack_result ? "No se pudo" : "Montando...");
+                Vol(ej.ack_result ? "No se pudo" : "Montando…");
                 if (ej.ack_result) m_nota->setText("No se pudo volver a conectar:\nsácalo y vuelve a ponerlo.");
                 m_nonce_volver = 0; m_listo = 0;
-            } else if (ahora - m_desde_volver > 15000) { m_volver->setValue("Sin respuesta"); m_nota->setText("No hubo respuesta. Vuelve a intentar\nen unos segundos."); m_nonce_volver = 0; }
+            } else if (ahora - m_desde_volver > 15000) { Vol("Sin respuesta"); m_nota->setText("No hubo respuesta. Vuelve a intentar\nen unos segundos."); m_nonce_volver = 0; }
         } else if (m_st.mounted && m_st.ready && m_volver) {
-            m_volver->setValue("");
+            Vol("");
         }
-        if (false) {
-        } else if (m_listo && ahora - m_listo > 20000) {
-            m_expulsar->setValue(""); m_listo = 0;
-        }
+        if (m_listo && ahora - m_listo > 20000) { Exp(""); m_listo = 0; }
+        if (m_tarjeta->alto(m_tarjeta->total != 0) && m_tarjeta->getParent()) m_tarjeta->getParent()->invalidate();
     }
 };
 

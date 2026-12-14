@@ -1596,7 +1596,7 @@ namespace tsl {
              * @param subtitle Subtitle drawn bellow the title e.g version number
              */
             OverlayFrame(const std::string& title, const std::string& subtitle) : Element(), m_title(title), m_subtitle(subtitle) {
-              m_footer_title = "\uE0E1  Back     \uE0E0  OK";
+              m_footer_title = "\uE0E1  Atrás     \uE0E0  Aceptar";
             }
             virtual ~OverlayFrame() {
                 if (this->m_contentElement != nullptr)
@@ -1711,7 +1711,7 @@ namespace tsl {
 
                 renderer->drawRect(15, tsl::cfg::FramebufferHeight - 73, tsl::cfg::FramebufferWidth - 30, 1, a(tsl::style::color::ColorText));
 
-                renderer->drawString("\uE0E1  Back     \uE0E0  OK", false, 30, 693, 23, a(tsl::style::color::ColorText));
+                renderer->drawString("\uE0E1  Atrás     \uE0E0  Aceptar", false, 30, 693, 23, a(tsl::style::color::ColorText));
 
                 if (this->m_header != nullptr)
                     this->m_header->frame(renderer);
