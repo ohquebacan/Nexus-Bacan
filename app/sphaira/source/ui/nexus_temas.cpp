@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "nexus_insignia.hpp"
 #include "ui/nexus_temas.hpp"
 #include "nexus_traduccion.hpp"
 #include "ui/nexus_violet.hpp"
@@ -12,9 +13,9 @@ namespace sphaira::ui {
 namespace {
 
 constexpr int Columnas = 4;
-constexpr float CartaW = 248, CartaH = 178, Hueco = 18;
+constexpr float CartaW = 248, CartaH = 138, Hueco = 14;
 constexpr float GridX = (1280 - (Columnas * CartaW + (Columnas - 1) * Hueco)) / 2;
-constexpr float GridY = 196;
+constexpr float GridY = 164;   // 3 filas de 4 caben antes de la línea de abajo (652)
 
 NVGcolor Hex(const char* v, NVGcolor def) {
     if (!v) return def;
@@ -31,7 +32,7 @@ NVGcolor Hex(const char* v, NVGcolor def) {
 
 // Lee los colores de un tema sin cargarlo, para dibujar su muestra.
 // Las rutas romfs:/ solo se pueden leer con el romfs montado.
-void LeerColores(const char* ruta, NVGcolor* fondo, NVGcolor* panel, NVGcolor* linea, NVGcolor* acento, NVGcolor* fuerte, NVGcolor* elegido) {
+void LeerColores(const char* ruta, NVGcolor* fondo, NVGcolor* panel, NVGcolor* linea, NVGcolor* acento, NVGcolor* fuerte, NVGcolor* elegido, NVGcolor* texto, NVGcolor* info) {
     const bool romfs = !std::strncmp(ruta, "romfs:", 6);
     if (romfs && R_FAILED(romfsInit())) return;
     if (auto f = std::fopen(ruta, "r")) {
@@ -50,6 +51,8 @@ void LeerColores(const char* ruta, NVGcolor* fondo, NVGcolor* panel, NVGcolor* l
             else if (!std::strcmp(clave, "highlight_1")) *acento = Hex(valor, *acento);
             else if (!std::strcmp(clave, "progressbar")) *fuerte = Hex(valor, *fuerte);
             else if (!std::strcmp(clave, "selected_background")) *elegido = Hex(valor, *elegido);
+            else if (!std::strcmp(clave, "text")) *texto = Hex(valor, *texto);
+            else if (!std::strcmp(clave, "text_info")) *info = Hex(valor, *info);
         }
         std::fclose(f);
     }
@@ -73,7 +76,8 @@ TemasPicker::TemasPicker() {
         if (m.nombre.starts_with(prefijo)) m.nombre = m.nombre.substr(prefijo.size());
         m.fondo = nvgRGB(11, 15, 10); m.panel = nvgRGB(18, 23, 17); m.linea = nvgRGB(42, 51, 39);
         m.acento = nvgRGB(157, 234, 154); m.fuerte = m.acento; m.elegido = nvgRGB(27, 42, 24);
-        LeerColores(meta.ini_path.s, &m.fondo, &m.panel, &m.linea, &m.acento, &m.fuerte, &m.elegido);
+        m.texto = nvgRGB(232, 237, 230); m.info = nvgRGB(154, 163, 150);
+        LeerColores(meta.ini_path.s, &m.fondo, &m.panel, &m.linea, &m.acento, &m.fuerte, &m.elegido, &m.texto, &m.info);
         if (i == m_original) m_sel = m_muestras.size();
         m_muestras.emplace_back(std::move(m));
     }
@@ -84,6 +88,7 @@ TemasPicker::TemasPicker() {
     SetAction(Button::DOWN, Action{[this]{ Mover(+Columnas); }});
     SetAction(Button::A, Action{TR("Usar este tema"), [this]{
         App::SaveTheme();
+        insignia::Precargar();   // la insignia USB toma los colores del tema nuevo
         SetPop();
     }});
     SetAction(Button::B, Action{TR("Cancelar"), [this]{
@@ -133,23 +138,24 @@ void TemasPicker::Draw(NVGcontext* vg, Theme* theme) {
         nvgStrokeColor(vg, sel ? m.acento : m.linea); nvgStrokeWidth(vg, sel ? 3.0f : 1.0f); nvgStroke(vg);
 
         // Mini pantalla: marca, una tarjeta elegida, otra normal y la barra.
-        violet::Title(vg, x + 16, y + 14, 16, nvgRGB(232, 237, 230), "NEXUS");
-        violet::Title(vg, x + 16 + violet::TitleWidth(vg, 16, "NEXUS "), y + 14, 16, m.acento, "BACÁN");
-        nvgBeginPath(vg); nvgRoundedRect(vg, x + 16, y + 42, 100, 58, 6);
+        // Todo con los colores del propio tema (el texto también: en Claro es oscuro).
+        violet::Title(vg, x + 16, y + 12, 16, m.texto, "NEXUS");
+        violet::Title(vg, x + 16 + violet::TitleWidth(vg, 16, "NEXUS "), y + 12, 16, m.acento, "BACÁN");
+        nvgBeginPath(vg); nvgRoundedRect(vg, x + 16, y + 36, 100, 42, 6);
         nvgFillColor(vg, m.elegido); nvgFill(vg);
         nvgStrokeColor(vg, m.acento); nvgStrokeWidth(vg, 2); nvgStroke(vg);
-        nvgBeginPath(vg); nvgRoundedRect(vg, x + 126, y + 42, CartaW - 142, 58, 6);
+        nvgBeginPath(vg); nvgRoundedRect(vg, x + 126, y + 36, CartaW - 142, 42, 6);
         nvgFillColor(vg, m.panel); nvgFill(vg);
         nvgStrokeColor(vg, m.linea); nvgStrokeWidth(vg, 1); nvgStroke(vg);
-        gfx::drawRect(vg, x + 26, y + 58, 50, 6, m.acento, 3);
-        gfx::drawRect(vg, x + 26, y + 74, 72, 4, nvgRGB(154, 163, 150), 2);
-        gfx::drawRect(vg, x + 136, y + 58, 60, 6, nvgRGB(154, 163, 150), 3);
-        gfx::drawRect(vg, x + 16, y + 112, CartaW - 32, 6, m.linea, 3);
-        gfx::drawRect(vg, x + 16, y + 112, (CartaW - 32) * 0.64f, 6, m.fuerte, 3);
+        gfx::drawRect(vg, x + 26, y + 48, 50, 6, m.acento, 3);
+        gfx::drawRect(vg, x + 26, y + 62, 72, 4, m.info, 2);
+        gfx::drawRect(vg, x + 136, y + 48, 60, 6, m.info, 3);
+        gfx::drawRect(vg, x + 16, y + 88, CartaW - 32, 6, m.linea, 3);
+        gfx::drawRect(vg, x + 16, y + 88, (CartaW - 32) * 0.64f, 6, m.fuerte, 3);
 
-        violet::Title(vg, x + 16, y + 134, 20, sel ? m.acento : nvgRGB(232, 237, 230), m.nombre.c_str());
+        violet::Title(vg, x + 16, y + 104, 20, sel ? m.acento : m.texto, m.nombre.c_str());
         if ((s64)m.indice == m_original) {
-            gfx::drawText(vg, x + CartaW - 16, y + 138, 14, nvgRGB(154, 163, 150), TR("actual"), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+            gfx::drawText(vg, x + CartaW - 16, y + 108, 14, m.info, TR("actual"), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
         }
     }
 

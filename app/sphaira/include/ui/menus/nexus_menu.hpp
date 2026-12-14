@@ -3,6 +3,7 @@
 #include "ui/sidebar.hpp"
 #include "ui/menus/menu_base.hpp"
 #include "ui/scrolling_text.hpp"
+#include "ui/nexus_desliz.hpp"
 #include "nexus/manager.hpp"
 #include "nexus/mods.hpp"
 #include "nexus/release.hpp"
@@ -75,7 +76,7 @@ private:
     bool habia_sueltos{};
     // Nexus Bacán, Inicio: «Moviendo estos N juegos liberas X GB». Un hilo revisa
     // en segundo plano cuánto ocupa cada juego en la SD y cuándo se abrió.
-    struct SugJuego{u64 id{};u64 sd{};bool fuera{};u32 minutos{};bool minutos_ok{};};
+    struct SugJuego{u64 id{};u64 sd{};bool fuera{};u32 minutos{};bool minutos_ok{};bool port{};};
     struct Sugerencia{int caso{};std::vector<u64> ids;u64 bytes{};bool por_usb{};std::vector<u64> candidatos;};
     std::vector<SugJuego> sug_juegos,sug_out;
     Thread sug_thread{};
@@ -148,6 +149,16 @@ private:
     void PanelAbrir();
     void AbrirMas(size_t i);
     void DibujarPanelTusJuegos(NVGcontext*,const Vec4&);
+    // Inicio en tablero: las tarjetas de Tus juegos y de NSP y XCI.
+    void DibujarTarjetaJuegos(NVGcontext*,const Vec4&,bool focus);
+    void DibujarTarjetaNsp(NVGcontext*,const Vec4&,bool focus);
+    bool home_aviso{};
+    size_t cifras_tj[3]{};bool cifras_ok{},cifras_leidas{};
+    Desliz desliz_tj;  // «Tus juegos»: lista con desplazamiento suave
+    // Filas de «Tus juegos» que se ven ahora, [primera, fin).
+    std::pair<size_t,size_t> VisiblesTj() const;
+    Vec4 FilaTj(size_t i) const;
+    std::vector<Vec4> home_portadas;
     void DibujarPanelInstalar(NVGcontext*,const Vec4&);
     void DibujarPanelArchivos(NVGcontext*,const Vec4&);
     void DibujarPanelMas(NVGcontext*,const Vec4&);

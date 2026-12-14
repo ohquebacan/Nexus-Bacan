@@ -22,19 +22,13 @@ inline void Brand(NVGcontext* vg,float x,float y,const char* section) {
 inline void Button(NVGcontext* vg,const Vec4& r,const char* label,bool focus) {
     if(r.w<=20 || r.h<=0)return;
     nvgSave(vg);
-    // Nexus Bacán: el botón elegido va relleno con el acento y texto oscuro;
-    // los demás, con borde fino (como .boton y .boton.sec de la maqueta).
-    if(focus){
-        violet::Shape(vg,r,8.0f);nvgFillColor(vg,Accent());nvgFill(vg);
-    }else{
-        violet::Shape(vg,r,8.0f);nvgFillColor(vg,violet::Panel());nvgFill(vg);
-        nvgStrokeColor(vg,violet::Line());nvgStrokeWidth(vg,1.0f);nvgStroke(vg);
-    }
+    // Nexus Bacán: píldora; la elegida, rellena con el acento; las demás, en el tono de las líneas.
+    violet::Shape(vg,r,r.h/2);nvgFillColor(vg,focus?Accent():violet::Track());nvgFill(vg);
     nvgIntersectScissor(vg,r.x+10,r.y,r.w-20,r.h);
     float font=22,bounds[4]{};
     nvgTextAlign(vg,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
     do {nvgFontSize(vg,font);nvgTextBounds(vg,0,0,label,nullptr,bounds);if(bounds[2]-bounds[0]<=r.w-24 || font<=14)break;--font;}while(true);
-    gfx::drawText(vg,r.x+r.w/2,r.y+r.h/2,font,focus?violet::Background():Text(),label,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
+    gfx::drawText(vg,r.x+r.w/2,r.y+r.h/2,font,focus?violet::OnAccent():Text(),label,NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
     nvgRestore(vg);
 }
 inline void Body(NVGcontext* vg,const Vec4& r,const char* text,float desired=22) {

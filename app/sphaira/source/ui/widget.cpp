@@ -17,12 +17,13 @@ uiButton::uiButton(Button button, const std::string& action_str)
 
 }
 
-auto uiButton::Draw(NVGcontext* vg, Theme* /*theme*/) -> void {
+auto uiButton::Draw(NVGcontext* vg, Theme* theme) -> void {
     // enable to see button region
     // gfx::drawRect(vg, m_pos, gfx::Colour::RED);
 
     nvgTextAlign(vg, NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
-    nvgFillColor(vg, nvgRGB(255, 255, 255));
+    // Nexus Bacán: color de texto del tema (en Claro el blanco no se veía).
+    nvgFillColor(vg, theme ? theme->GetColour(ThemeEntryID_TEXT) : nvgRGB(255, 255, 255));
     nvgFontSize(vg, m_hint_pos.h);
     nvgText(vg, m_hint_pos.x, m_hint_pos.y, m_action_str.c_str(), nullptr);
     nvgFontSize(vg, 26);

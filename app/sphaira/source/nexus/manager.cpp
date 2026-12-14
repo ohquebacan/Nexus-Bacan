@@ -1193,6 +1193,8 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
         }
         offset+=count;
     } while(count==static_cast<s32>(records.size()));
+    // Todos los íconos ya quedaron con el estilo de insignia de ahora.
+    if(update_badges)GuardarEstiloInsignia();
     // NROs are browsed directory-at-a-time in Homebrew apps. Never recursively
     // walk port assets just to display the installed-title inventory.
     R_SUCCEED();

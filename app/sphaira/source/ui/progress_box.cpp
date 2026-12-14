@@ -651,15 +651,22 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
     // ponía verde y volvía a morado con cada archivo chico. Verde = paso terminado.
     const auto tiene = [&](const char* k) { return low.find(k) != std::string::npos; };
     const auto empieza = [&](const char* k) { return low.rfind(k, 0) == 0; };
+    // «Checking folders and existing files» es el repaso de ANTES de copiar (qué hay y qué
+    // falta): sigue siendo el paso 1, no «Verificar».
+    const bool antes_de_copiar = empieza("checking folders") || empieza("preparing files");
     const bool por_archivo = empieza("copying to") || empieza("checking the copy on") ||
-                             empieza("checking existing files on") || empieza("preparing files");
+                             empieza("checking existing files on") || antes_de_copiar;
     int paso = 0;
     if (tiene("complete")) paso = 3;                                   // todo listo: las 3 en verde
+    // «Checking originals before removal» todavía compara: es Verificar, no Borrar.
+    else if (tiene("before remov")) paso = 1;
+    // Port copiado (sin mover): crear el acceso del HOME es el último paso, «Terminar».
+    else if (tiene("home shortcut")) paso = mover ? 1 : 2;
     else if (tiene("remov") || tiene("borr") || tiene("delet")) paso = mover ? 2 : 1;
     else if (!por_archivo && (finishing || tiene("check") || tiene("verif") || tiene("compar") || tiene("saving") || tiene("finish")))
         paso = (!mover && tiene("finishing transfer")) ? 2 : 1;
     // Una copia nueva (mover varios juegos) empieza de cero; si no, nunca se retrocede.
-    if ((empieza("copying to") || empieza("preparing files")) && paso == 0) m_paso_traspaso = 0;
+    if ((empieza("copying to") || antes_de_copiar) && paso == 0) m_paso_traspaso = 0;
     paso = std::max(paso, m_paso_traspaso);
     m_paso_traspaso = paso;
     if (mover || copia_verif) {
@@ -673,7 +680,7 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
             const float x = sx + i * (sw + 16);
             const bool hecho = i < paso, ahora = i == paso;
             if (hecho) {
-                gfx::drawRect(vg, x, sy, sw, 6, violet::Green(), 3);
+                { auto c = violet::Accent(); c.a = 0.45f; gfx::drawRect(vg, x, sy, sw, 6, c, 3); }
             } else if (ahora) {
                 // El paso actual va lleno con el color del tema; el brillo se mueve encima.
                 gfx::drawRect(vg, x, sy, sw, 6, violet::Accent(), 3);
@@ -702,7 +709,7 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
             } else {
                 gfx::drawRect(vg, x, sy, sw, 6, violet::Line(), 3);
             }
-            gfx::drawText(vg, x + (ahora ? 18 : 0), sy + 18, 20, hecho ? violet::Green() : ahora ? violet::Text() : violet::Lilac(), nombres[i]);
+            gfx::drawText(vg, x + (ahora ? 18 : 0), sy + 18, 20, hecho ? violet::AccentStrong() : ahora ? violet::Text() : violet::Lilac(), nombres[i]);
         }
     }
 
@@ -716,7 +723,12 @@ void ProgressBox::DrawTraspaso(NVGcontext* vg, Theme* theme, const std::string& 
     const double escala = bytes_reales && size > 0 ? double(bytes_reales) / double(size) : 1.0;
     const double ver_offset = double(offset) * escala, ver_size = double(size) * escala, ver_speed = double(speed) * escala;
     char det[160];
-    if (finishing || speed <= 0) {
+    // Los ports dan el avance en porcentaje, no en bytes (size = 10000): sin bytes reales
+    // no se inventa «0.0 de 0.0 GB»; se dice qué está haciendo.
+    const bool sin_bytes = !bytes_reales && size <= 10000;
+    if (sin_bytes) {
+        std::snprintf(det, sizeof(det), "%s", finishing ? TR("terminando") : "");
+    } else if (finishing || speed <= 0) {
         std::snprintf(det, sizeof(det), TR("%.1f de %.1f GB  ·  %s"), ver_offset / gb, ver_size / gb,
                       finishing ? TR("terminando") : TR("calculando el tiempo…"));
     } else {

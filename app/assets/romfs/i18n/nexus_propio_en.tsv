@@ -723,8 +723,11 @@ No se pudo leer el espacio de la SD.	Couldn't read the SD's space.
 La SD está al %d %%	The SD is %d %% full
 Elegir y pasar	Choose and move
 No pierdes nada: el juego cambia de lugar y se juega igual.	You lose nothing: the game changes place and plays the same.
-más libres en la SD si pasas este juego al USB	more free on the SD if you move this game to the USB
-más libres en la SD si pasas estos %zu juegos al USB	more free on the SD if you move these %zu games to the USB
+Pesa mucho y lo abres poco · puedes elegir otros también	Big and rarely played · you can pick others too
+Pesan mucho y los abres poco · puedes elegir otros también	Big and rarely played · you can pick others too
+Sugerido para pasar	Suggested to move
+Sugeridos para pasar	Suggested to move
+la SD quedaría al %d %%	the SD would be at %d %%
 libres  ·  todo en orden	free  ·  all good
 Los que más ocupan en la SD	Biggest on the SD
 El USB no tiene espacio para ningún juego de la SD. Libera espacio en el USB.	The USB has no room for any game on the SD. Free up space on the USB.

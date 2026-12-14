@@ -1,4 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+#include "ui/nexus_desliz.hpp"
+#include <cmath>
 #include "nexus/usb_import.hpp"
 #include "nexus_traduccion.hpp"
 #include "nexus/manager.hpp"
@@ -184,7 +186,7 @@ public:
         nvgSave(vg);nvgIntersectScissor(vg,54+tw+18,110,1226-(54+tw+18),40);
         const float etiqueta_w=etiqueta.empty()?0.f:[&]{float bb[4]{};nvgFontSize(vg,15);nvgTextBounds(vg,0,0,etiqueta.c_str(),nullptr,bb);return bb[2]-bb[0]+60.f;}();
         DrawLine(vg,54+tw+18,121,18,muted,summary,1226-(54+tw+18)-etiqueta_w);nvgRestore(vg);
-        if(!etiqueta.empty())violet::Pill(vg,1226,130,etiqueta.c_str(),etiqueta_tono==Tono::Dorado?violet::Gold():etiqueta_tono==Tono::Gris?muted:violet::Green());
+        if(!etiqueta.empty())violet::Pill(vg,1226,130,etiqueta.c_str(),etiqueta_tono==Tono::Dorado?violet::AccentStrong():etiqueta_tono==Tono::Gris?muted:violet::Accent());
         // Lista a la izquierda.
         const auto first=selected/PageRows*PageRows;
         for(size_t i=first;i<std::min(rows.size(),first+PageRows);++i){
@@ -199,7 +201,7 @@ public:
                 if(rows[i].check){
                     nvgFillColor(vg,violet::Accent());nvgFill(vg);
                     nvgBeginPath(vg);nvgMoveTo(vg,cx+6,cy+13.5f);nvgLineTo(vg,cx+11,cy+18.5f);nvgLineTo(vg,cx+20,cy+8);
-                    nvgStrokeColor(vg,nvgRGB(20,15,31));nvgStrokeWidth(vg,3);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);nvgStroke(vg);
+                    nvgStrokeColor(vg,violet::OnAccent());nvgStrokeWidth(vg,3);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);nvgStroke(vg);
                 }else{nvgStrokeColor(vg,muted);nvgStrokeWidth(vg,2);nvgStroke(vg);}
                 ix+=42;tx+=42;
             }
@@ -221,7 +223,7 @@ public:
             DrawLine(vg,tx,box.y+8,22,fg,rows[i].title,box.x+box.w-derecha-tx);
             DrawLine(vg,tx,box.y+37,16,muted,rows[i].subtitle,box.x+box.w-derecha-tx);nvgRestore(vg);
             if(!rows[i].pill.empty()){
-                const auto c=rows[i].tono==Tono::Acento?violet::Accent():rows[i].tono==Tono::Dorado?violet::Gold():rows[i].tono==Tono::Rojo?violet::Red():muted;
+                const auto c=rows[i].tono==Tono::Acento?violet::Accent():rows[i].tono==Tono::Dorado?violet::AccentStrong():rows[i].tono==Tono::Rojo?violet::Red():muted;
                 violet::Pill(vg,box.x+box.w-18,box.y+box.h/2,rows[i].pill.c_str(),c);
             }
         }
@@ -660,10 +662,12 @@ void DisplayUsbImport(){
 // lo que cabe en el USB; Y marca en lote; X mueve. Nunca deja pasarse del USB.
 class ElegirMover final:public ui::menu::MenuBase {
     static constexpr size_t Filas=6;
+    static constexpr float Alto=Filas*64-6;  // alto visible de la lista
     static constexpr double GB=1024.0*1024*1024;
     struct Item{int fila{-1};std::string grupo;};
     std::vector<FilaLiberar> datos;std::vector<char> marcado;
     std::vector<Item> items;size_t sel{};int orden{};
+    ui::Desliz desliz;  // lista con desplazamiento suave
     s64 sd_libre{};u64 usb_libre{};bool registro_ok{};u64 mayor{1};
     std::function<void(std::vector<u64>,std::vector<u64>)> mover;
     std::string aviso;u64 aviso_hasta{};
@@ -719,6 +723,7 @@ class ElegirMover final:public ui::menu::MenuBase {
     void Marcar(){
         if(!Activo()||sel>=items.size()||items[sel].fila<0)return;
         const int i=items[sel].fila;const auto& f=datos[i];
+        if(!f.movible&&!f.aviso.empty()){App::Push<OptionBox>(f.aviso,TR("Entendido"),[](auto){});return;}
         if(!f.movible){App::Push<OptionBox>(f.nombre+TR(" está abierto ahora\n\nCiérralo desde el menú HOME y vuelve a abrir Nexus Bacán para moverlo."),TR("Entendido"),[](auto){});return;}
         if(!marcado[i]){
             const u64 m=Marcado();const double queda=std::max(0.0,Cabe()-double(m));
@@ -816,13 +821,22 @@ public:
         if(!Activo())return;
         MenuBase::Update(c,touch);
         if(!Activo())return;
+        desliz.tocar(*touch,touch->initial.y>=190&&touch->initial.y<584);
         if(touch->is_clicked){
             if(touch->in_range({54,588,470,48})){Confirmar();return;}
-            const size_t ini=sel/Filas*Filas;
-            for(size_t k=ini;k<std::min(items.size(),ini+Filas);++k){
-                if(items[k].fila<0)continue;
-                if(touch->in_range({54,196+float(k-ini)*64,1172,58})){if(sel==k)Marcar();else sel=k;break;}
+            const float pos=desliz.limitada(),ty=float(touch->cur.y);
+            if(ty>=196&&ty<580){
+                const size_t k=size_t((ty-196+pos)/64);
+                if(k<items.size()&&items[k].fila>=0&&ty<=196+k*64-pos+58){if(sel==k)Marcar();else sel=k;}
             }
+        }
+        // Mientras el dedo arrastra o la lista sigue de largo, lo elegido es lo que se ve.
+        if(!desliz.libre()&&!items.empty()){
+            const float pos=desliz.limitada();
+            const size_t primero=size_t(std::ceil(pos/64)),ultimo=size_t(std::max(0.f,(pos+Alto-58)/64));
+            size_t k=std::clamp(sel,primero,std::max(primero,ultimo));
+            while(k<items.size()&&items[k].fila<0)++k;
+            if(k<items.size()&&k<=ultimo)sel=k;
         }
     }
     void Draw(NVGcontext* vg,Theme* theme) override{
@@ -844,7 +858,7 @@ public:
                 const bool on=k==orden,apagado=k==1&&!registro_ok;
                 nvgBeginPath(vg);nvgRoundedRect(vg,x,113,anchos[k],32,16);
                 if(on){nvgFillColor(vg,acento);nvgFill(vg);}else{nvgStrokeColor(vg,violet::Line());nvgStrokeWidth(vg,1);nvgStroke(vg);}
-                gfx::drawText(vg,x+anchos[k]/2,129,16,on?nvgRGB(20,15,31):apagado?violet::Line():muted,nombres[k],NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
+                gfx::drawText(vg,x+anchos[k]/2,129,16,on?violet::OnAccent():apagado?violet::Line():muted,nombres[k],NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
                 x+=anchos[k]+8;
             }
             gfx::drawText(vg,x+4,121,15,muted,gfx::getButton(Button::R));
@@ -866,10 +880,13 @@ public:
             }
         }
         // Lista: casilla, ícono, nombre, hace cuánto, peso con barrita.
-        const size_t ini=sel/Filas*Filas;
         const double queda=std::max(0.0,cabe-double(m));
-        for(size_t k=ini;k<std::min(items.size(),ini+Filas);++k){
-            const float y=196+float(k-ini)*64;
+        desliz.paso(float(items.size())*64-6-Alto,float(sel)*64,float(sel)*64+58,Alto);
+        const float pos=desliz.pos;
+        nvgSave(vg);nvgIntersectScissor(vg,0,186,1280,398);
+        for(size_t k=size_t(std::max(0.f,std::floor(pos/64)));k<items.size();++k){
+            const float y=196+float(k)*64-pos;
+            if(y>584)break;
             if(items[k].fila<0){
                 gfx::drawText(vg,62,y+40,15,muted,items[k].grupo.c_str(),NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
                 continue;
@@ -884,7 +901,7 @@ public:
                 nvgBeginPath(vg);nvgRoundedRect(vg,cx,cy,26,26,6);
                 if(on){nvgFillColor(vg,acento);nvgFill(vg);
                     nvgBeginPath(vg);nvgMoveTo(vg,cx+6,cy+13.5f);nvgLineTo(vg,cx+11,cy+18.5f);nvgLineTo(vg,cx+20,cy+8);
-                    nvgStrokeColor(vg,nvgRGB(20,15,31));nvgStrokeWidth(vg,3);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);nvgStroke(vg);}
+                    nvgStrokeColor(vg,violet::OnAccent());nvgStrokeWidth(vg,3);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);nvgStroke(vg);}
                 else{nvgStrokeColor(vg,muted);nvgStrokeWidth(vg,2);nvgStroke(vg);}
             }else violet::Pill(vg,106,y+29,TR("ABIERTO"),muted);
             const int img=Icono(vg,f.id);
@@ -897,7 +914,7 @@ public:
             const auto hace=Hace(f);
             if(!hace.empty()){
                 const u32 d=f.minutos/(60*24);
-                gfx::drawText(vg,760,y+29,16,d>=14?violet::Green():violet::Gold(),hace.c_str(),NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
+                gfx::drawText(vg,760,y+29,16,d>=14?violet::AccentStrong():violet::Lilac(),hace.c_str(),NVG_ALIGN_LEFT|NVG_ALIGN_MIDDLE);
             }
             char sz[32];std::snprintf(sz,sizeof(sz),"%.1f GB",double(f.bytes)/GB);
             gfx::drawText(vg,1206,y+22,18,fg,sz,NVG_ALIGN_RIGHT|NVG_ALIGN_MIDDLE);
@@ -905,6 +922,7 @@ public:
             gfx::drawRect(vg,1016,y+38,std::max(6.f,190.f*float(double(f.bytes)/double(mayor))),6,on?acento:violet::Line(),3);
             nvgRestore(vg);
         }
+        nvgRestore(vg);
         if(items.empty())gfx::drawText(vg,640,380,22,muted,TR("No hay juegos en la SD para mover"),NVG_ALIGN_CENTER|NVG_ALIGN_MIDDLE);
         // Botón principal abajo a la izquierda y, a su lado, el aviso del último lote.
         const size_t n=CuantosMarcados();

@@ -6,6 +6,7 @@
 
 namespace sphaira::ui::violet {
 
+bool FondoClaro() { const auto b = Tema(ThemeEntryID_BACKGROUND); return 0.299f * b.r + 0.587f * b.g + 0.114f * b.b > 0.6f; }
 NVGcolor Tema(ThemeEntryID id) {
     return App::GetThemeColour(id);
 }
@@ -26,6 +27,25 @@ int Fuente(NVGcontext* vg) {
         }
         if (fuente >= 0) {
             // Upheaval no trae tildes ni ñ: esas salen de la fuente del sistema.
+            const int estandar = nvgFindFont(vg, "Standard");
+            if (estandar >= 0) nvgAddFallbackFontId(vg, fuente, estandar);
+            const int extendida = nvgFindFont(vg, "Extended");
+            if (extendida >= 0) nvgAddFallbackFontId(vg, fuente, extendida);
+        }
+    }
+    return fuente;
+}
+// Instrument Sans SemiBold (la de OQB) para títulos de tarjeta y cifras chicas.
+int FuenteNegrita(NVGcontext* vg) {
+    static int fuente = -2;
+    if (fuente == -2) {
+        fuente = nvgFindFont(vg, "Negrita");
+        if (fuente < 0) {
+            const bool montado = R_SUCCEEDED(romfsInit());
+            fuente = nvgCreateFont(vg, "Negrita", "romfs:/fonts/InstrumentSans-SemiBold.ttf");
+            if (montado) romfsExit();
+        }
+        if (fuente >= 0) {
             const int estandar = nvgFindFont(vg, "Standard");
             if (estandar >= 0) nvgAddFallbackFontId(vg, fuente, estandar);
             const int extendida = nvgFindFont(vg, "Extended");
@@ -74,6 +94,10 @@ float Logo(NVGcontext* vg, float x, float y, float height) {
     Tenida(vg, img.oqb, x, y + height - ho, wo, ho, Accent());
     nvgRestore(vg);
     return wn > wo ? wn : wo;
+}
+
+void Negrita(NVGcontext* vg) {
+    if (FuenteNegrita(vg) >= 0) nvgFontFaceId(vg, FuenteNegrita(vg));
 }
 
 void Title(NVGcontext* vg, float x, float y, float size, const NVGcolor& c, const char* text, int align) {
@@ -131,12 +155,9 @@ void Pill(NVGcontext* vg, float right, float cy, const char* text, const NVGcolo
     nvgTextBounds(vg, 0, 0, text, nullptr, b);
     const float w = (b[2] - b[0]) + 20, h = 24, x = right - w, y = cy - h / 2;
     nvgBeginPath(vg);
-    nvgRoundedRect(vg, x, y, w, h, 6);
-    nvgFillColor(vg, nvgRGBA(c.r * 255, c.g * 255, c.b * 255, 28));
+    nvgRoundedRect(vg, x, y, w, h, h / 2);
+    nvgFillColor(vg, nvgRGBA(c.r * 255, c.g * 255, c.b * 255, 38));
     nvgFill(vg);
-    nvgStrokeColor(vg, nvgRGBA(c.r * 255, c.g * 255, c.b * 255, 110));
-    nvgStrokeWidth(vg, 1);
-    nvgStroke(vg);
     gfx::drawText(vg, x + w / 2, cy, 15, c, text, NVG_ALIGN_CENTER | NVG_ALIGN_MIDDLE);
     nvgRestore(vg);
 }

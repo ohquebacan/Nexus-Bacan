@@ -122,29 +122,36 @@ void PantallaListo::Draw(NVGcontext* vg, Theme* theme) {
         nvgStrokeColor(vg, tono); nvgStrokeWidth(vg, 8); nvgLineCap(vg, NVG_SQUARE); nvgStroke(vg);
     }
     y += 104;
+    // Cada bloque mide su alto real: un aviso de tres líneas no se sale del recuadro
+    // ni pisa el botón.
+    const auto alto = [&](float size, float ancho, float linea, const std::string& t) {
+        nvgSave(vg); nvgFontSize(vg, size); nvgTextLineHeight(vg, linea); nvgTextAlign(vg, NVG_ALIGN_CENTER | NVG_ALIGN_TOP);
+        float b[4]{}; nvgTextBoxBounds(vg, 0, 0, ancho, t.c_str(), nullptr, b); nvgRestore(vg);
+        return b[3] - b[1];
+    };
     nvgSave(vg);
     nvgTextLineHeight(vg, 1.3f);
     gfx::drawTextBox(vg, 240, y, 28, 800, violet::Text(), m_frase.c_str(), NVG_ALIGN_CENTER | NVG_ALIGN_TOP);
     nvgRestore(vg);
-    y += 90;
+    y += alto(28, 800, 1.3f, m_frase) + 30;
     if (!m_detalle.empty()) {
         nvgSave(vg);
         nvgTextLineHeight(vg, 1.35f);
-        nvgIntersectScissor(vg, 240, y, 800, 120);
         gfx::drawTextBox(vg, 240, y, 18, 800, violet::Lilac(), m_detalle.c_str(), NVG_ALIGN_CENTER | NVG_ALIGN_TOP);
         nvgRestore(vg);
-        y += 130;
+        y += alto(18, 800, 1.35f, m_detalle) + 30;
     }
     if (!m_aviso.empty()) {
+        const float th = alto(19, 660, 1.3f, m_aviso), bh = th + 30;
         auto fondo = tono; fondo.a = 0.10f;
-        violet::Shape(vg, {290, y, 700, 70}, 8);
+        violet::Shape(vg, {290, y, 700, bh}, 8);
         nvgFillColor(vg, fondo); nvgFill(vg);
         nvgStrokeColor(vg, tono); nvgStrokeWidth(vg, 1); nvgStroke(vg);
         nvgSave(vg);
         nvgTextLineHeight(vg, 1.3f);
-        gfx::drawTextBox(vg, 310, y + 14, 19, 660, tono, m_aviso.c_str(), NVG_ALIGN_CENTER | NVG_ALIGN_TOP);
+        gfx::drawTextBox(vg, 310, y + 15, 19, 660, tono, m_aviso.c_str(), NVG_ALIGN_CENTER | NVG_ALIGN_TOP);
         nvgRestore(vg);
-        y += 94;
+        y += bh + 28;
     }
     const auto a = std::string(gfx::getButton(Button::A)) + "  " + m_boton_a;
     if (m_boton_b.empty()) {
@@ -219,7 +226,7 @@ void PantallaVariasConsolas::Draw(NVGcontext* vg, Theme* theme) {
     // Qué viaja y qué no.
     struct Caja { const char* etiqueta; const char* texto; NVGcolor color; };
     const Caja cajas[] = {
-        {TR("VIAJA"), TR("Los juegos, sus actualizaciones y DLC."), violet::Green()},
+        {TR("VIAJA"), TR("Los juegos, sus actualizaciones y DLC."), violet::Accent()},
         {TR("NO VIAJA"), TR("Las partidas: cada consola tiene las suyas."), muted},
         {TR("A VECES NO"), TR("Lo comprado en la eShop de otra consola: necesita su archivo original."), violet::Gold()},
     };

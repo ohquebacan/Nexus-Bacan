@@ -305,7 +305,7 @@ void Menu::Draw(NVGcontext* vg,Theme* theme){
     // Nexus Bacán: título en Upheaval y, debajo, dónde estás.
     const std::string heading=mode==Mode::Saves?TR("Respaldos"):TR("Archivos");
     violet::TitleText(vg,54,114,30,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,fg,heading);
-    if(mode==Mode::Files)violet::Pill(vg,54+violet::TitleWidth(vg,30,heading.c_str())+18+ (usb?40:28),131,usb?"USB":"SD",usb?accent:violet::Gold());
+    if(mode==Mode::Files)violet::Pill(vg,54+violet::TitleWidth(vg,30,heading.c_str())+18+ (usb?40:28),131,usb?"USB":"SD",usb?accent:violet::AccentStrong());
     nvgSave(vg);nvgScissor(vg,54,150,1172,23);
     Text(vg,54,150,15,muted,mode==Mode::Files?std::string(usb?"USB:":"SD:")+nexusmanager::Display(path)+(nexus::files::SafeDirectory(path)?"":"  /  Managed data: read only"):mode==Mode::Saves?"Choose a game and user / back up or restore with confirmation":"Copy or cut an item, choose its destination, then Paste. Folders include all their contents.");nvgRestore(vg);
     const auto begin=selected/view::Rows*view::Rows;

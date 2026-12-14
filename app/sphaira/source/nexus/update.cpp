@@ -75,10 +75,14 @@ bool AllowedRedirect(std::string_view url){
         url.starts_with("https://objects.githubusercontent.com/");
 }
 Result Fetch(ProgressBox* p,std::string url,size_t limit,std::vector<char>& bytes,std::string& detail,
-    const std::atomic_bool* cancel=nullptr,long timeout_ms=180000,long connect_ms=15000){
+    const std::atomic_bool* cancel=nullptr,long timeout_ms=180000,long connect_ms=15000,const char* ca=nullptr){
     Request request{p,cancel,Clock::now()+std::chrono::milliseconds(timeout_ms)};
     const auto user_agent=std::string("Nexus-Manager/")+Version;
-    R_TRY(romfsInit());ON_SCOPE_EXIT(romfsExit());
+    // Con «ca» en la SD no se toca la romfs: desde un hilo en segundo plano,
+    // montarla y desmontarla choca con la app (se cerraba al abrir).
+    const bool romfs=!ca;
+    if(romfs)R_TRY(romfsInit());
+    ON_SCOPE_EXIT(if(romfs)romfsExit(););
     Body body{{},limit,&request};
     for(unsigned redirect=0;redirect<4;++redirect){
         R_UNLESS(!request.Stopped(),Unavailable);
@@ -89,7 +93,7 @@ Result Fetch(ProgressBox* p,std::string url,size_t limit,std::vector<char>& byte
         curl_easy_setopt(handle,CURLOPT_USERAGENT,user_agent.c_str());
         curl_easy_setopt(handle,CURLOPT_SSL_VERIFYPEER,1L);
         curl_easy_setopt(handle,CURLOPT_SSL_VERIFYHOST,2L);
-        curl_easy_setopt(handle,CURLOPT_CAINFO,"romfs:/certs/cacert.pem");
+        curl_easy_setopt(handle,CURLOPT_CAINFO,ca?ca:"romfs:/certs/cacert.pem");
         curl_easy_setopt(handle,CURLOPT_PROTOCOLS,CURLPROTO_HTTPS);
         curl_easy_setopt(handle,CURLOPT_FOLLOWLOCATION,0L);
         curl_easy_setopt(handle,CURLOPT_CONNECTTIMEOUT_MS,std::min(connect_ms,request.RemainingMilliseconds()));
@@ -118,6 +122,7 @@ std::string Hex(const unsigned char* bytes,size_t size){
     constexpr char digits[]="0123456789abcdef";std::string text;
     for(size_t i=0;i<size;++i){text+=digits[bytes[i]>>4];text+=digits[bytes[i]&15];}return text;
 }
+constexpr const char* kCaSd="sdmc:/config/nexusmanager/cacert.pem";
 struct StartupCheck {
     Thread thread{};
     std::atomic_bool cancel{},complete{},request_finished{};
@@ -126,6 +131,7 @@ struct StartupCheck {
     bool attempted{},thread_started{},consumed{};
     Artifact kind{Artifact::Nro};
     Release release;
+    bool bacan{};std::string bacan_actual,bacan_nueva;
 } startup_check;
 
 void StartupDeadline(void*){
@@ -157,6 +163,16 @@ void StartupWorker(void*){
         Network network;
         if(!startup_check.cancel.load(std::memory_order_relaxed) && R_SUCCEEDED(network.Open(true))){
             std::vector<char> bytes;std::string detail;Release release;
+            if(startup_check.bacan){
+                if(R_SUCCEEDED(Fetch(nullptr,AvisoBacanUrl,4096,bytes,detail,&startup_check.cancel,8000,3000,kCaSd))){
+                    const std::string_view t(bytes.data(),bytes.size());
+                    const auto k=t.find("\"version\"");
+                    const auto a=k==t.npos?t.npos:t.find('"',t.find(':',k)+1);
+                    const auto b=a==t.npos?t.npos:t.find('"',a+1);
+                    if(b!=t.npos){const std::string v(t.substr(a+1,b-a-1));
+                        if(VersionCode(v)&&VersionCode(v)>VersionCode(startup_check.bacan_actual))startup_check.bacan_nueva=v;}
+                }
+            }else
             if(R_SUCCEEDED(Fetch(nullptr,ReleaseApi,2*1024*1024,bytes,detail,&startup_check.cancel,8000,3000)) &&
                 SelectRelease({bytes.data(),bytes.size()},release,startup_check.kind) && ValidRelease(release) &&
                 VersionCode(release.version)>VersionCode(Version) && !startup_check.cancel.load(std::memory_order_relaxed))
@@ -183,6 +199,31 @@ void StartStartupCheck(Artifact kind){
     if(R_FAILED(sphaira::utils::CreateThread(&startup_check.thread,StartupWorker,nullptr,128*1024)))return;
     if(R_FAILED(threadStart(&startup_check.thread))){threadClose(&startup_check.thread);return;}
     startup_check.thread_started=true;
+}
+void StartAvisoBacan(const std::string& actual){
+    if(startup_check.attempted||!VersionCode(actual))return;
+    // El certificado se copia a la SD aquí, en el hilo principal (ver Fetch).
+    if(FILE* f=std::fopen(kCaSd,"rb"))std::fclose(f);
+    else if(R_SUCCEEDED(romfsInit())){
+        std::vector<char> pem;
+        if(FILE* r=std::fopen("romfs:/certs/cacert.pem","rb")){char b[4096];size_t n;while((n=std::fread(b,1,sizeof(b),r))>0)pem.insert(pem.end(),b,b+n);std::fclose(r);}
+        romfsExit();
+        const std::string tmp=std::string(kCaSd)+".tmp";
+        if(!pem.empty())if(FILE* w=std::fopen(tmp.c_str(),"wb")){const bool ok=std::fwrite(pem.data(),1,pem.size(),w)==pem.size();std::fclose(w);
+            if(ok)std::rename(tmp.c_str(),kCaSd);else std::remove(tmp.c_str());}
+    }
+    if(FILE* f=std::fopen(kCaSd,"rb"))std::fclose(f);else return;
+    startup_check.attempted=true;startup_check.bacan=true;startup_check.bacan_actual=actual;
+    if(R_FAILED(sphaira::utils::CreateThread(&startup_check.thread,StartupWorker,nullptr,128*1024)))return;
+    if(R_FAILED(threadStart(&startup_check.thread))){threadClose(&startup_check.thread);return;}
+    startup_check.thread_started=true;
+}
+bool TakeAvisoBacan(std::string& version){
+    if(startup_check.consumed || !startup_check.bacan || !startup_check.complete.load(std::memory_order_acquire))return false;
+    JoinStartupWorker();
+    startup_check.consumed=true;
+    if(startup_check.bacan_nueva.empty())return false;
+    version=startup_check.bacan_nueva;return true;
 }
 bool TakeStartupRelease(Release& release){
     if(startup_check.consumed || !startup_check.complete.load(std::memory_order_acquire))return false;

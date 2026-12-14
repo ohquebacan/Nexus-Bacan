@@ -94,7 +94,7 @@ void StorageCard(NVGcontext* vg,float x,const char* name,bool valid,u64 free,u64
     if(valid && total){
         const auto used=std::clamp(1.0-double(free)/double(total),0.0,1.0);
         // Casi lleno: dorado de aviso, como en OQB Updater.
-        if(used>0)gfx::drawRect(vg,x+14,73,static_cast<float>(170*used),4,used>=0.9?violet::Gold():accent,2);
+        if(used>0)gfx::drawRect(vg,x+14,73,static_cast<float>(170*used),4,accent,2);
     }
 }
 }
@@ -125,8 +125,8 @@ void MenuBase::Draw(NVGcontext* vg,Theme* theme){
     const float logo_w=violet::Logo(vg,50,22,58);
     if(App::IsApplet())gfx::drawText(vg,50+logo_w+20,44,15,violet::Gold(),TR("Memoria limitada: ábrela desde un juego"));
     const auto p=GetPolledData();
-    StorageCard(vg,600,TR("Tarjeta SD"),p.sd_valid,p.sd_free,p.sd_total,TR("No disponible"),violet::Gold());
-    StorageCard(vg,810,TR("Consola"),p.emmc_valid,p.emmc_free,p.emmc_total,TR("No disponible"),violet::Lilac());
+    StorageCard(vg,600,TR("Tarjeta SD"),p.sd_valid,p.sd_free,p.sd_total,TR("No disponible"),violet::AccentStrong());
+    StorageCard(vg,810,TR("Consola"),p.emmc_valid,p.emmc_free,p.emmc_total,TR("No disponible"),violet::Circle());
     const char* const usb_states[]={TR("Revisando…"),TR("Conectado"),TR("Sin conectar"),TR("Falta el firmware"),TR("Error del disco")};
     StorageCard(vg,1020,"USB",p.usb_state==1,p.usb_free,p.usb_total,usb_states[std::min(p.usb_state,4u)],violet::Accent());
     gfx::drawRect(vg,30,652,1220,1,violet::Line());

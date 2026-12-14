@@ -14,6 +14,10 @@ bool TakeStartupRelease(Release& release);
 // Cancel and join before another network session or application teardown.
 // A result published before cancellation remains available to TakeStartupRelease.
 void StopStartupCheck();
+// Nexus Bacán: al abrir, mira en segundo plano si hay una versión publicada más
+// nueva que «actual». No descarga ni instala nada: se actualiza con OQB Updater.
+void StartAvisoBacan(const std::string& actual);
+bool TakeAvisoBacan(std::string& version);
 Result Check(sphaira::ui::ProgressBox*,Release&,std::string& detail);
 Result Install(sphaira::ui::ProgressBox*,const Release&,std::string& detail);
 Result FetchRepairCatalog(sphaira::ui::ProgressBox*,std::vector<u8>&,std::string& detail);

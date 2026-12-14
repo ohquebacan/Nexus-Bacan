@@ -2239,3 +2239,9 @@ Choose where to open. Inside, - copies, moves or deletes the highlighted item.	E
 Highlight an item and press - to copy, move or delete it. R changes drive. Left / right: page.	Elige algo y con − lo copias, mueves o borras. R cambia de disco. ← → cambia de página.
 . Open the destination and paste it there. R changes drive.	. Abre el destino y pégalo ahí. R cambia de disco.
 Actions	Acciones
+No game files on this USB drive could be confirmed for this title. Its registrations were kept.	Probablemente los archivos de este juego no están en este USB: no se pudo confirmar ninguno. Se conservaron sus registros.
+Checking folders and existing files - {}	Revisando carpetas y archivos: {}
+Verifying copied files - {}	Comprobando lo copiado: {}
+Creating HOME shortcut - {}	Creando el acceso del HOME: {}
+Checking originals before removal - {}	Revisando los originales antes de borrarlos: {}
+Verifying and removing originals - {}	Comprobando y borrando los originales: {}

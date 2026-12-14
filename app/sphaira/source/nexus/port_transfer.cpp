@@ -8,6 +8,7 @@
 #include "nexus/transfer.hpp"
 #include "nacp_compat.hpp"
 #include "owo.hpp"
+#include "yati/nx/ns.hpp"
 #include "fs.hpp"
 #include "image.hpp"
 #include "utils/utils.hpp"
@@ -152,7 +153,8 @@ public:
         R_UNLESS(nexus::library::Header(header,e.size,assets),Invalid);
         OwoConfig cfg{};cfg.port_shortcut=true;cfg.nro_path="sdmc:"+plan.nro;cfg.args=plan.args;
         cfg.address_space=plan.address_space==1?ForwarderAddressSpace::Bit36:ForwarderAddressSpace::Bit39;
-        cfg.name=plan.name+(usb?" (USB)":" (SD)");cfg.author="Nexus Manager / Port";
+        // Al mover, el acceso nuevo reemplaza al viejo: mismo nombre, sin «(USB)»/«(SD)».
+        cfg.name=plan.move&&plan.application?plan.name:plan.name+(usb?" (USB)":" (SD)");cfg.author="Nexus Manager / Port";
         cfg.nacp.supported_language_flag=0xffff;cfg.nacp.accessible_program_index_flags=1;std::strcpy(cfg.nacp.display_version,"1.0.0");
         std::array<u8,56> aset{};
         if(nexus::library::Range(assets.code,aset.size(),e.size)){
@@ -184,7 +186,13 @@ bool PortProtegido(const std::string& nro_in,std::string& motivo){
     // 2. Carpetas del sistema.
     for(const char* d:{"/atmosphere/","/bootloader/","/config/","/exosphere/","/emummc/","/nintendo/"})
         if(low.starts_with(d)){motivo=TR("Este archivo es parte del sistema (Atmosphère, hekate o la configuración) y tiene que quedarse en la SD.");return true;}
-    // 3. Herramientas conocidas en /switch: guardan y leen sus archivos en la SD.
+    // 3. Ounce2NX: su carpeta guarda los datos de todos sus juegos (shaders, videos,
+    // ajustes) y cada juego, instalado como NSP, los busca en la SD.
+    if(low.starts_with("/switch/ounce2nx/")){
+        motivo=TR("Es Ounce2NX: su carpeta guarda los datos de todos sus juegos (Pokopia, Mario Tennis…) y cada uno los busca en la SD. Si se pasa al USB, dejan de abrir.");
+        return true;
+    }
+    // 4. Herramientas conocidas en /switch: guardan y leen sus archivos en la SD.
     if(low.starts_with("/switch/")){
         static const char* herramientas[]={"nexusmanager","hbmenu","sphaira","oqb","aio-switch-updater","daybreak","dbi","goldleaf","tinfoil",
             "cyberfoil","awoo","jksv","checkpoint","edizon","ultrahand","ovlloader","hekate","sys-clk","haze","ftpd","nxthemes","linkalho",
@@ -198,6 +206,39 @@ bool PortProtegido(const std::string& nro_in,std::string& motivo){
         }
     }
     return false;
+}
+bool PortEnSdBytes(const Game& g,const std::atomic_bool& stop,std::uint64_t& bytes,std::vector<std::string>* carpetas){
+    bytes=0;
+    if(!g.forwarder_migratable||g.usb_forwarder||g.forwarder_path.empty())return false;
+    std::string nro=g.forwarder_path;if(nro.starts_with("sdmc:"))nro.erase(0,5);
+    std::string motivo;if(PortProtegido(nro,motivo)||!Safe(nro)||!nexus_vsd::Nro(nro))return false;
+    std::vector<std::string> roots;
+    if(const auto known=FindKnownPort(g.id,nro,g.forwarder_args)){
+        if(known->blocked||known->shared)return false;   // compartido: liberaría menos de lo que dice
+        for(size_t at=0;at<known->roots.size();){auto end=known->roots.find('\n',at);if(end==known->roots.npos)end=known->roots.size();
+            roots.emplace_back(known->roots.substr(at,end-at));at=end+1;}
+    }else if(auto r=DefaultRoot(nro);!r.empty())roots.push_back(r);
+    if(roots.empty())return false;
+    if(carpetas)*carpetas=roots;
+    // Solo tamaños, sin leer los archivos: el sistema de archivos los da por lotes
+    // (stat archivo por archivo tardaba minutos en ports de miles de archivos).
+    FsFileSystem* fs=fsdevGetDeviceFileSystem("sdmc");if(!fs)return false;
+    std::vector<FsDirectoryEntry> lote(256);
+    for(const auto& root:roots){
+        std::vector<std::string> pend{root};
+        while(!pend.empty()){
+            if(stop)return false;
+            const auto dir=std::move(pend.back());pend.pop_back();
+            char ruta[FS_MAX_PATH]{};std::snprintf(ruta,sizeof(ruta),"%s",dir.c_str());
+            FsDir d{};if(R_FAILED(fsFsOpenDirectory(fs,ruta,FsDirOpenMode_ReadDirs|FsDirOpenMode_ReadFiles,&d)))continue;
+            s64 n=0;
+            while(!stop&&R_SUCCEEDED(fsDirRead(&d,&n,lote.size(),lote.data()))&&n>0)
+                for(s64 k=0;k<n;++k){const auto& e=lote[k];
+                    if(e.type==FsDirEntryType_Dir)pend.push_back(dir+"/"+e.name);else bytes+=u64(std::max<s64>(0,e.file_size));}
+            fsDirClose(&d);
+        }
+    }
+    return bytes>=PortMinimoBytes;
 }
 Result PreparePortTransfer(ui::ProgressBox* p,const Game& selected,bool move,Plan& plan,std::string& detail){
     plan={};detail="Reading the installed forwarder's launch target"_nx;Game fresh;R_TRY(InspectGame(p,selected.id,fresh));
@@ -239,7 +280,7 @@ std::string PortTransferPreview(const Plan& p){
     for(const auto& root:p.roots)text+=(p.source_usb?"usb:":"sdmc:")+p.Source(root)+"\n  -> "+(p.source_usb?"sdmc:":"usb:")+p.Destination(root)+"\n";
     if(!p.retained_roots.empty())text+="\nShared runtime: source files will be kept for other ports.\n"_nx;
     text+="\n"+utils::formatSizeStorage(p.bytes)+" — all files and subfolders included.\n"_nx;
-    text+=p.create_launcher?"A new HOME shortcut will launch the destination copy.\n\n"_nx:"No forwarder is required. HOME shortcuts are managed separately.\n\n"_nx;
+    text+=p.create_launcher?(p.move&&p.application?TR("El acceso del HOME se cambia por uno que abre la copia del destino.\n\n"):"A new HOME shortcut will launch the destination copy.\n\n"_nx):"No forwarder is required. HOME shortcuts are managed separately.\n\n"_nx;
     text+=p.move?"Source files are removed only after the destination is verified."_nx:"The original folder is kept."_nx;
     return text;
 }
@@ -257,6 +298,13 @@ Result TransferPort(ui::ProgressBox* p,const Plan& plan,Report& report){
         (!plan.source_usb||current.forwarder_usb_path==plan.Source(plan.nro)),nexus::Invalid);
     }else R_UNLESS(!plan.create_launcher,nexus::Invalid);
     const auto rc=Execute(io,plan,report);nexus::Log("port-transfer",rc,report.removed);
+    // Al mover, el acceso viejo apunta a archivos que ya no están: se quita del HOME
+    // solo cuando el nuevo quedó instalado y la copia se completó. Se borra su
+    // contenido y su registro, no sus partidas.
+    if(R_SUCCEEDED(rc)&&plan.move&&plan.application&&plan.create_launcher&&report.launcher){
+        auto old=nsDeleteApplicationEntity(plan.application);nexus::Log("port-transfer-old-entity",old,plan.application);
+        if(R_SUCCEEDED(old)||old==0x410){old=ns::DeleteApplicationRecord(plan.application);nexus::Log("port-transfer-old-record",old,plan.application);}
+    }
     return rc;
 }
 }

@@ -18,7 +18,7 @@ private:
     struct Muestra {
         s64 indice{};          // índice en App::GetThemeMetaList()
         std::string nombre;    // sin el prefijo «Nexus Bacán - »
-        NVGcolor fondo, panel, linea, acento, fuerte, elegido;
+        NVGcolor fondo, panel, linea, acento, fuerte, elegido, texto, info;
     };
     void Mover(int delta);
     std::vector<Muestra> m_muestras;

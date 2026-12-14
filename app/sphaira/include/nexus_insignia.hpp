@@ -11,4 +11,7 @@ void Precargar();
 // Pone la insignia sobre un icono RGBA de 256 o 174 px. Si no hay PNG
 // cargado usa la insignia dibujada original de Nexus.
 bool Aplicar(std::uint8_t* rgba, std::size_t bytes, unsigned size);
+// Número que cambia cuando cambia cómo se ve la insignia (estilo o colores del
+// tema); los íconos guardados con otro estilo se vuelven a pintar.
+std::uint32_t Estilo();
 }

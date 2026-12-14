@@ -215,6 +215,8 @@ constexpr ThemeIdPair THEME_ENTRIES[] = {
     { "progressbar_background", ThemeEntryID_PROGRESSBAR_BACKGROUND, ElementType::Colour },
     { "highlight_1", ThemeEntryID_HIGHLIGHT_1, ElementType::Colour },
     { "highlight_2", ThemeEntryID_HIGHLIGHT_2, ElementType::Colour },
+    { "circle", ThemeEntryID_CIRCLE, ElementType::Colour },
+    { "circle_on", ThemeEntryID_CIRCLE_ON, ElementType::Colour },
     { "icon_colour", ThemeEntryID_ICON_COLOUR, ElementType::Colour },
     { "icon_audio", ThemeEntryID_ICON_AUDIO, ElementType::Texture },
     { "icon_video", ThemeEntryID_ICON_VIDEO, ElementType::Texture },

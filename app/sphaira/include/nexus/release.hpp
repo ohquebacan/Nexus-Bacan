@@ -11,6 +11,8 @@ inline constexpr char Version[]=APP_VERSION;
 inline constexpr char Version[]="0.2.43";
 #endif
 inline constexpr char Repository[]="https://github.com/TechRepairs4U/Nexus-Manager";
+// Nexus Bacán: archivo chico con la última versión publicada ({"version":"1.7.0"}).
+inline constexpr char AvisoBacanUrl[]="https://raw.githubusercontent.com/ohquebacan/OQB-HATS-PACK/main/nexus-bacan-version.json";
 inline constexpr char ReleaseApi[]="https://api.github.com/repos/TechRepairs4U/Nexus-Manager/releases?per_page=20";
 enum class Artifact {Nro,Nsp};
 inline constexpr const char* AssetName(Artifact kind){return kind==Artifact::Nsp?"NexusManager.nsp":"NexusManager.nro";}

@@ -202,6 +202,10 @@ enum ThemeEntryID {
     ThemeEntryID_HIGHLIGHT_1,
     ThemeEntryID_HIGHLIGHT_2,
 
+    // Nexus Bacán: círculo de los íconos y el ícono encima.
+    ThemeEntryID_CIRCLE,
+    ThemeEntryID_CIRCLE_ON,
+
     // changes the colours of the internal icons used below.
     ThemeEntryID_ICON_COLOUR,
 

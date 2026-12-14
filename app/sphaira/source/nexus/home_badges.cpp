@@ -144,6 +144,25 @@ Result EnableHomeBadges(bool enable){
     else {FsDirEntryType type{};if(R_FAILED(sd.Entry(path,type)))R_TRY(sd.WriteNew(path,"B2",2));}
     return fsFsCommit(&sd.fs);
 }
+#ifndef NEXUS_BADGE_HELPER
+namespace {
+// Los íconos guardados no dicen con qué estilo de insignia se pintaron: se anota
+// aparte. Si el estilo de ahora es otro, se repintan aunque el juego no cambió.
+constexpr const char* kEstilo="sdmc:/config/nexusmanager/insignia-estilo.txt";
+std::uint32_t g_estilo_leido=0;bool g_estilo_ok=false;
+bool EstiloAlDia(){
+    if(!g_estilo_ok){g_estilo_ok=true;if(FILE* f=std::fopen(kEstilo,"r")){unsigned v=0;if(std::fscanf(f,"%u",&v)==1)g_estilo_leido=v;std::fclose(f);}}
+    return g_estilo_leido==sphaira::insignia::Estilo();
+}
+}
+void GuardarEstiloInsignia(){
+    const auto e=sphaira::insignia::Estilo();
+    if(g_estilo_ok && g_estilo_leido==e)return;
+    if(FILE* f=std::fopen(kEstilo,"w")){std::fprintf(f,"%u\n",unsigned(e));std::fclose(f);g_estilo_leido=e;g_estilo_ok=true;}
+}
+#else
+static bool EstiloAlDia(){return true;}
+#endif
 Result UpdateHomeBadge(const Game& game){
     // Unknown/disconnected scans retain the last verified badge. NRO rows
     // have no HOME tile and do not get an invented title ID.
@@ -191,7 +210,7 @@ Result UpdateHomeBadge(const Game& game){
                 if(same){std::vector<u8> jpg(previous.jpeg_size);u8 hash[32];
                     const bool read=R_SUCCEEDED(fsFileRead(&old,sizeof(previous),jpg.data(),jpg.size(),FsReadOption_None,&got)) && got==jpg.size();
                     sha256CalculateHash(hash,jpg.data(),jpg.size());fsFileClose(&old);
-                    if(read && !memcmp(hash,previous.jpeg_hash,32) && nexus_badge::Jpeg(jpg.data(),jpg.size(),dimension))return 0;
+                    if(read && !memcmp(hash,previous.jpeg_hash,32) && nexus_badge::Jpeg(jpg.data(),jpg.size(),dimension) && EstiloAlDia())return 0;
                 }else fsFileClose(&old);
             }
             auto image=ImageLoadIcon({base,original_size});

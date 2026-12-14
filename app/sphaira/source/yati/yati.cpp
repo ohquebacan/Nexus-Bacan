@@ -1916,7 +1916,7 @@ Result Yati::ParseTicketsIntoCollection(std::vector<TikCollection>& tickets, con
 
 Result Yati::LinkedInventory(const CnmtCollection& cnmt,u32& latest,bool& skip) {
     const auto app=ApplicationId(cnmt);
-    latest=cnmt.key.type==NcmContentMetaType_Application || cnmt.key.type==NcmContentMetaType_Patch ? cnmt.key.version : 0;
+    latest=ns::IsLaunchVersionKey(cnmt.key) ? cnmt.key.version : 0;
     skip=false;
     std::vector<ncm::ContentStorageRecord> home;R_TRY(ns::GetApplicationRecords(app,home));
     for(const auto& row:home) {
@@ -1934,7 +1934,7 @@ Result Yati::LinkedInventory(const CnmtCollection& cnmt,u32& latest,bool& skip) 
         R_TRY(ncmContentMetaDatabaseList(&db,&again,&written,keys.data(),keys.size(),NcmContentMetaType_Unknown,app,0,UINT64_MAX,NcmContentInstallType_Full));
         R_UNLESS(again==count && written==count,nexus::Invalid);
         for(const auto& key:keys) {
-            if(key.type==NcmContentMetaType_Patch || key.type==NcmContentMetaType_Application)
+            if(ns::IsLaunchVersionKey(key))
                 latest=std::max(latest,key.version);
             if(key.id!=cnmt.key.id || key.type!=cnmt.key.type)continue;
             if(NCM_STORAGE_IDS[store]!=NcmStorageId_SdCard || key.version>cnmt.key.version){skip=true;continue;}
@@ -1951,9 +1951,10 @@ Result Yati::LinkedInventory(const CnmtCollection& cnmt,u32& latest,bool& skip) 
 Result Yati::GetLatestVersion(const CnmtCollection& cnmt, u32& version_out, bool& skip) {
     const auto app_id = ApplicationId(cnmt);
     R_UNLESS(app_id,nexus::Invalid);
-    version_out = cnmt.key.version;
+    version_out = ns::IsLaunchVersionKey(cnmt.key) ? cnmt.key.version : 0;
 
-    for (auto& db : ncm_db) {
+    for (size_t store = 0; store < std::size(ncm_db); ++store) {
+        auto& db = ncm_db[store];
         s32 db_list_total;
         s32 db_list_count;
         std::vector<NcmContentMetaKey> keys(1);
@@ -1979,7 +1980,10 @@ Result Yati::GetLatestVersion(const CnmtCollection& cnmt, u32& version_out, bool
                         log_write("skipping due to it being lower\n");
                         skip = true;
                     }
-                } else {
+                }
+                if (ns::IsLaunchVersionKey(key) &&
+                    !(config.allow_downgrade && NCM_STORAGE_IDS[store] == storage_id &&
+                      cnmt.key.type == NcmContentMetaType_Patch && key.id == cnmt.key.id)) {
                     version_out = std::max(version_out, key.version);
                 }
             }
@@ -2083,7 +2087,7 @@ Result Yati::PublishNca(const NcaCollection& nca) {
     pbox->ContentPhase("Registering NCA"_nx);
     const auto rc=ncmContentStorageRegister(&cs,&nca.content_id,&nca.placeholder_id);
     if(R_FAILED(rc)) {
-        nexus::Log("P2-register-nca",rc);
+        if(rc!=nexus::registration::ContentAlreadyExists)nexus::Log("P2-register-nca",rc);
         // Only NCM ContentAlreadyExists permits duplicate verification. A
         // matching hash cannot turn an I/O/map/generation/IPC failure into success.
         R_UNLESS(rc==nexus::registration::ContentAlreadyExists,rc);
@@ -2112,6 +2116,7 @@ Result Yati::PublishNca(const NcaCollection& nca) {
     // write evidence. The ordinary/default path still reads the entire NCA.
     return destination->IsUsb()?VerifyReusedNca(nca,true):destination->Verify(cs,nca.content_id,nca.header.size);
     }();
+    if(R_FAILED(result))nexus::Log("install-publish-content",result,diagnostic_title);
     if(R_FAILED(result)&&quick_usb_final_verify)usb_verified.Forget(VerificationKey(nca,usb_generation).content);
     if(R_FAILED(result) && diagnostic && diagnostic->text.empty())
         diagnostic->Set(nexus::install::Failure::Publication,nca.name,diagnostic_title);
@@ -2262,6 +2267,10 @@ Result Yati::RegisterNcasAndPushRecord(const CnmtCollection& cnmt, u32 latest_ve
 Result Yati::RegisterMetaAndPushRecord(const CnmtCollection& cnmt, u32 latest_version_num) {
     const auto app_id=ApplicationId(cnmt);
     R_UNLESS(app_id,nexus::Invalid);
+    const auto step=[app_id](const char* name, Result rc) {
+        if(R_FAILED(rc))nexus::Log(name,rc,app_id);
+        return rc;
+    };
     if(!linked_package.empty()) {
         bool skip{};R_TRY(LinkedInventory(cnmt,latest_version_num,skip));
         if(skip) {
@@ -2283,14 +2292,14 @@ Result Yati::RegisterMetaAndPushRecord(const CnmtCollection& cnmt, u32 latest_ve
     buf.write(cnmt.metadata_tail.data(),cnmt.metadata_tail.size());
     R_TRY(destination->Validate());
     pbox->NewTransfer("Updating ncm database"_i18n);
-    R_TRY(ncmContentMetaDatabaseSet(std::addressof(db), std::addressof(cnmt.key), buf.buf.data(), buf.tell()));
-    R_TRY(ncmContentMetaDatabaseCommit(std::addressof(db)));
+    R_TRY(step("install-write-metadata",ncmContentMetaDatabaseSet(std::addressof(db), std::addressof(cnmt.key), buf.buf.data(), buf.tell())));
+    R_TRY(step("install-commit-metadata",ncmContentMetaDatabaseCommit(std::addressof(db))));
     if(defer_postcommit && diagnostic)diagnostic->registration_stage="import-failed-readback-metadata";
     u64 stored_size{},read_size{};
-    R_TRY(ncmContentMetaDatabaseGetSize(&db,&stored_size,&cnmt.key));
+    R_TRY(step("install-read-metadata-size",ncmContentMetaDatabaseGetSize(&db,&stored_size,&cnmt.key)));
     R_UNLESS(stored_size==buf.tell(),nexus::Invalid);
     std::vector<u8> stored(stored_size);
-    R_TRY(ncmContentMetaDatabaseGet(&db,&cnmt.key,&read_size,stored.data(),stored.size()));
+    R_TRY(step("install-read-metadata",ncmContentMetaDatabaseGet(&db,&cnmt.key,&read_size,stored.data(),stored.size())));
     R_UNLESS(read_size==stored.size() && !memcmp(stored.data(),buf.buf.data(),stored.size()),nexus::Invalid);
     if(destination->IsUsb()){
         if(defer_postcommit && diagnostic)diagnostic->registration_stage="import-failed-check-content-routing";
@@ -2309,15 +2318,15 @@ Result Yati::RegisterMetaAndPushRecord(const CnmtCollection& cnmt, u32 latest_ve
     pbox->NewTransfer("Pushing application record"_i18n);
 
     std::vector<ncm::ContentStorageRecord> records;
-    R_TRY(ns::GetApplicationRecords(app_id,records));
+    R_TRY(step("install-read-home-records",ns::GetApplicationRecords(app_id,records)));
     std::erase_if(records,[&](const auto& r){return r.key.id==cnmt.key.id && r.key.type==cnmt.key.type &&
         (linked_package.empty() || (r.storage_id==storage_id && r.key.version<=cnmt.key.version));});
     records.push_back(content_storage_record);
     R_TRY(destination->Validate());
-    R_TRY(ns::PushApplicationRecord(app_id,records.data(),records.size()));
+    R_TRY(step("install-publish-home-record",ns::PushApplicationRecord(app_id,records.data(),records.size())));
     if(defer_postcommit && diagnostic)diagnostic->registration_stage="import-failed-readback-home";
     std::vector<ncm::ContentStorageRecord> read_records;
-    R_TRY(ns::GetApplicationRecords(app_id,read_records));
+    R_TRY(step("install-verify-home-record",ns::GetApplicationRecords(app_id,read_records)));
     R_UNLESS(std::any_of(read_records.begin(),read_records.end(),[&](const auto& r){
         // Reserved wire padding is not part of a record's identity.
         return r.storage_id==storage_id && r.key.id==cnmt.key.id && r.key.version==cnmt.key.version &&
@@ -2328,12 +2337,11 @@ Result Yati::RegisterMetaAndPushRecord(const CnmtCollection& cnmt, u32 latest_ve
     // USB import's transaction owner commits the complete application family
     // before applying non-rollbackable launch-version/HOME-cache changes.
     if(defer_postcommit)return 0;
-    const bool application_version=cnmt.key.type==NcmContentMetaType_Application || cnmt.key.type==NcmContentMetaType_Patch;
-    if (hosversionAtLeast(6,0,0) && (linked_package.empty() || application_version)) {
-        R_TRY(avmInitialize());
-        ON_SCOPE_EXIT(avmExit());
-
-        R_TRY(avmPushLaunchVersion(app_id, latest_version_num));
+    if (hosversionAtLeast(6,0,0) && ns::IsLaunchVersionKey(cnmt.key)) {
+        const auto rc=ns::PushLaunchVersion(app_id,latest_version_num);
+        if(R_FAILED(rc) && diagnostic)
+            diagnostic->text="The HOME entry was saved. The Switch could not finish setting the launch version for this title. Check the entry on HOME before sending the package again."_nx;
+        R_TRY(rc);
     }
     log_write("pushed\n");
     if(destination->IsUsb() && (cnmt.key.type==NcmContentMetaType_Application || cnmt.key.type==NcmContentMetaType_Patch) &&

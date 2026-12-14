@@ -31,7 +31,7 @@ extern std::function<std::vector<std::string>()> g_ports_en_usb;
 // X llama a `mover` con los marcados (en orden) y los propuestos que se desmarcaron.
 // Maqueta «Elegir qué mover»: todos los juegos de la SD, ordenados por peso, por
 // uso o propuestos primero, con la barra de lo que cabe y «marcar en lote».
-struct FilaLiberar{u64 id{};std::string nombre,motivo;u64 bytes{};bool propuesto{},movible{true};u32 minutos{};bool minutos_ok{};};
+struct FilaLiberar{u64 id{};std::string nombre,motivo;u64 bytes{};bool propuesto{},movible{true};u32 minutos{};bool minutos_ok{};std::string aviso;};
 void DisplayLiberarSd(std::vector<FilaLiberar> filas,s64 sd_libre,u64 usb_libre,bool registro_ok,int orden,
     std::function<void(std::vector<u64> mover,std::vector<u64> rechazados)> mover);
 bool PrepararAlMover();
