@@ -1193,8 +1193,6 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
         }
         offset+=count;
     } while(count==static_cast<s32>(records.size()));
-    // Todos los íconos ya quedaron con el estilo de insignia de ahora.
-    if(update_badges)GuardarEstiloInsignia();
     // NROs are browsed directory-at-a-time in Homebrew apps. Never recursively
     // walk port assets just to display the installed-title inventory.
     R_SUCCEED();
@@ -1235,7 +1233,9 @@ Result RefreshHomeBadgeFor(u64 application){
 
 Result RefreshHomeBadges(ui::ProgressBox* p){
     std::vector<Game> games;
-    return ScanGameDetails(p,games,0,true);
+    const auto rc=ScanGameDetails(p,games,0,true);
+    AvisarAlHome();   // también los que ya estaban al día en la SD
+    return rc;
 }
 
 static Result CopyGameInSession(ui::ProgressBox* p,u64 app,Target source,Target target,CopyReport* diagnostic,TransferSession& session,TransferProgress* progress=nullptr) {
@@ -1311,6 +1311,7 @@ static Result CopyGameInSession(ui::ProgressBox* p,u64 app,Target source,Target 
             const auto gate=destination.Validate();
             const auto cleanup=R_SUCCEEDED(gate)?ncmContentStorageDeletePlaceHolder(&dst.cs,&ph):gate;
             if(R_FAILED(cleanup))nexus::Log("move-placeholder-cleanup",cleanup,app);
+            report.temporal=R_SUCCEEDED(cleanup)?1:2;
         });
         std::string path;
         report.At("Locating the temporary destination file"_nx,"move-placeholder-path");

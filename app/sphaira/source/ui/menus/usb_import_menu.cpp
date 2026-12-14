@@ -903,7 +903,13 @@ public:
                     nvgBeginPath(vg);nvgMoveTo(vg,cx+6,cy+13.5f);nvgLineTo(vg,cx+11,cy+18.5f);nvgLineTo(vg,cx+20,cy+8);
                     nvgStrokeColor(vg,violet::OnAccent());nvgStrokeWidth(vg,3);nvgLineCap(vg,NVG_ROUND);nvgLineJoin(vg,NVG_ROUND);nvgStroke(vg);}
                 else{nvgStrokeColor(vg,muted);nvgStrokeWidth(vg,2);nvgStroke(vg);}
-            }else violet::Pill(vg,106,y+29,TR("ABIERTO"),muted);
+            }else{
+                // No se puede marcar (abierto ahora o port que se queda en la SD): casilla
+                // apagada con una raya; el motivo va en la línea de abajo del nombre.
+                const float cx=72,cy=y+16;auto tenue=muted;tenue.a*=0.5f;
+                nvgBeginPath(vg);nvgRoundedRect(vg,cx,cy,26,26,6);nvgStrokeColor(vg,tenue);nvgStrokeWidth(vg,2);nvgStroke(vg);
+                nvgBeginPath(vg);nvgMoveTo(vg,cx+8,cy+13);nvgLineTo(vg,cx+18,cy+13);nvgStrokeColor(vg,tenue);nvgStrokeWidth(vg,2.5f);nvgLineCap(vg,NVG_ROUND);nvgStroke(vg);
+            }
             const int img=Icono(vg,f.id);
             gfx::drawImage(vg,114,y+6,46,46,img>0?img:App::GetDefaultImage(),7);
             nvgSave(vg);nvgIntersectScissor(vg,172,y,560,58);

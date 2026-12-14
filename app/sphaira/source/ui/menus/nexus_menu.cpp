@@ -2906,9 +2906,11 @@ void Menu::Updates(){
                 Report(rc,R_SUCCEEDED(rc)?"Badges disabled. Restart the console if HOME retains old icons.":"Could not disable badges.");
             });
         });
+        g->Add<SidebarEntryCallback>(TR("Color de la marca USB"),[]{App::Push<ColorInsigniaPicker>();},true,TR("Como el tema u otro que te guste"));
+        g->Add<SidebarEntryCallback>(TR("Color del ícono de Nexus Bacán"),[]{App::Push<ColorInsigniaPicker>(true);},true,TR("El de esta app en el menú HOME"));
         g->Add<SidebarEntryCallback>(TR("Actualizar los íconos"),[this]{RefreshBadges();});
         App::Push(std::move(g));
-    },false,TR("Mostrar, ocultar o actualizar la marca USB"));
+    },false,TR("Mostrar, ocultar, color o actualizar la marca USB"));
     options->Add<SidebarEntryCallback>(TR("Tema y colores"),[]{App::Push<TemasPicker>();},true,TR("Cambia los colores de la app"));
     options->Add<SidebarEntryCallback>(TR("Red (SMB / NFS)"),[]{devoptab::DisplayNetworkLocations();},false,TR("Carpetas de la PC para instalar desde la red"));
     options->Add<SidebarEntryCallback>(TR("Ayuda"),[this]{

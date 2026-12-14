@@ -26,4 +26,18 @@ private:
     s64 m_original{};
 };
 
+// Color de la marca USB de los íconos del HOME, aparte del tema.
+class ColorInsigniaPicker final : public Widget {
+public:
+    explicit ColorInsigniaPicker(bool icono_app = false);
+    auto Update(Controller* controller, TouchInfo* touch) -> void override;
+    auto Draw(NVGcontext* vg, Theme* theme) -> void override;
+
+private:
+    void Mover(int delta);
+    bool m_app{};
+    size_t m_sel{};
+    int m_original{};
+};
+
 } // namespace sphaira::ui

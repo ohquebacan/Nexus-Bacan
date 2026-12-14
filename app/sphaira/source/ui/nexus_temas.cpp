@@ -5,7 +5,11 @@
 #include "ui/nexus_violet.hpp"
 #include "ui/nvg_util.hpp"
 #include "app.hpp"
+#include "ui/progress_box.hpp"
+#include "nexus/home_badges.hpp"
+#include <cmath>
 #include <cstdio>
+#include <vector>
 #include <cstdlib>
 #include <cstring>
 
@@ -90,6 +94,9 @@ TemasPicker::TemasPicker() {
         App::SaveTheme();
         insignia::Precargar();   // la insignia USB toma los colores del tema nuevo
         SetPop();
+        // Y los íconos del HOME que ya la tienen se repintan con esos colores.
+        App::Push<ProgressBox>(0, TR("Cambiando el color de la marca USB"), TR("Íconos del menú HOME"),
+            [](ProgressBox*) { return nexusapp::RepintarInsignias(); }, [](Result) {});
     }});
     SetAction(Button::B, Action{TR("Cancelar"), [this]{
         if (App::GetThemeIndex() != m_original) App::SetTheme(m_original);
@@ -156,6 +163,143 @@ void TemasPicker::Draw(NVGcontext* vg, Theme* theme) {
         violet::Title(vg, x + 16, y + 104, 20, sel ? m.acento : m.texto, m.nombre.c_str());
         if ((s64)m.indice == m_original) {
             gfx::drawText(vg, x + CartaW - 16, y + 108, 14, m.info, TR("actual"), NVG_ALIGN_RIGHT | NVG_ALIGN_TOP);
+        }
+    }
+
+    gfx::drawRect(vg, 30, 652, 1220, 1, violet::Line());
+    Widget::Draw(vg, theme);
+}
+
+namespace {
+struct ColorMarca { const char* nombre; int rgb; };   // rgb -1 = el del tema
+constexpr ColorMarca kColores[] = {
+    {"Del tema", -1}, {"Neón", 0xd0ff00}, {"Ámbar", 0xffd25a}, {"Amatista", 0xc0a8ee},
+    {"Rojo", 0xf0364c},   {"Verde", 0x9dea9a}, {"Celeste", 0x4cc9f0}, {"Naranja", 0xff8a3d},
+    {"Rosa", 0xff6fb5},   {"Grafito", 0xa9b8c8}, {"Blanco", 0xf2f2f2}, {"Negro", 0x0e0e0e},
+};
+constexpr size_t kNumColores = sizeof(kColores) / sizeof(kColores[0]);
+// Para el ícono de la app: «Original» en vez de «Negro» (la U negra sobre su
+// fondo oscuro no se vería). -3 = el original.
+constexpr ColorMarca kColoresApp[] = {
+    {"Original", -3},     {"Del tema", -1}, {"Neón", 0xd0ff00}, {"Ámbar", 0xffd25a},
+    {"Amatista", 0xc0a8ee}, {"Rojo", 0xf0364c}, {"Verde", 0x9dea9a}, {"Celeste", 0x4cc9f0},
+    {"Naranja", 0xff8a3d}, {"Rosa", 0xff6fb5}, {"Grafito", 0xa9b8c8}, {"Blanco", 0xf2f2f2},
+};
+static_assert(sizeof(kColoresApp) / sizeof(kColoresApp[0]) == kNumColores);
+const ColorMarca& Opcion(bool app, size_t i) { return app ? kColoresApp[i] : kColores[i]; }
+
+// El ícono de la app: la U sobre su fondo oscuro, en el color dado.
+void DibujarIconoApp(NVGcontext* vg, float x, float y, float L, const NVGcolor& u) {
+    nvgBeginPath(vg); nvgRoundedRect(vg, x, y, L, L, 6);
+    nvgFillColor(vg, nvgRGB(12, 11, 16)); nvgFill(vg);
+    const float gs = L * 0.64f, k = gs / 164.f, gx = x + (L - gs) / 2, gy = y + (L - gs * 131.f / 164.f) / 2;
+    const auto r = [&](float a, float b, float c, float d) {
+        nvgRect(vg, gx + (a - 46) * k, gy + (b - 62) * k, (c - a) * k, (d - b) * k);
+    };
+    nvgBeginPath(vg);
+    r(46, 62, 74, 193); r(182, 62, 210, 193); r(46, 166, 210, 193); r(94, 106, 122, 134); r(138, 106, 166, 134);
+    nvgFillColor(vg, u); nvgFill(vg);
+}
+
+NVGcolor Rgb(int v) { return nvgRGB((v >> 16) & 0xff, (v >> 8) & 0xff, v & 0xff); }
+
+// La misma insignia que se pone en el HOME: placa del color y la «U» de Nexus
+// Bacán en el color que más contraste (fondo del tema, su texto o blanco).
+void DibujarMarca(NVGcontext* vg, float x, float y, float L, const NVGcolor& placa) {
+    const auto luz = [](const NVGcolor& c) { return 0.299f * c.r + 0.587f * c.g + 0.114f * c.b; };
+    NVGcolor u = violet::Background();
+    for (const auto& o : {violet::Text(), nvgRGBf(1, 1, 1)})
+        if (std::fabs(luz(o) - luz(placa)) > std::fabs(luz(u) - luz(placa))) u = o;
+    nvgBeginPath(vg); nvgRoundedRect(vg, x, y, L, L, L / 6);
+    nvgFillColor(vg, placa); nvgFill(vg);
+    const float gs = L * 0.56f, k = gs / 164.f, gx = x + (L - gs) / 2, gy = y + (L - gs * 131.f / 164.f) / 2;
+    const auto r = [&](float a, float b, float c, float d) {
+        nvgRect(vg, gx + (a - 46) * k, gy + (b - 62) * k, (c - a) * k, (d - b) * k);
+    };
+    nvgBeginPath(vg);
+    r(46, 62, 74, 193); r(182, 62, 210, 193); r(46, 166, 210, 193); r(94, 106, 122, 134); r(138, 106, 166, 134);
+    nvgFillColor(vg, u); nvgFill(vg);
+}
+} // namespace
+
+ColorInsigniaPicker::ColorInsigniaPicker(bool icono_app) : m_app{icono_app} {
+    SetPos(0, 0, 1280, 720);
+    m_original = m_app ? insignia::ColorApp() : insignia::ColorElegido();
+    for (size_t i = 0; i < kNumColores; ++i) if (Opcion(m_app, i).rgb == m_original) m_sel = i;
+    SetAction(Button::LEFT, Action{[this]{ Mover(-1); }});
+    SetAction(Button::RIGHT, Action{[this]{ Mover(+1); }});
+    SetAction(Button::UP, Action{[this]{ Mover(-Columnas); }});
+    SetAction(Button::DOWN, Action{[this]{ Mover(+Columnas); }});
+    SetAction(Button::A, Action{TR("Usar este color"), [this]{
+        const int rgb = Opcion(m_app, m_sel).rgb;
+        SetPop();
+        if (rgb == m_original) return;
+        if (m_app) {
+            insignia::ElegirColorApp(rgb);
+            App::Push<ProgressBox>(0, TR("Cambiando el color del ícono"), TR("Íconos del menú HOME"),
+                [](ProgressBox*) { return nexusapp::RepintarIconoApp(); }, [](Result) {});
+            return;
+        }
+        insignia::ElegirColor(rgb);
+        App::Push<ProgressBox>(0, TR("Cambiando el color de la marca USB"), TR("Íconos del menú HOME"),
+            [](ProgressBox*) { return nexusapp::RepintarInsignias(); }, [](Result) {});
+    }});
+    SetAction(Button::B, Action{TR("Cancelar"), [this]{ SetPop(); }});
+}
+
+void ColorInsigniaPicker::Mover(int delta) {
+    const int n = (int)kNumColores;
+    int nuevo = (int)m_sel + delta;
+    if (delta == 1 || delta == -1) nuevo = (nuevo + n) % n;
+    else if (nuevo < 0 || nuevo >= n) return;
+    m_sel = nuevo;
+}
+
+void ColorInsigniaPicker::Update(Controller* controller, TouchInfo* touch) {
+    Widget::Update(controller, touch);
+}
+
+void ColorInsigniaPicker::Draw(NVGcontext* vg, Theme* theme) {
+    auto velo = violet::Background(); velo.a = 0.94f;
+    gfx::drawRect(vg, 0, 0, 1280, 720, velo);
+
+    const char* t1 = m_app ? TR("ÍCONO DE") : TR("COLOR DE LA");
+    const char* t1e = m_app ? TR("ÍCONO DE ") : TR("COLOR DE LA ");
+    violet::Title(vg, GridX, 64, 40, violet::Text(), t1);
+    violet::Title(vg, GridX + violet::TitleWidth(vg, 40, t1e), 64, 40, violet::Accent(), m_app ? TR("NEXUS BACÁN") : TR("MARCA USB"));
+    gfx::drawText(vg, GridX, 120, 19, violet::Lilac(), m_app
+        ? TR("El de Nexus Bacán en el menú HOME. A lo deja, B vuelve atrás.")
+        : TR("La que va sobre los juegos del USB en el menú HOME. A lo deja, B vuelve atrás."));
+
+    for (size_t i = 0; i < kNumColores; ++i) {
+        const auto& c = Opcion(m_app, i);
+        const float x = GridX + (i % Columnas) * (CartaW + Hueco);
+        const float y = GridY + (i / Columnas) * (CartaH + Hueco);
+        const bool sel = i == m_sel;
+        const auto placa = c.rgb == -3 ? nvgRGB(192, 168, 238) : c.rgb < 0 ? violet::Marca() : Rgb(c.rgb);
+
+        violet::Card(vg, Vec4(x, y, CartaW, CartaH), sel, true);
+        // Un ícono de juego de muestra con la marca en su esquina, como en el HOME.
+        const float il = 104, ix = x + 16, iy = y + (CartaH - il) / 2;
+        if (m_app) DibujarIconoApp(vg, ix, iy, il, placa);
+        else {
+            nvgBeginPath(vg); nvgRoundedRect(vg, ix, iy, il, il, 6);
+            nvgFillPaint(vg, nvgLinearGradient(vg, ix, iy, ix + il, iy + il, nvgRGB(70, 86, 120), nvgRGB(34, 30, 46)));
+            nvgFill(vg);
+            DibujarMarca(vg, ix + il - 44, iy + il - 44, 38, placa);
+        }
+
+        // Nombre y notas en líneas propias, en el ancho que queda a la derecha.
+        const float tx = ix + il + 14;
+        std::vector<std::string> notas;
+        if (c.rgb == -1) notas.emplace_back(TR("sigue al tema"));
+        if (c.rgb == m_original) notas.emplace_back(TR("actual"));
+        const float alto = 26 + notas.size() * 20;
+        float ty = y + (CartaH - alto) / 2 + 13;
+        gfx::drawText(vg, tx, ty, 21, sel ? violet::Accent() : violet::Text(), TR(c.nombre), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
+        for (const auto& n : notas) {
+            ty += 22;
+            gfx::drawText(vg, tx, ty, 15, violet::Lilac(), n.c_str(), NVG_ALIGN_LEFT | NVG_ALIGN_MIDDLE);
         }
     }
 

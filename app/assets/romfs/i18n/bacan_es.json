@@ -169,5 +169,12 @@
  "Folder": "Carpeta",
  "Sysmodule": "Módulo del sistema",
  "Unreadable folder": "Carpeta que no se puede leer",
- "OK": "Aceptar"
+ "OK": "Aceptar",
+ "\nThe file that was being copied was deleted from the destination. No junk is left from it.": "\nEl archivo que se estaba copiando se borró del destino: no queda basura de él.",
+ "\nNothing from this game was left on the destination.": "\nNo quedó nada de este juego en el destino.",
+ ".\n\nThe original was not removed.": ".\n\nEl original sigue completo en su lugar.",
+ "\nStopped during: ": "\nSe detuvo en: ",
+ "\nThe file that was being copied could not be deleted, probably because the drive disconnected. Reconnect it and open Help and options > Your USB > Repair > Clean up unfinished installs.": "\nEl archivo que se estaba copiando no se pudo borrar, probablemente porque el disco se desconectó. Vuelve a conectarlo y entra a Ayuda y opciones › Tu USB › Reparar › Limpiar instalaciones a medias.",
+ " file that was already copied and checked stays on the destination. If you try again it is reused, not copied again. If you will not move this game, open the «Your games» section from Home and press Y > Clean up leftovers to remove it.": " archivo que ya estaba copiado y comprobado se queda en el destino: si lo vuelves a intentar se usa y no se copia de nuevo. Si no vas a mover este juego, entra a la sección «Tus juegos» del Inicio y pulsa Y › Limpiar restos para borrarlo.",
+ " files that were already copied and checked stay on the destination. If you try again they are reused, not copied again. If you will not move this game, open the «Your games» section from Home and press Y > Clean up leftovers to remove them.": " archivos que ya estaban copiados y comprobados se quedan en el destino: si lo vuelves a intentar se usan y no se copian de nuevo. Si no vas a mover este juego, entra a la sección «Tus juegos» del Inicio y pulsa Y › Limpiar restos para borrarlos."
 }

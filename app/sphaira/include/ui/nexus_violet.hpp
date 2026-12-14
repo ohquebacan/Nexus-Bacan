@@ -17,6 +17,9 @@ NVGcolor Tema(ThemeEntryID id);
 // Acento claro (texto destacado, selección) y fuerte (barras, botones).
 inline NVGcolor Accent() { return Tema(ThemeEntryID_HIGHLIGHT_1); }
 inline NVGcolor AccentStrong() { return Tema(ThemeEntryID_PROGRESSBAR); }
+// Color de la marca USB y del ícono de la app con «Del tema» (highlight_2; en casi
+// todos los temas es el acento, en Miami el rosa).
+inline NVGcolor Marca() { const auto c = Tema(ThemeEntryID_HIGHLIGHT_2); return c.a > 0 ? c : Accent(); }
 // Texto secundario. Antes era lila; ahora el gris tenue del tema.
 inline NVGcolor Lilac() { return Tema(ThemeEntryID_TEXT_INFO); }
 inline NVGcolor Text() { return Tema(ThemeEntryID_TEXT); }

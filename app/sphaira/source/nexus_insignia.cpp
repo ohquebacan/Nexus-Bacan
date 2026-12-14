@@ -6,6 +6,9 @@
 #include <mutex>
 #include <vector>
 #include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
 #include "ui/nexus_violet.hpp"
 
 namespace sphaira::insignia {
@@ -15,6 +18,49 @@ bool g_cargada = false;
 bool g_propia = false;          // la de /config: se respeta tal cual
 std::vector<std::uint8_t> g_original, g_256, g_174;
 std::uint32_t g_clave = 0;      // colores del tema con que se pintó
+// Color de la placa elegido aparte del tema: -1 = el del tema, -2 = sin leer.
+constexpr const char* kColor = "sdmc:/config/nexusmanager/insignia-color.txt";
+int g_color = -2;
+// Color del ícono de la app en el HOME: -3 el original, -1 el acento del tema,
+// 0xRRGGBB uno elegido; -4 = sin leer. Se resuelve en el hilo principal.
+constexpr const char* kColorApp = "sdmc:/config/nexusmanager/icono-app-color.txt";
+int g_app = -4;
+bool g_app_on = false;
+std::uint32_t g_app_rgb = 0;
+int AppGuardado() {
+    if (g_app != -4) return g_app;
+    g_app = -3;
+    if (FILE* f = std::fopen(kColorApp, "r")) {
+        char b[16]{}; char* fin{};
+        if (std::fgets(b, sizeof(b), f)) {
+            if (!std::strncmp(b, "tema", 4)) g_app = -1;
+            else { const unsigned long v = std::strtoul(b, &fin, 16); if (fin - b >= 6) g_app = int(v & 0xffffff); }
+        }
+        std::fclose(f);
+    }
+    return g_app;
+}
+void ResolverApp() {
+    const int c = AppGuardado();
+    g_app_on = c != -3;
+    if (c == -1) {
+        const auto a = ui::violet::Marca();
+        g_app_rgb = std::uint32_t(a.r * 255) << 16 | std::uint32_t(a.g * 255) << 8 | std::uint32_t(a.b * 255);
+    } else if (c >= 0) g_app_rgb = std::uint32_t(c);
+}
+int ColorGuardado() {
+    if (g_color != -2) return g_color;
+    g_color = -1;
+    if (FILE* f = std::fopen(kColor, "r")) {
+        char b[16]{}; char* fin{};
+        if (std::fgets(b, sizeof(b), f)) {
+            const unsigned long v = std::strtoul(b, &fin, 16);
+            if (fin - b >= 6) g_color = int(v & 0xffffff);
+        }
+        std::fclose(f);
+    }
+    return g_color;
+}
 
 // Estilo B (Emilio, 14-dic-2026): placa del color de acento del tema con la «U» de
 // Nexus Bacán encima, en el color que más contraste haga con el acento (el fondo
@@ -94,10 +140,13 @@ void Precargar() {
     }
     // La de la app toma los colores del tema (y se vuelve a pintar si cambia).
     if (g_cargada && !g_propia && g_original.size() == 256u * 256 * 4) {
-        const auto a = ui::violet::Accent(), f = ui::violet::Background(), t = ui::violet::Text();
+        const int elegido = ColorGuardado();
+        const auto a = elegido >= 0 ? nvgRGB((elegido >> 16) & 0xff, (elegido >> 8) & 0xff, elegido & 0xff) : ui::violet::Marca();
+        const auto f = ui::violet::Background(), t = ui::violet::Text();
         const auto clave = Clave(a, f, t);
         if (clave != g_clave) { g_clave = clave; Pintar(a, f, t); }
     }
+    ResolverApp();
 }
 
 bool Aplicar(std::uint8_t* rgba, std::size_t bytes, unsigned size) {
@@ -121,5 +170,57 @@ std::uint32_t Estilo() {
     std::lock_guard lock(g_mutex);
     if (g_propia) return 1;               // la propia de /config: siempre la misma
     return g_clave ^ 0x42600000u;         // «B» de 60 px (cambia si cambia el dibujo, para repintar)
+}
+int ColorElegido() {
+    std::lock_guard lock(g_mutex);
+    return ColorGuardado();
+}
+void ElegirColor(int rgb) {
+    {
+        std::lock_guard lock(g_mutex);
+        if (rgb < 0) std::remove(kColor);
+        else if (FILE* f = std::fopen(kColor, "w")) { std::fprintf(f, "%06x\n", unsigned(rgb) & 0xffffff); std::fclose(f); }
+        g_color = rgb < 0 ? -1 : (rgb & 0xffffff);
+    }
+    Precargar();
+}
+int ColorApp() {
+    std::lock_guard lock(g_mutex);
+    return AppGuardado();
+}
+void ElegirColorApp(int v) {
+    std::lock_guard lock(g_mutex);
+    if (v == -3) std::remove(kColorApp);
+    else if (FILE* f = std::fopen(kColorApp, "w")) {
+        if (v == -1) std::fputs("tema\n", f); else std::fprintf(f, "%06x\n", unsigned(v) & 0xffffff);
+        std::fclose(f);
+    }
+    g_app = v;
+    ResolverApp();
+}
+bool ColorAppActivo(std::uint32_t* rgb) {
+    std::lock_guard lock(g_mutex);
+    if (!g_app_on) return false;
+    if (rgb) *rgb = g_app_rgb;
+    return true;
+}
+void RecolorearIconoApp(std::uint8_t* rgba, std::size_t bytes, std::uint32_t rgb) {
+    // El ícono es la U clara sobre fondo oscuro. Cada píxel se mide como mezcla
+    // entre el fondo (esquina) y el color de la U (el más lejano al fondo), y se
+    // vuelve a mezclar con el color nuevo: el fondo y los bordes suaves quedan igual.
+    if (!rgba || bytes < 16) return;
+    const int B[3] = {rgba[8], rgba[9], rgba[10]};
+    int L[3] = {B[0], B[1], B[2]}; long mejor = -1;
+    for (std::size_t i = 0; i + 3 < bytes; i += 4) {
+        long d = 0; for (int k = 0; k < 3; ++k) d += long(rgba[i + k] - B[k]) * (rgba[i + k] - B[k]);
+        if (d > mejor) { mejor = d; L[0] = rgba[i]; L[1] = rgba[i + 1]; L[2] = rgba[i + 2]; }
+    }
+    if (mejor <= 0) return;
+    const int C[3] = {int(rgb >> 16 & 0xff), int(rgb >> 8 & 0xff), int(rgb & 0xff)};
+    for (std::size_t i = 0; i + 3 < bytes; i += 4) {
+        long dot = 0; for (int k = 0; k < 3; ++k) dot += long(rgba[i + k] - B[k]) * (L[k] - B[k]);
+        const float t = std::clamp(float(dot) / float(mejor), 0.f, 1.f);
+        for (int k = 0; k < 3; ++k) rgba[i + k] = std::uint8_t(std::clamp(B[k] + t * (C[k] - B[k]) + 0.5f, 0.f, 255.f));
+    }
 }
 }

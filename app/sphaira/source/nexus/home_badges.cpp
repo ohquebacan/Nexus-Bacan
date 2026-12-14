@@ -12,6 +12,10 @@
 #include "nexus/badge_format.hpp"
 #include "nexus/badge_pixels.hpp"
 #include <cstdio>
+#include <string_view>
+#include <cctype>
+#include <sys/stat.h>
+#include <dirent.h>
 #include <cstring>
 #include <memory>
 
@@ -103,7 +107,15 @@ Result Original(u64 id,unsigned variant,NsApplicationControlData& data,u32& actu
 // Best-effort native notification, only after a cache change. Some HOME
 // versions keep an additional in-memory image until the next normal refresh.
 void RefreshHome(u64 id){
+    const auto invalidar=[id]{
+        Service service{};if(R_SUCCEEDED(nsGetApplicationManagerInterface(&service))){
+            (void)serviceDispatchIn(&service,404,id);serviceClose(&service);
+        }
+    };
 #ifndef NEXUS_BADGE_HELPER
+    // Igual que IconGrabber 3.1: 404 → republicar el registro → 404. Sin el
+    // primer 404, el HOME recarga desde su caché y sigue mostrando el ícono viejo.
+    invalidar();
     // Nexus Bacán: en 23.5 el HOME no vuelve a pedir el icono solo con 404
     // (InvalidateApplicationControlCache). Se vuelve a publicar el registro del
     // juego tal cual (mismos contenidos, mismo último evento) y el HOME lo recarga.
@@ -120,9 +132,7 @@ void RefreshHome(u64 id){
             (void)ns::PushApplicationRecordWithType(id,records.data(),records.size(),evento);
     }
 #endif
-    Service service{};if(R_SUCCEEDED(nsGetApplicationManagerInterface(&service))){
-        (void)serviceDispatchIn(&service,404,id);serviceClose(&service);
-    }
+    invalidar();
 }
 Result VerifyControl(u64 id){
     auto data=std::make_unique<NsApplicationControlData>();
@@ -146,24 +156,93 @@ Result EnableHomeBadges(bool enable){
 }
 #ifndef NEXUS_BADGE_HELPER
 namespace {
-// Los íconos guardados no dicen con qué estilo de insignia se pintaron: se anota
-// aparte. Si el estilo de ahora es otro, se repintan aunque el juego no cambió.
-constexpr const char* kEstilo="sdmc:/config/nexusmanager/insignia-estilo.txt";
-std::uint32_t g_estilo_leido=0;bool g_estilo_ok=false;
-bool EstiloAlDia(){
-    if(!g_estilo_ok){g_estilo_ok=true;if(FILE* f=std::fopen(kEstilo,"r")){unsigned v=0;if(std::fscanf(f,"%u",&v)==1)g_estilo_leido=v;std::fclose(f);}}
-    return g_estilo_leido==sphaira::insignia::Estilo();
+// Cada ícono guardado anota aparte con qué estilo de insignia se pintó (diseño y
+// colores del tema): /config/nexusmanager/insignias/<id>-<variante>.txt. Si el
+// estilo de ahora es otro, se repinta aunque el juego no haya cambiado.
+void RutaEstilo(char* out,size_t size,u64 id,unsigned variant){
+    snprintf(out,size,"sdmc:/config/nexusmanager/insignias/%016llx-%u.txt",static_cast<unsigned long long>(id),variant);
 }
+bool EstiloEs(u64 id,unsigned variant,std::uint32_t esperado){
+    char ruta[96];RutaEstilo(ruta,sizeof(ruta),id,variant);
+    unsigned v=0;bool ok=false;
+    if(FILE* f=std::fopen(ruta,"r")){ok=std::fscanf(f,"%u",&v)==1;std::fclose(f);}
+    return ok && v==esperado;
 }
-void GuardarEstiloInsignia(){
-    const auto e=sphaira::insignia::Estilo();
-    if(g_estilo_ok && g_estilo_leido==e)return;
-    if(FILE* f=std::fopen(kEstilo,"w")){std::fprintf(f,"%u\n",unsigned(e));std::fclose(f);g_estilo_leido=e;g_estilo_ok=true;}
+bool EstiloAlDia(u64 id,unsigned variant){return EstiloEs(id,variant,sphaira::insignia::Estilo());}
+void AnotarEstilo(u64 id,unsigned variant,std::uint32_t estilo){
+    mkdir("sdmc:/config/nexusmanager/insignias",0777);
+    char ruta[96];RutaEstilo(ruta,sizeof(ruta),id,variant);
+    if(FILE* f=std::fopen(ruta,"w")){std::fprintf(f,"%u\n",unsigned(estilo));std::fclose(f);}
+}
 }
 #else
-static bool EstiloAlDia(){return true;}
+static bool EstiloAlDia(u64,unsigned){return true;}
+static void AnotarEstilo(u64,unsigned,std::uint32_t){}
+#endif
+#ifndef NEXUS_BADGE_HELPER
+namespace {
+// El acceso de Nexus Bacán en el HOME (el que abre nexusmanager/NexusManager.nro).
+bool EsNexusBacan(const Game& game){
+    std::string r=game.forwarder_path;for(auto& ch:r)ch=std::tolower(static_cast<unsigned char>(ch));
+    constexpr std::string_view fin="nexusmanager/nexusmanager.nro";
+    return r.size()>=fin.size() && r.compare(r.size()-fin.size(),fin.size(),fin)==0;
+}
+// Su ícono con la U en el color elegido; sin color elegido, el original.
+Result IconoApp(u64 id){
+    Sd sd;R_TRY(sd.Open());
+    char path[96];std::uint32_t rgb=0;
+    if(!sphaira::insignia::ColorAppActivo(&rgb)){
+        bool removed=false;
+        for(unsigned v=0;v<2;++v){Path(path,sizeof(path),id,v);
+            FsDirEntryType entry{};if(R_SUCCEEDED(sd.Entry(path,entry)))removed=true;
+            R_TRY(sd.Remove(path));}
+        R_TRY(fsFsCommit(&sd.fs));if(removed)RefreshHome(id);return 0;
+    }
+    R_TRY(VerifyControl(id));
+    const std::uint32_t estilo=0x5A000000u^rgb;
+    auto data=std::make_unique<NsApplicationControlData>();
+    Result first_error{};bool changed=false;
+    for(unsigned variant=0;variant<(hosversionAtLeast(21,0,0)?2u:1u);++variant){
+        const auto result=[&]() -> Result {
+            u32 actual{};R_TRY(Original(id,variant,*data,actual));
+            R_UNLESS(nexus_badge::Fits(actual,sizeof(*data),4),Invalid);
+            const size_t original_size=actual-nexus_badge::NacpSize;
+            const unsigned dimension=variant?174:256;
+            nexus_badge::Header h{};memcpy(h.magic,"NXUBDG1",8);h.version=1;h.header_size=sizeof(h);
+            h.title=id;h.original_size=original_size;h.dimension=dimension;h.flags=2;
+            sha256CalculateHash(h.original_hash,data->icon,original_size);
+            Path(path,sizeof(path),id,variant);
+            FsFile old{};
+            if(R_SUCCEEDED(sd.ReadOpen(path,old))){
+                nexus_badge::Header previous{};u64 got{};s64 file_size{};
+                const bool same=R_SUCCEEDED(fsFileGetSize(&old,&file_size)) && file_size>=0 &&
+                    R_SUCCEEDED(fsFileRead(&old,0,&previous,sizeof(previous),FsReadOption_None,&got)) && got==sizeof(previous) &&
+                    nexus_badge::Valid(previous,id,file_size) && previous.dimension==dimension &&
+                    !memcmp(previous.original_hash,h.original_hash,32);
+                fsFileClose(&old);
+                if(same && EstiloEs(id,variant,estilo))return 0;
+            }
+            auto image=ImageLoadIcon({data->icon,original_size});
+            R_UNLESS(!image.data.empty(),Invalid);
+            if(image.w!=static_cast<int>(dimension) || image.h!=static_cast<int>(dimension))image=ImageResize(image.data,image.w,image.h,dimension,dimension);
+            sphaira::insignia::RecolorearIconoApp(image.data.data(),image.data.size(),rgb);
+            auto jpeg=ImageConvertToJpg(image.data,dimension,dimension);
+            R_UNLESS(jpeg.data.size()<=nexus_badge::MaxJpeg && nexus_badge::Jpeg(jpeg.data.data(),jpeg.data.size(),dimension),Invalid);
+            h.jpeg_size=jpeg.data.size();sha256CalculateHash(h.jpeg_hash,jpeg.data.data(),jpeg.data.size());
+            std::vector<u8> cache(sizeof(h)+jpeg.data.size());memcpy(cache.data(),&h,sizeof(h));memcpy(cache.data()+sizeof(h),jpeg.data.data(),jpeg.data.size());
+            R_TRY(sd.Publish(path,cache));changed=true;AnotarEstilo(id,variant,estilo);return 0;
+        }();
+        if(R_FAILED(result) && !first_error)first_error=result;
+    }
+    if(changed)RefreshHome(id);
+    return first_error;
+}
+}
 #endif
 Result UpdateHomeBadge(const Game& game){
+#ifndef NEXUS_BADGE_HELPER
+    if(EsNexusBacan(game) && nexus_badge::Title(game.id))return IconoApp(game.id);
+#endif
     // Unknown/disconnected scans retain the last verified badge. NRO rows
     // have no HOME tile and do not get an invented title ID.
     if(!game.homebrew_path.empty() || !nexus_badge::Title(game.id) || game.badge_state<0)return 0;
@@ -210,9 +289,15 @@ Result UpdateHomeBadge(const Game& game){
                 if(same){std::vector<u8> jpg(previous.jpeg_size);u8 hash[32];
                     const bool read=R_SUCCEEDED(fsFileRead(&old,sizeof(previous),jpg.data(),jpg.size(),FsReadOption_None,&got)) && got==jpg.size();
                     sha256CalculateHash(hash,jpg.data(),jpg.size());fsFileClose(&old);
-                    if(read && !memcmp(hash,previous.jpeg_hash,32) && nexus_badge::Jpeg(jpg.data(),jpg.size(),dimension) && EstiloAlDia())return 0;
+                    if(read && !memcmp(hash,previous.jpeg_hash,32) && nexus_badge::Jpeg(jpg.data(),jpg.size(),dimension) && EstiloAlDia(game.id,variant))return 0;
                 }else fsFileClose(&old);
             }
+            // El estilo con que se pinta, tomado antes de pintar (si el tema cambia a medias, no se anota el nuevo).
+#ifndef NEXUS_BADGE_HELPER
+            const std::uint32_t estilo=sphaira::insignia::Estilo();
+#else
+            const std::uint32_t estilo=0;
+#endif
             auto image=ImageLoadIcon({base,original_size});
             R_UNLESS(!image.data.empty(),Invalid);
             if(image.w!=static_cast<int>(dimension) || image.h!=static_cast<int>(dimension))image=ImageResize(image.data,image.w,image.h,dimension,dimension);
@@ -225,11 +310,54 @@ Result UpdateHomeBadge(const Game& game){
             R_UNLESS(jpeg.data.size()<=nexus_badge::MaxJpeg && nexus_badge::Jpeg(jpeg.data.data(),jpeg.data.size(),dimension),Invalid);
             h.jpeg_size=jpeg.data.size();sha256CalculateHash(h.jpeg_hash,jpeg.data.data(),jpeg.data.size());
             std::vector<u8> cache(sizeof(h)+jpeg.data.size());memcpy(cache.data(),&h,sizeof(h));memcpy(cache.data()+sizeof(h),jpeg.data.data(),jpeg.data.size());
-            R_TRY(sd.Publish(path,cache));changed=true;BadgeLog(variant?"badge-published-174":"badge-published",0,game.id);return 0;
+            R_TRY(sd.Publish(path,cache));changed=true;AnotarEstilo(game.id,variant,estilo);BadgeLog(variant?"badge-published-174":"badge-published",0,game.id);return 0;
         }();
         if(R_FAILED(result) && !first_error)first_error=result;
     }
     if(changed)RefreshHome(game.id);
     return first_error;
 }
+#ifndef NEXUS_BADGE_HELPER
+// Hace que el HOME vuelva a pedir el ícono de cada juego con insignia.
+void AvisarAlHome(){
+    if(DIR* d=opendir("sdmc:/atmosphere/usb_badges")){
+        std::vector<u64> ids;
+        while(auto* e=readdir(d)){
+            unsigned long long id=0;unsigned v=0;
+            if(std::sscanf(e->d_name,"%16llx-%u.ubg",&id,&v)==2 && v==0)ids.push_back(id);
+        }
+        closedir(d);
+        // Solo juegos con sus datos legibles: el 404 en un juego archivado le borra nombre e ícono.
+        for(const auto id:ids)if(R_SUCCEEDED(VerifyControl(id)))RefreshHome(id);
+    }
+}
+// Repinta la insignia de los juegos que ya la tienen (los que hay en
+// /atmosphere/usb_badges): al cambiar de tema, sin revisar toda la biblioteca.
+Result RepintarInsignias(){
+    std::vector<u64> ids;
+    if(DIR* d=opendir("sdmc:/atmosphere/usb_badges")){
+        while(auto* e=readdir(d)){
+            unsigned long long id=0;unsigned v=0;
+            if(std::sscanf(e->d_name,"%16llx-%u.ubg",&id,&v)==2 && v==0)ids.push_back(id);
+        }
+        closedir(d);
+    }
+    Result primero=0;
+    for(const auto id:ids){const auto rc=RefreshHomeBadgeFor(id);if(R_FAILED(rc)&&!primero)primero=rc;}
+    // Aunque la caché ya estuviera al día, el HOME puede seguir mostrando la
+    // anterior (si una pasada se cortó antes de avisarle): se le avisa igual.
+    AvisarAlHome();
+    return primero;
+}
+#endif
+#ifndef NEXUS_BADGE_HELPER
+// Repinta el ícono de la app: el acceso desde el que se abrió (si es el de
+// Nexus Bacán; si no, UpdateHomeBadge lo trata como un juego más).
+Result RepintarIconoApp(){
+    u64 propio=0;
+    if(R_SUCCEEDED(svcGetInfo(&propio,InfoType_ProgramId,CUR_PROCESS_HANDLE,0)) && nexus_badge::Title(propio))
+        return RefreshHomeBadgeFor(propio);
+    return 0;
+}
+#endif
 }

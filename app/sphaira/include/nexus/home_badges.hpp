@@ -5,7 +5,11 @@ namespace sphaira::nexusapp {
 struct Game;
 // Cosmetic errors are logged, never change install/move success or delete games.
 Result UpdateHomeBadge(const Game&);
-// Anota con qué estilo de insignia quedaron los íconos (tras revisarlos todos).
-void GuardarEstiloInsignia();
+// Repinta la insignia de los juegos que ya la tienen (al cambiar de tema).
+Result RepintarInsignias();
+// Hace que el HOME vuelva a pedir el ícono de cada juego con insignia.
+void AvisarAlHome();
+// Repinta el ícono de Nexus Bacán en el HOME con el color elegido.
+Result RepintarIconoApp();
 Result EnableHomeBadges(bool enable);
 }
