@@ -9,6 +9,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <string>
+#include <algorithm>
+#include <sys/stat.h>
 #include "ui/nexus_violet.hpp"
 
 namespace sphaira::insignia {
@@ -132,6 +135,111 @@ bool Cargar(const char* ruta, bool romfs) {
 }
 }
 
+// El overlay de Ultrahand pinta su acento con el color de la marca ya resuelto
+// (también «Del tema»): se deja en un archivo solo si cambió.
+// Íconos de las notificaciones de Ultrahand (Atmosphère las escribe como
+// ams-usb[-estado]-<tick>.notify; Ultrahand busca <nombre>.rgba de 50x50 en
+// /config/ultrahand/assets/notifications). La carita de Nexus va en el color de
+// la marca y el punto del estado conserva su color fijo. Mismo dibujo que
+// oqb-usb/notificaciones/hacer_iconos.py.
+namespace {
+float DistSeg(float px, float py, float ax, float ay, float bx, float by) {
+    const float vx = bx - ax, vy = by - ay, wx = px - ax, wy = py - ay;
+    float t = (vx * wx + vy * wy) / (vx * vx + vy * vy);
+    t = t < 0 ? 0 : t > 1 ? 1 : t;
+    const float dx = px - (ax + t * vx), dy = py - (ay + t * vy);
+    return std::sqrt(dx * dx + dy * dy);
+}
+// marca: 0 = sin punto, 1 = conectado, 2 = desconectado, 3 = listo para sacar.
+std::vector<std::uint8_t> IconoAviso(int rgb, int marca) {
+    constexpr int N = 50, SS = 4;
+    std::vector<std::uint8_t> out(N * N * 4);
+    const float acento[3] = {float((rgb >> 16) & 0xff), float((rgb >> 8) & 0xff), float(rgb & 0xff)};
+    const float oscuro[3] = {12, 11, 16};
+    const float puntos[4][3] = {{0, 0, 0}, {76, 201, 240}, {240, 54, 76}, {157, 234, 154}};
+    const float cx = 42.f, cy = 42.f;
+    for (int y = 0; y < N; ++y) for (int x = 0; x < N; ++x) {
+        float acc[4] = {};
+        for (int sy = 0; sy < SS; ++sy) for (int sx = 0; sx < SS; ++sx) {
+            const float px = x + (sx + .5f) / SS, py = y + (sy + .5f) / SS;
+            // Cuadro de fondo con esquinas de radio 11.
+            const float r = 11.f;
+            const float qx = std::max(std::max(r - px, px - (N - r)), 0.f), qy = std::max(std::max(r - py, py - (N - r)), 0.f);
+            if (qx * qx + qy * qy > r * r) continue;
+            const float* c = oscuro;
+            const float u = px / N, v = py / N;
+            const bool cara = (v >= .24f && v <= .76f && ((u >= .17f && u <= .275f) || (u >= .725f && u <= .83f))) ||
+                              (v >= .655f && v <= .76f && u >= .17f && u <= .83f) ||
+                              (v >= .41f && v <= .52f && ((u >= .36f && u <= .47f) || (u >= .53f && u <= .64f)));
+            if (cara) c = acento;
+            if (marca) {
+                const float d = std::sqrt((px - cx) * (px - cx) + (py - cy) * (py - cy));
+                if (d <= 9.5f) c = oscuro;
+                if (d <= 7.5f) {
+                    c = puntos[marca];
+                    if (marca == 3 && (DistSeg(px, py, cx - 3.6f, cy + .2f, cx - 1.f, cy + 2.8f) <= 1.1f ||
+                                       DistSeg(px, py, cx - 1.f, cy + 2.8f, cx + 4.f, cy - 2.8f) <= 1.1f)) c = oscuro;
+                    if (marca == 2 && (DistSeg(px, py, cx - 2.8f, cy - 2.8f, cx + 2.8f, cy + 2.8f) <= 1.1f ||
+                                       DistSeg(px, py, cx - 2.8f, cy + 2.8f, cx + 2.8f, cy - 2.8f) <= 1.1f)) c = oscuro;
+                }
+            }
+            acc[0] += c[0]; acc[1] += c[1]; acc[2] += c[2]; acc[3] += 255.f;
+        }
+        const float n = SS * SS;
+        std::uint8_t* o = &out[(y * N + x) * 4];
+        const float cob = acc[3] / 255.f;
+        for (int k = 0; k < 3; ++k) o[k] = std::uint8_t(cob > 0 ? acc[k] / cob + .5f : 0);
+        o[3] = std::uint8_t(acc[3] / n + .5f);
+    }
+    return out;
+}
+// ¿Los íconos ya tienen la carita en este color? Se mira un píxel de la U en
+// cada uno (los del zip vienen en lila; sin Ultrahand no hace falta ninguno).
+bool IconosAlDia(int rgb) {
+    struct stat st{};
+    if (stat("/config/ultrahand", &st) != 0) return true;
+    for (const char* n : {"ams-usb", "ams-usb-connected", "ams-usb-disconnected", "ams-usb-safe"}) {
+        FILE* f = std::fopen((std::string("/config/ultrahand/assets/notifications/") + n + ".rgba").c_str(), "rb");
+        if (!f) return false;
+        std::uint8_t p[4]{};
+        const bool ok = !std::fseek(f, (25 * 50 + 11) * 4, SEEK_SET) && std::fread(p, 1, 4, f) == 4;
+        std::fclose(f);
+        if (!ok || std::abs(p[0] - ((rgb >> 16) & 0xff)) > 2 || std::abs(p[1] - ((rgb >> 8) & 0xff)) > 2 || std::abs(p[2] - (rgb & 0xff)) > 2) return false;
+    }
+    return true;
+}
+void EscribirIconosAviso(int rgb) {
+    struct stat st{};
+    if (stat("/config/ultrahand", &st) != 0) return;  // sin Ultrahand no hace falta
+    mkdir("/config/ultrahand/assets", 0777);
+    mkdir("/config/ultrahand/assets/notifications", 0777);
+    static constexpr const char* nombres[4] = {"ams-usb", "ams-usb-connected", "ams-usb-disconnected", "ams-usb-safe"};
+    for (int m = 0; m < 4; ++m) {
+        const auto px = IconoAviso(rgb, m);
+        const std::string ruta = std::string("/config/ultrahand/assets/notifications/") + nombres[m] + ".rgba";
+        const std::string tmp = ruta + ".tmp";
+        FILE* f = std::fopen(tmp.c_str(), "wb");
+        if (!f) continue;
+        const bool ok = std::fwrite(px.data(), 1, px.size(), f) == px.size();
+        std::fclose(f);
+        if (ok) { std::remove(ruta.c_str()); std::rename(tmp.c_str(), ruta.c_str()); }
+        else std::remove(tmp.c_str());
+    }
+}
+}
+
+static void AnotarMarca(const NVGcolor& c) {
+    char hex[8];
+    std::snprintf(hex, sizeof(hex), "%02x%02x%02x", int(c.r * 255.f + .5f), int(c.g * 255.f + .5f), int(c.b * 255.f + .5f));
+    constexpr const char* ruta = "/config/nexusmanager/marca-color.txt";
+    char actual[16]{};
+    if (FILE* f = std::fopen(ruta, "rb")) { std::fgets(actual, sizeof(actual), f); std::fclose(f); }
+    const int rgb = int(std::strtol(hex, nullptr, 16));
+    if (!std::strncmp(actual, hex, 6) && !actual[6] && IconosAlDia(rgb)) return;
+    if (FILE* f = std::fopen(ruta, "wb")) { std::fputs(hex, f); std::fclose(f); }
+    EscribirIconosAviso(rgb);
+}
+
 void Precargar() {
     std::lock_guard lock(g_mutex);
     if (!g_cargada) {
@@ -145,6 +253,7 @@ void Precargar() {
         const auto f = ui::violet::Background(), t = ui::violet::Text();
         const auto clave = Clave(a, f, t);
         if (clave != g_clave) { g_clave = clave; Pintar(a, f, t); }
+        AnotarMarca(a);
     }
     ResolverApp();
 }
