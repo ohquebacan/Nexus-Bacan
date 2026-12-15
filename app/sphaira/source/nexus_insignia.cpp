@@ -24,19 +24,20 @@ std::uint32_t g_clave = 0;      // colores del tema con que se pintó
 // Color de la placa elegido aparte del tema: -1 = el del tema, -2 = sin leer.
 constexpr const char* kColor = "sdmc:/config/nexusmanager/insignia-color.txt";
 int g_color = -2;
-// Color del ícono de la app en el HOME: -3 el original, -1 el acento del tema,
-// 0xRRGGBB uno elegido; -4 = sin leer. Se resuelve en el hilo principal.
+// Color del ícono de la app en el HOME: -3 el original, -1 el acento del tema
+// (sin archivo), 0xRRGGBB uno elegido; -4 = sin leer. Se resuelve en el hilo principal.
 constexpr const char* kColorApp = "sdmc:/config/nexusmanager/icono-app-color.txt";
 int g_app = -4;
 bool g_app_on = false;
 std::uint32_t g_app_rgb = 0;
 int AppGuardado() {
     if (g_app != -4) return g_app;
-    g_app = -3;
+    g_app = -1;
     if (FILE* f = std::fopen(kColorApp, "r")) {
         char b[16]{}; char* fin{};
         if (std::fgets(b, sizeof(b), f)) {
-            if (!std::strncmp(b, "tema", 4)) g_app = -1;
+            if (!std::strncmp(b, "original", 8)) g_app = -3;
+            else if (!std::strncmp(b, "tema", 4)) g_app = -1;
             else { const unsigned long v = std::strtoul(b, &fin, 16); if (fin - b >= 6) g_app = int(v & 0xffffff); }
         }
         std::fclose(f);
@@ -299,9 +300,9 @@ int ColorApp() {
 }
 void ElegirColorApp(int v) {
     std::lock_guard lock(g_mutex);
-    if (v == -3) std::remove(kColorApp);
-    else if (FILE* f = std::fopen(kColorApp, "w")) {
-        if (v == -1) std::fputs("tema\n", f); else std::fprintf(f, "%06x\n", unsigned(v) & 0xffffff);
+    if (FILE* f = std::fopen(kColorApp, "w")) {
+        if (v == -3) std::fputs("original\n", f);
+        else if (v == -1) std::fputs("tema\n", f); else std::fprintf(f, "%06x\n", unsigned(v) & 0xffffff);
         std::fclose(f);
     }
     g_app = v;

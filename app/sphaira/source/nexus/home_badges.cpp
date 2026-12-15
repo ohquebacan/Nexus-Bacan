@@ -187,6 +187,11 @@ bool EsNexusBacan(const Game& game){
     constexpr std::string_view fin="nexusmanager/nexusmanager.nro";
     return r.size()>=fin.size() && r.compare(r.size()-fin.size(),fin.size(),fin)==0;
 }
+// Con la app abierta, la fila de inicio del HOME no recarga su propio ícono:
+// se deja una marca y nuestro Atmosphère (ns_mitm) le avisa al HOME cuando se cierra.
+void MarcarIconoParaElHome(u64 id){
+    if(FILE* f=std::fopen("sdmc:/atmosphere/usb_badges/refrescar-home.txt","w")){std::fprintf(f,"%016llx\n",static_cast<unsigned long long>(id));std::fclose(f);}
+}
 // Su ícono con la U en el color elegido; sin color elegido, el original.
 Result IconoApp(u64 id){
     Sd sd;R_TRY(sd.Open());
@@ -196,7 +201,7 @@ Result IconoApp(u64 id){
         for(unsigned v=0;v<2;++v){Path(path,sizeof(path),id,v);
             FsDirEntryType entry{};if(R_SUCCEEDED(sd.Entry(path,entry)))removed=true;
             R_TRY(sd.Remove(path));}
-        R_TRY(fsFsCommit(&sd.fs));if(removed)RefreshHome(id);return 0;
+        R_TRY(fsFsCommit(&sd.fs));if(removed){RefreshHome(id);MarcarIconoParaElHome(id);}return 0;
     }
     R_TRY(VerifyControl(id));
     const std::uint32_t estilo=0x5A000000u^rgb;
@@ -234,7 +239,7 @@ Result IconoApp(u64 id){
         }();
         if(R_FAILED(result) && !first_error)first_error=result;
     }
-    if(changed)RefreshHome(id);
+    if(changed){RefreshHome(id);MarcarIconoParaElHome(id);}
     return first_error;
 }
 }

@@ -40,7 +40,8 @@ inline void Body(NVGcontext* vg,const Vec4& r,const char* text,float desired=22)
         if(bounds[3]-bounds[1]<=r.h || font<=14)break;
         --font;
     }while(true);
-    nvgIntersectScissor(vg,r.x,r.y,r.w,r.h);
+    // Margen arriba: las tildes de las mayúsculas (É, Á) sobresalen de la caja del texto.
+    nvgIntersectScissor(vg,r.x,r.y-10,r.w,r.h+10);
     gfx::drawTextBox(vg,r.x,r.y,font,r.w,Text(),text);
     nvgRestore(vg);
 }

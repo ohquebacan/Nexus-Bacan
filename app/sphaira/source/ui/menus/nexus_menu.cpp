@@ -2928,7 +2928,7 @@ void Menu::Updates(){
         });
         g->Add<SidebarEntryCallback>(TR("Enviar un reporte a OQB"),[this]{EnviarReporteOqb();},false,TR("Si algo falla, nos llega directo"));
         g->Add<SidebarEntryCallback>(TR("Acerca de Nexus Bacán"),[]{
-            App::Push<OptionBox>(VersionBacan()+TR(", de OH! QUÉ BACÁN\n\nBasado en Nexus Manager ")+nexus::updates::Version+TR(" de TR4UNEXUS y en Sphaira (GPL). El código está publicado en github.com/ohquebacan/Nexus-Bacan.\n\nSe actualiza con OQB Updater: la app solo avisa cuando hay una versión nueva; no se descarga sola ni cambia tu firmware ni tus ajustes."),TR("Cerrar"),[](auto){});
+            App::Push<OptionBox>(VersionBacan()+TR(", de OH! QUÉ BACÁN\n\nBasado en Nexus Manager ")+nexus::updates::VersionBase+TR(" de TR4UNEXUS y en Sphaira (GPL). El código está publicado en github.com/ohquebacan/Nexus-Bacan.\n\nSe actualiza con OQB Updater: la app solo avisa cuando hay una versión nueva; no se descarga sola ni cambia tu firmware ni tus ajustes."),TR("Cerrar"),[](auto){});
         });
         App::Push(std::move(g));
     },false,TR("Cómo se usa, mover un juego, si algo no abre y versión"));

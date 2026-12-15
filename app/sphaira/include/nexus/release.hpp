@@ -10,6 +10,8 @@ inline constexpr char Version[]=APP_VERSION;
 // Standalone host tools and fixtures compile without the Switch build flags.
 inline constexpr char Version[]="0.2.43";
 #endif
+// Versión de Nexus Manager en la que se basa Nexus Bacán.
+inline constexpr char VersionBase[]="0.2.89";
 inline constexpr char Repository[]="https://github.com/TechRepairs4U/Nexus-Manager";
 // Nexus Bacán: archivo chico con la última versión publicada ({"version":"1.7.0"}).
 inline constexpr char AvisoBacanUrl[]="https://raw.githubusercontent.com/ohquebacan/OQB-HATS-PACK/main/nexus-bacan-version.json";
