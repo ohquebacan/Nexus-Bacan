@@ -23,6 +23,7 @@
 #include "ns_am_mitm_service.hpp"
 #include "ns_web_mitm_service.hpp"
 #include "ncm_launch_trace_client.hpp"
+#include "ns_icono_app.hpp"
 
 namespace ams::mitm::ns {
 
@@ -99,6 +100,8 @@ namespace ams::mitm::ns {
             AMS_UNUSED(ns_am2_result);
             R_ABORT_UNLESS((g_server_manager.RegisterMitmServer<NsWebMitmService>(PortIndex_NsWeb, NsWebMitmServiceName)));
         }
+
+        IniciarIconoApp();
 
         /* Loop forever, servicing our services. */
         g_server_manager.LoopProcess();
