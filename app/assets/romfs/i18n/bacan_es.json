@@ -1,4 +1,5 @@
 {
+ "The backup does not match this game's current USB registration. Use Repair USB games to check the drive.": "El respaldo no coincide con el registro actual de este juego en el USB. Usa «Reparar juegos USB» para revisar el disco.",
  "Game data is incomplete, has an unexpected size, or differs from the bytes expected for this operation. Check the install details for the affected file.": "Los datos del juego están incompletos, tienen un tamaño inesperado o no coinciden con lo esperado. Revisa los detalles de la instalación del archivo afectado.",
  "The game content header failed its signature check.": "La cabecera del contenido del juego no pasó la comprobación de firma.",
  "Forget this PC? It will need a new pairing code to reconnect.": "¿Olvidar esta PC? Necesitará un código de emparejamiento nuevo para volver a conectarse.",

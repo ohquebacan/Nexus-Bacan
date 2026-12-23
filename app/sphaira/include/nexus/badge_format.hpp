@@ -25,6 +25,23 @@ inline bool Valid(const Header& h,std::uint64_t id,std::size_t file_size) {
         h.jpeg_size>=4 && h.jpeg_size<=MaxJpeg && file_size==sizeof(Header)+h.jpeg_size &&
         (h.dimension==256 || h.dimension==174) && h.flags>=1 && h.flags<=3;
 }
+// Copia del nombre (NACP) e ícono de un juego del USB, para seguir mostrándolo
+// en el HOME cuando su disco no está. Va detrás de esta cabecera, tal como la
+// entregó el sistema: NacpSize bytes de NACP y el ícono.
+constexpr char ControlDirectory[]="/atmosphere/usb_names";
+struct ControlHeader {
+    char magic[8];
+    std::uint32_t version, header_size;
+    std::uint64_t title;
+    std::uint32_t size, variant, flags[2];
+    std::uint8_t hash[32];
+};
+static_assert(sizeof(ControlHeader)==72);
+inline bool ValidControl(const ControlHeader& h,std::uint64_t id,std::uint32_t variant,std::size_t file_size) {
+    return std::memcmp(h.magic,"NXUCTL1",8)==0 && h.version==1 && h.header_size==sizeof(ControlHeader) &&
+        Title(id) && h.title==id && h.variant==variant && h.size>=NacpSize+4 && h.size<=NacpSize+MaxJpeg &&
+        file_size==sizeof(ControlHeader)+h.size;
+}
 // Strict baseline JPEG header: bounded segment traversal, dimensions before SOS.
 // Full pixel decoding is performed by the app, never on HOME's IPC thread.
 inline bool Jpeg(const std::uint8_t* p,std::size_t n,std::uint32_t dimension) {

@@ -1068,7 +1068,7 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
         for(s32 r=0;r<count;++r) {
             if(only_application && records[r].application_id!=only_application)continue;
             Game g;g.id=records[r].application_id;
-            bool badge_known=R_SUCCEEDED(available[2]),usb_program=false;
+            bool badge_known=R_SUCCEEDED(available[2]),usb_program=false,programa_en_ruta=false;
             char name[32];snprintf(name,sizeof(name),"%016lX",g.id);g.name=name;
             std::vector<ncm::ContentStorageRecord> metas;
             if(R_SUCCEEDED(ns::GetApplicationRecords(g.id,metas))) {
@@ -1100,13 +1100,15 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
                     // En Nexus el USB usa la misma lista de juegos que la SD: un juego del USB
                     // está «registrado en la SD» sin sus archivos ahí. Por eso no basta con mirar
                     // un lugar: está bien si tiene una copia completa en alguno.
-                    bool registrado=false,completo=false,incierto=false,ruta_vista=false,todo_en_ruta=true;
+                    bool registrado=false,completo=false,incierto=false,ruta_vista=false,todo_en_ruta=true,algo_presente=false;
                     u64 faltan_bytes=0;std::uint32_t faltan_n=0;
                     for(size_t t=0;t<3;++t) {
                         if(R_FAILED(available[t]))continue;
                         Meta meta; if(R_FAILED(LoadMeta(stores[t]->db,record.key,meta,true))){if(t==2)badge_known=false;continue;}
                         if(meta.infos.empty())continue;
                         registrado=true;
+                        for(const auto& info:meta.infos)if(info.content_type==NcmContentType_Program){
+                            nexus::recovery::Id id{};std::memcpy(id.data(),&info.content_id,16);if(rutas_usb.content.count(id))programa_en_ruta=true;}
                         if(t==0 && !ruta_vista){
                             ruta_vista=true;
                             for(const auto& info:meta.infos){
@@ -1121,7 +1123,7 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
                             u64 size{};ncmContentInfoSizeToU64(&info,&size);
                             bool programa=false;
                             const int estado=presente(t,info,size,programa);
-                            if(estado==1){presentes.emplace_back(&info,size);if(programa)programa_usb=true;continue;}
+                            if(estado==1){presentes.emplace_back(&info,size);if(info.content_type!=NcmContentType_Meta)algo_presente=true;if(programa)programa_usb=true;continue;}
                             // El archivo «Meta» suele no instalarse (accesos directos, algunos
                             // instaladores) y el juego abre igual: no cuenta como faltante.
                             if(info.content_type==NcmContentType_Meta)continue;
@@ -1165,14 +1167,21 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
                        completo_en[0] && !completo_en[2] && !incierto){sueltos_bytes+=bytes_en_sd;++sueltos_n;}
                     if(!registrado || completo || incierto)continue;
                     // Va al USB según la tabla de ubicaciones y el USB no está: no falta, está desconectado.
-                    if(ruta_vista && todo_en_ruta && !usb_ok){g.usb_sin_conectar=true;continue;}
+                    // Con un USB puesto y ni un archivo del juego en él: es de otro USB, no está dañado.
+                    if(ruta_vista && todo_en_ruta && (!usb_ok || !algo_presente)){g.usb_sin_conectar=true;g.otro_usb=usb_ok;continue;}
                     g.faltan+=faltan_n?faltan_n:1;g.bytes_faltan+=faltan_bytes;
                 }
                 if(base_solo_usb && usb_ok){g.sueltos_sd=sueltos_bytes;g.sueltos_sd_n=sueltos_n;}
+                if(g.usb_forwarder && usb_ok){
+                    nexus::Client c;nexus::Info physical{};
+                    if(R_SUCCEEDED(c.Check(usb.generation)) && c.Stat(usb.generation,g.forwarder_usb_path,physical)==MAKERESULT(140,205))g.otro_usb=true;
+                }
                 g.location_checked=true;
                 if(g.usb_forwarder)g.badge_state=2;
                 else if(usb_program)g.badge_state=1;
-                else if(badge_known && R_SUCCEEDED(CheckStorage(usb)))g.badge_state=0;
+                // Con otro USB puesto el juego no aparece, pero sigue siendo del USB según la
+                // tabla de ubicaciones: no se toca su marca ni su nombre en el HOME.
+                else if(badge_known && !programa_en_ruta && R_SUCCEEDED(CheckStorage(usb)))g.badge_state=0;
             }
             // Cosmetic cache only. Failure must not fail the library scan or
             // change game content. Other installers are picked up by this scan.

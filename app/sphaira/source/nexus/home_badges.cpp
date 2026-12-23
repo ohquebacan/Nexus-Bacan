@@ -87,26 +87,33 @@ bool CustomIcon(Sd& sd,u64 id,unsigned variant,std::vector<u8>& out){
     return ok;
 }
 void Path(char* out,size_t size,u64 id,unsigned variant){snprintf(out,size,"%s/%016llx-%u.ubg",nexus_badge::Directory,static_cast<unsigned long long>(id),variant);}
-Result Original(u64 id,unsigned variant,NsApplicationControlData& data,u32& actual){
+// «solo_almacenamiento»: se lee del juego mismo, sin conformarse con la copia de la consola.
+Result Original(u64 id,unsigned variant,NsApplicationControlData& data,u32& actual,bool solo_almacenamiento=false,u32* flags=nullptr){
     actual=0;
     if(hosversionAtLeast(21,0,0)){
         Service s{};R_TRY(nsGetReadOnlyApplicationControlDataInterface(&s));
-        struct {u8 source,flag,pad[6];u64 id;} in{1,static_cast<u8>(variant),{},id};
+        struct {u8 source,flag,pad[6];u64 id;} in{static_cast<u8>(solo_almacenamiento?NsApplicationControlSource_StorageOnly:NsApplicationControlSource_Storage),static_cast<u8>(variant),{},id};
         struct {u32 flags[2],size;} out{};
         const auto rc=serviceDispatchInOut(&s,19,in,out,
             .buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_Out},.buffers={{&data,sizeof(data)}});
-        serviceClose(&s);if(R_SUCCEEDED(rc)){actual=out.size;return 0;}
+        serviceClose(&s);if(R_SUCCEEDED(rc)){actual=out.size;if(flags){flags[0]=out.flags[0];flags[1]=out.flags[1];}return 0;}
         // Fail closed for modern requests. Do not use an unrelated language/
         // resolution variant or change any application control cache.
         return rc;
     }
     R_UNLESS(variant==0,Invalid);u64 size{};
-    R_TRY(nsGetApplicationControlData(NsApplicationControlSource_Storage,id,&data,sizeof(data),&size));
+    R_TRY(nsGetApplicationControlData(solo_almacenamiento?NsApplicationControlSource_StorageOnly:NsApplicationControlSource_Storage,id,&data,sizeof(data),&size));
     R_UNLESS(size<=UINT32_MAX,Invalid);actual=size;R_SUCCEED();
 }
 // Best-effort native notification, only after a cache change. Some HOME
 // versions keep an additional in-memory image until the next normal refresh.
 void RefreshHome(u64 id){
+    // Si el juego no se puede leer ahora (está en otro USB, archivado), su nombre
+    // e ícono solo viven en la copia de la consola: borrarla lo deja en blanco.
+    {
+        auto data=std::make_unique<NsApplicationControlData>();u32 actual{};
+        if(R_FAILED(Original(id,0,*data,actual,true)) || actual<nexus_badge::NacpSize){BadgeLog("home-refresh-skipped",0,id);return;}
+    }
     const auto invalidar=[id]{
         Service service{};if(R_SUCCEEDED(nsGetApplicationManagerInterface(&service))){
             (void)serviceDispatchIn(&service,404,id);serviceClose(&service);
@@ -147,6 +154,57 @@ Result VerifyControl(u64 id){
     }
     return 0;
 }
+}
+namespace {
+void RutaCopia(char* out,size_t size,u64 id,unsigned variant){snprintf(out,size,"%s/%016llx-%u.ctl",nexus_badge::ControlDirectory,static_cast<unsigned long long>(id),variant);}
+// Guarda en la SD el nombre y el ícono de un juego del USB. Nexus (ns_mitm) se
+// los da al HOME cuando el disco no está. Solo escribe si cambió.
+Result GuardarCopia(Sd& sd,u64 id){
+    const NativePath directory(nexus_badge::ControlDirectory);(void)fsFsCreateDirectory(&sd.fs,directory.value);
+    auto data=std::make_unique<NsApplicationControlData>();
+    for(unsigned variant=0;variant<(hosversionAtLeast(21,0,0)?2u:1u);++variant){
+        nexus_badge::ControlHeader h{};u32 actual{};
+        R_TRY(Original(id,variant,*data,actual,false,h.flags));
+        R_UNLESS(nexus_badge::Fits(actual,sizeof(*data),4) && actual<=nexus_badge::NacpSize+nexus_badge::MaxJpeg,Invalid);
+        memcpy(h.magic,"NXUCTL1",8);h.version=1;h.header_size=sizeof(h);h.title=id;h.size=actual;h.variant=variant;
+        sha256CalculateHash(h.hash,data.get(),actual);
+        char path[96];RutaCopia(path,sizeof(path),id,variant);
+        FsFile old{};
+        if(R_SUCCEEDED(sd.ReadOpen(path,old))){
+            nexus_badge::ControlHeader previous{};u64 got{};s64 file_size{};
+            const bool same=R_SUCCEEDED(fsFileGetSize(&old,&file_size)) && file_size>=0 &&
+                R_SUCCEEDED(fsFileRead(&old,0,&previous,sizeof(previous),FsReadOption_None,&got)) && got==sizeof(previous) &&
+                static_cast<size_t>(file_size)==sizeof(h)+actual && !memcmp(&previous,&h,sizeof(h));
+            fsFileClose(&old);if(same)continue;
+        }
+        std::vector<u8> bytes(sizeof(h)+actual);memcpy(bytes.data(),&h,sizeof(h));memcpy(bytes.data()+sizeof(h),data.get(),actual);
+        R_TRY(sd.Publish(path,bytes));BadgeLog(variant?"home-name-saved-174":"home-name-saved",0,id);
+    }
+    return 0;
+}
+void BorrarCopia(Sd& sd,u64 id){
+    char path[96];for(unsigned v=0;v<2;++v){RutaCopia(path,sizeof(path),id,v);(void)sd.Remove(path);}
+}
+}
+bool IconoGuardado(u64 id,std::vector<u8>& jpeg){
+    jpeg.clear();if(!nexus_badge::Title(id))return false;
+    Sd sd;if(R_FAILED(sd.Open()))return false;
+    const auto leer=[&](const char* path,auto& cabecera,size_t salto,const auto& tam)->bool{
+        FsFile f{};if(R_FAILED(sd.ReadOpen(path,f)))return false;
+        ON_SCOPE_EXIT(fsFileClose(&f));
+        s64 total{};u64 got{};
+        if(R_FAILED(fsFileGetSize(&f,&total))||total<=0||R_FAILED(fsFileRead(&f,0,&cabecera,sizeof(cabecera),FsReadOption_None,&got))||got!=sizeof(cabecera))return false;
+        const size_t n=tam(static_cast<size_t>(total));if(!n)return false;
+        jpeg.resize(n);
+        if(R_FAILED(fsFileRead(&f,sizeof(cabecera)+salto,jpeg.data(),n,FsReadOption_None,&got))||got!=n){jpeg.clear();return false;}
+        return true;
+    };
+    char path[96];
+    // La copia del original; si no hay, la que ya se dibujó para el HOME (lleva la insignia).
+    nexus_badge::ControlHeader c{};RutaCopia(path,sizeof(path),id,0);
+    if(leer(path,c,nexus_badge::NacpSize,[&](size_t t)->size_t{return nexus_badge::ValidControl(c,id,0,t)?c.size-nexus_badge::NacpSize:0;}))return true;
+    nexus_badge::Header h{};Path(path,sizeof(path),id,0);
+    return leer(path,h,0,[&](size_t t)->size_t{return nexus_badge::Valid(h,id,t)?h.jpeg_size:0;});
 }
 Result EnableHomeBadges(bool enable){
     Sd sd;R_TRY(sd.Open());constexpr char path[]="/atmosphere/usb_badges/disabled";
@@ -255,6 +313,8 @@ Result UpdateHomeBadge(const Game& game){
     // control data into an apparent successful HOME refresh.
     if(game.badge_state>0)R_TRY(VerifyControl(game.id));
     Sd sd;R_TRY(sd.Open());
+    if(game.badge_state==1){if(const auto rc=GuardarCopia(sd,game.id);R_FAILED(rc))BadgeLog("home-name-save",rc,game.id);}
+    else if(game.badge_state==0)BorrarCopia(sd,game.id);
     FsDirEntryType type{};
     if(R_SUCCEEDED(sd.Entry("/atmosphere/usb_badges/disabled",type)))return 0;
     char path[96];
@@ -332,8 +392,7 @@ void AvisarAlHome(){
             if(std::sscanf(e->d_name,"%16llx-%u.ubg",&id,&v)==2 && v==0)ids.push_back(id);
         }
         closedir(d);
-        // Solo juegos con sus datos legibles: el 404 en un juego archivado le borra nombre e ícono.
-        for(const auto id:ids)if(R_SUCCEEDED(VerifyControl(id)))RefreshHome(id);
+        for(const auto id:ids)if(R_SUCCEEDED(VerifyControl(id)))RefreshHome(id);   // salta los que no se pueden leer ahora
     }
 }
 // Repinta la insignia de los juegos que ya la tienen (los que hay en

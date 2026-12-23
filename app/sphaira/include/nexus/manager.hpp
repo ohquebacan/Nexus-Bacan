@@ -26,6 +26,10 @@ struct Game {
     std::uint64_t bytes_faltan{};
     // El juego va al USB (según la tabla de ubicaciones) pero el USB no está conectado.
     bool usb_sin_conectar{};
+    // Hay un USB conectado, pero no es donde está este juego (o su port).
+    bool otro_usb{};
+    // Un acceso a un port del USB está instalado en la consola: cuenta el port, no el acceso.
+    bool EnOtroUsb() const{return otro_usb&&(usb_forwarder||(!bytes[0]&&!bytes[1]));}
     // Bytes de copias a medias en cada lugar (SD, consola, USB): restos de un movimiento cancelado.
     std::array<u64,3> restos{};
     // El juego base está solo en el USB, pero su actualización o DLC quedó completo

@@ -455,8 +455,8 @@ Result ImportUsbLibrary(ui::ProgressBox* p,const UsbImportScan& scan,UsbImportRe
     else if(R_FAILED(final))out.detail=out.rolled_back?"Import stopped; the current game's original registration was restored. Earlier completed imports are kept. Fully restart the Switch."_nx:"Import stopped. Review the report before trying again."_nx;
     else if(plan.summary.blocked_games)out.detail=std::string(out.imported?"Repair completed for the repairable game families. "_nx:"No game families were repaired. "_nx)+
         std::to_string(plan.summary.blocked_games)+" game families were blocked and left unchanged. Review their missing-content, permission or registration checks before retrying. "_nx+
-        (out.restart?"Fully restart the Switch before playing."_nx:"No registration changes were made."_nx);
-    else out.detail="Import finished. Existing USB files were reused. "_nx+std::string(out.restart?"Fully restart the Switch before playing."_nx:"No registration changes were needed."_nx);
+        (out.restart?"The games are ready to play."_nx:"No registration changes were made."_nx);
+    else out.detail="Import finished. Existing USB files were reused. "_nx+std::string(out.restart?"The games are ready to play."_nx:"No registration changes were needed."_nx);
     if(!failure_context.empty())out.detail+="\n\n"+failure_context;
     else if(R_FAILED(final))out.detail=core::FailureDetail(d.step,final,out.detail);
     out.result=final;SaveReport(d,out);return final;

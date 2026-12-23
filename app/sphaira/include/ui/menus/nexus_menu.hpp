@@ -46,6 +46,7 @@ private:
     // Nexus Bacán: revisión automática de dónde está cada juego (en segundo plano).
     Thread det_thread{};
     bool det_running{};
+    bool det_completo{};   // ya se sabe dónde está cada juego de la lista
     std::atomic_bool det_stop{};
     Mutex det_mutex{};
     std::vector<nexusapp::Game> det_out;
@@ -131,6 +132,8 @@ private:
     std::set<u64> dp_juegos,dp_juegos_out;
     bool dp_juegos_archivo{};
     size_t DpJugables() const;
+    // Los que no están en el USB conectado: su archivo quedó en otro.
+    std::vector<u64> dp_ids_hilo;std::set<u64> dp_fuera,dp_fuera_out;
     void GuardarJuegosDp(const std::set<u64>& nuevos,const std::string& tipo={},const std::map<u64,std::string>& nombres={});
     // «NSP» o «XCI» de cada juego sin instalar (para la etiqueta de Tus juegos).
     std::map<u64,std::string> dp_tipo;

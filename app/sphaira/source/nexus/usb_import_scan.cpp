@@ -497,7 +497,11 @@ Result ReconcileFamilyMembers(Session& s){
         R_TRY(s.Check());std::vector<u8> raw;R_TRY(s.Raw(key,raw));bytes+=raw.size();
         if(bytes>MaxStoredMeta){s.scan.detail="The existing family metadata exceeds the safe reconciliation limit. No registrations were changed."_nx;return nexus::Invalid;}
         u64 application{};
-        if(!InstalledIdentity(key,raw,application)){s.scan.detail="Existing content metadata could not be associated safely with its game family. No registrations were changed; check the existing installation before retrying."_nx;return nexus::Invalid;}
+        const bool identified=InstalledIdentity(key,raw,application);
+        // Nexus Bacán: la actualización o el DLC de un port (05...) no es de ningún
+        // juego de este USB. Se salta; un registro dañado sigue deteniendo la revisión.
+        if(!identified&&core::PortId(application)&&!families.contains(application))continue;
+        if(!identified){nexus::Log("usb-scan-unknown-record",nexus::Invalid,key.id);s.scan.detail="Existing content metadata could not be associated safely with its game family. No registrations were changed; check the existing installation before retrying."_nx;return nexus::Invalid;}
         if(families.contains(application))R_TRY(append(key,NcmStorageId_SdCard,application,&raw));
     }
     // An update/DLC without a positively identified base cannot constitute a

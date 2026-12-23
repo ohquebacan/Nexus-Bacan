@@ -28,7 +28,7 @@ constexpr Result Fault=123,Result_TransferCancelled=456;
 #define JOIN(a,b) JOIN2(a,b)
 struct Scope{std::function<void()> f;~Scope(){f();}};
 #define ON_SCOPE_EXIT(...) Scope JOIN(scope_,__LINE__){[&]{__VA_ARGS__;}}
-namespace nexus {constexpr Result Invalid=0x1759,Unavailable=23;struct Entry{std::string name;bool directory{};u64 size{};};}
+namespace nexus {constexpr Result Invalid=0x1759,Unavailable=23;struct Entry{std::string name;bool directory{};u64 size{};};inline void Log(const char*,Result,u64){}}
 enum NcmStorageId{NcmStorageId_BuiltInUser=4,NcmStorageId_SdCard=5};
 constexpr u8 NcmContentMetaType_Application=0x80,NcmContentMetaType_Patch=0x81,NcmContentMetaType_AddOnContent=0x82,NcmContentMetaType_DataPatch=0x84,NcmContentInstallType_Full=0;
 constexpr u8 NcmContentType_Meta=0,NcmContentType_Program=1,NcmContentType_Data=2,NcmContentType_Control=3,NcmContentType_HtmlDocument=4,NcmContentType_LegalInformation=5,NcmContentType_DeltaFragment=6;
@@ -298,6 +298,12 @@ int Main(){
     // Filtering the unrelated app cannot conceal a real absent retail sibling.
     Reset();row=Row();unrelated=InstalledOnly(row,0x05004e584d470000ULL,0x05004e584d470000ULL,NcmContentMetaType_Application);Registered(unrelated);auto absent=InstalledOnly(row,AppId+0x800,AppId,NcmContentMetaType_Patch);Registered(absent);RetailUsb(row);
     {const auto before=StateSnapshot();REQUIRE(ScanUsbImports(nullptr,scan,7,nullptr,false)==0&&scan.complete);const auto summary=SummarizeUsbLibrary(scan);REQUIRE(summary.blocked_games==1&&summary.selected_items==0&&summary.repairable_games==0);REQUIRE(StateSnapshot()==before);}
+    // Nexus Bacán: la actualización o el DLC de un port instalado en la consola no detiene la revisión.
+    for(const u8 type:{u8(NcmContentMetaType_Patch),u8(NcmContentMetaType_AddOnContent)}){
+        Reset();row=Row();auto port=InstalledOnly(row,0x05004e584d470800ULL,0x05004e584d470000ULL,type);Registered(port);RetailUsb(row);
+        const auto before=StateSnapshot();REQUIRE(ScanUsbImports(nullptr,scan,7,nullptr,false)==0&&scan.complete&&scan.titles.size()==1);
+        REQUIRE(SummarizeUsbLibrary(scan).repairable_games==1);REQUIRE(StateSnapshot()==before);
+    }
     // A malformed in-scope orphan still stops association safely, rather than
     // being ignored along with unrelated Applications.
     Reset();row=Row();auto malformed=InstalledOnly(row,AppId+0x800,AppId,NcmContentMetaType_Patch);Registered(malformed);world.apps.clear();world.home.clear();world.metadata[{5,MetaKey(malformed.record.key)}]=Bytes(sizeof(NcmContentMetaHeader));RetailUsb(row);

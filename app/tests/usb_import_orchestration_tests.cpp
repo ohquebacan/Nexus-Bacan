@@ -305,6 +305,6 @@ int main(){
     Reset();family=Family();family.titles[2].status=UsbImportStatus::TicketMissing;family.titles.push_back(Title(200));
     REQUIRE(Run(family,out)==0);REQUIRE(out.imported==1&&out.skipped==3&&world.verified==std::vector<u64>{Identity(200)}&&world.published==world.verified);
     REQUIRE(Mentions(out,"Repair completed for the repairable game families.")&&Mentions(out,"1 game families were blocked and left unchanged."));
-    REQUIRE(!Mentions(out,"No game families were repaired.")&&Mentions(out,"Fully restart the Switch before playing."));
+    REQUIRE(!Mentions(out,"No game families were repaired.")&&Mentions(out,"The games are ready to play."));
     std::cout<<"USB import orchestration: "<<cases<<" cases, "<<assertions<<" assertions passed\n";
 }

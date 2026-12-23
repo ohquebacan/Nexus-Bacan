@@ -47,7 +47,10 @@ with tempfile.TemporaryDirectory(prefix='nexus-usb-repair-') as directory:
     # No production source or device state is changed by this control.
     scoped_filter = 'if(key.type==NcmContentMetaType_Application&&!core::UserId(key.id))continue;'
     assert fixture.count(scoped_filter) == 1
-    legacy = fixture.replace(scoped_filter, '')
+    # The bounded port-child skip would hide the old failure too.
+    port_filter = 'if(!identified&&core::PortId(application)&&!families.contains(application))continue;'
+    assert fixture.count(port_filter) == 1
+    legacy = fixture.replace(scoped_filter, '').replace(port_filter, '')
     legacy = legacy.replace('int main(){return sphaira::nexusapp::Main();}', r'''int main(){
         using namespace sphaira::nexusapp;
         for(const u64 id:{0x05004e584d470000ULL,0x05005553424c0000ULL}){
