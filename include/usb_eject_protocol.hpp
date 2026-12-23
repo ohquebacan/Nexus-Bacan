@@ -6,7 +6,7 @@
 #include <cstring>
 namespace nexus_eject {
     constexpr uint64_t Magic=0x314A45465355584EULL; // NXUSFEJ1, versioned binary request
-    enum : uint32_t { Eject=1, Resume=2 };
+    enum : uint32_t { Eject=1, Resume=2, Hold=3 }; // Hold: expulsar y no volver a montar solo
     struct Request { uint64_t magic{}, boot{}, sample_ms{}, generation{}, nonce{}; uint32_t action{}, reserved{}; };
     static_assert(sizeof(Request)==48);
     struct Snapshot {
@@ -16,7 +16,7 @@ namespace nexus_eject {
     inline bool Valid(const Request&r,uint64_t boot,uint64_t now) {
         return r.magic==Magic && r.boot==boot && boot && r.nonce && !r.reserved
             && r.sample_ms<=now && now-r.sample_ms<=6000
-            && (r.action==Eject || r.action==Resume);
+            && (r.action==Eject || r.action==Resume || r.action==Hold);
     }
     // A fixed complete record avoids duplicate/missing-field ambiguity. The
     // final newline is required; truncated or trailing data is not accepted.

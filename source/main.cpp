@@ -39,9 +39,10 @@ std::string Recortar(const char *s) {
 }
 
 std::string g_disco;  // «vendor product» del último USB visto
+bool g_retenido;      // «Dejar expulsado» activo (Nexus Bacán 1.8.0 en adelante)
 
 int Consultar(Status &st, Space &sp, std::string &estado, std::string &formato) {
-    st = {}; sp = {}; estado.clear(); formato.clear();
+    st = {}; sp = {}; estado.clear(); formato.clear(); g_retenido = false;
     std::string vendor, product;
     FILE *f = std::fopen(EstadoUsb, "rb");
     if (!f) return 0;
@@ -63,6 +64,7 @@ int Consultar(Status &st, Space &sp, std::string &estado, std::string &formato) 
         else if (k == "total_space") sp.total = n;
         else if (k == "state") estado = v;
         else if (k == "filesystem") formato = v;
+        else if (k == "eject_held") g_retenido = n != 0;
         else if (k == "vendor") vendor = Recortar(v);
         else if (k == "product") product = Recortar(v);
     }
@@ -340,7 +342,7 @@ private:
 };
 
 // Botón con ícono, fondo redondeado y borde del color de la marca al elegirlo.
-enum class Icono { Expulsar, Conectar };
+enum class Icono { Expulsar, Retener, Conectar };
 class Boton : public tsl::elm::ListItem {
     Icono m_icono;
 public:
@@ -354,6 +356,11 @@ public:
         if (m_icono == Icono::Expulsar) {
             for (s32 i = 0; i < 9; ++i) r->drawRect(ix + 9 - i, iy - 10 + i, 2 * i + 2, 1, a(c));
             r->drawRect(ix, iy + 2, 20, 4, a(c));
+        } else if (m_icono == Icono::Retener) {
+            // Expulsar con el símbolo de pausa: se queda así.
+            for (s32 i = 0; i < 9; ++i) r->drawRect(ix + 9 - i, iy - 10 + i, 2 * i + 2, 1, a(c));
+            r->drawRect(ix + 3, iy + 2, 5, 9, a(c));
+            r->drawRect(ix + 12, iy + 2, 5, 9, a(c));
         } else {
             r->drawRect(ix + 3, iy - 5, 14, 9, a(c));
             r->drawRect(ix + 6, iy - 11, 2, 6, a(c));
@@ -394,20 +401,24 @@ private:
 };
 
 constexpr const char *NotaNormal = "Cierra el juego antes de expulsar.\nPara usarlo otra vez: «Volver a conectar»\no sácalo y vuelve a ponerlo.";
+constexpr const char *NotaRetenido = "Nexus no usa el USB hasta que toques\n«Volver a conectar» o reinicies la consola.\nSirve para dejárselo a otra app.";
 
 
 class Panel : public tsl::Gui {
     TarjetaUsb *m_tarjeta{};
-    Boton *m_expulsar{}, *m_volver{};
+    Boton *m_expulsar{}, *m_retener{}, *m_volver{};
     // El estado reemplaza el nombre de la fila en vez de ir a la derecha:
     // «Expulsar con seguridad» + «Ya puedes sacarlo» no caben juntos y se enciman.
-    std::string m_txt_exp{"Expulsar con seguridad"}, m_txt_vol{"Volver a conectar el USB"};
+    std::string m_txt_exp{"Expulsar con seguridad"}, m_txt_ret{"Dejar expulsado"}, m_txt_vol{"Volver a conectar el USB"};
     static void Poner(tsl::elm::ListItem *item, std::string &actual, const char *t, const char *normal) {
         const std::string nuevo = *t ? t : normal;
         if (nuevo == actual) return;  // setText reinicia el desplazamiento: solo si cambia
         actual = nuevo; item->setText(nuevo); item->setValue("");
     }
     void Exp(const char *t) { Poner(m_expulsar, m_txt_exp, t, "Expulsar con seguridad"); }
+    void Ret(const char *t) { Poner(m_retener, m_txt_ret, t, "Dejar expulsado"); }
+    // La respuesta se muestra en el botón que se tocó.
+    void Resp(const char *t) { if (m_accion == nexus_eject::Hold) Ret(t); else Exp(t); }
     void Vol(const char *t) { Poner(m_volver, m_txt_vol, t, "Volver a conectar el USB"); }
     Nota *m_nota{};
     Status m_st{}; Space m_sp{};
@@ -428,11 +439,28 @@ public:
             m_nota->setText(NotaNormal);
             // Con el overlay abierto Nexus no termina de expulsar: se pide y se cierra el
             // overlay; la notificación de Nexus avisa cuando ya se puede sacar.
-            if (PedirExpulsion(nexus_eject::Eject, m_st.generation, m_nonce)) { m_accion = nexus_eject::Eject; m_desde = AhoraMs(); m_ocultar = true; Exp("Expulsando…"); }
+            if (PedirExpulsion(nexus_eject::Eject, m_st.generation, m_nonce)) { m_accion = nexus_eject::Eject; m_desde = AhoraMs(); m_ocultar = true; Ret(""); Exp("Expulsando…"); }
             else Exp("No se pudo pedir");
             return true;
         });
         list->addItem(m_expulsar);
+        // Igual que expulsar, pero Nexus no lo vuelve a tomar solo: para que otra
+        // app (un emulador, por ejemplo) pueda usar el USB.
+        m_retener = new Boton("Dejar expulsado", Icono::Retener);
+        m_retener->setClickListener([this](u64 keys) {
+            if (!(keys & HidNpadButton_A)) return false;
+            if (!m_activo) { Ret("Desactivado"); return true; }
+            if (g_retenido) { Ret("Ya está así"); m_nota->setText(NotaRetenido); return true; }
+            const bool montado = m_st.mounted && m_st.ready;
+            nexus_eject::Snapshot ej{};
+            // Si ya estaba expulsado solo se pide que no vuelva solo.
+            if (!montado && !(LeerEstadoExpulsion(ej) && ej.phase == 3)) { Ret("No hay USB"); return true; }
+            m_nota->setText(NotaRetenido);
+            if (PedirExpulsion(nexus_eject::Hold, montado ? m_st.generation : ej.generation, m_nonce)) { m_accion = nexus_eject::Hold; m_desde = AhoraMs(); m_ocultar = montado; Exp(""); Ret("Expulsando…"); }
+            else Ret("No se pudo pedir");
+            return true;
+        });
+        list->addItem(m_retener);
         // Monta otra vez un USB expulsado sin sacarlo (útil en el dock).
         m_volver = new Boton("Volver a conectar el USB", Icono::Conectar);
         m_volver->setClickListener([this](u64 keys) {
@@ -480,7 +508,7 @@ public:
             if (!m_avisado) { m_nota->setText(NotaDesactivado); m_avisado = true; }
             return;
         }
-        if (m_avisado) { m_nota->setText(NotaNormal); m_avisado = false; Exp(""); Vol(""); }
+        if (m_avisado) { m_nota->setText(NotaNormal); m_avisado = false; Exp(""); Ret(""); Vol(""); }
         std::string estado, formato;
         if (m_listo && ahora - m_listo < 20000) {}
         else if (!Consultar(m_st, m_sp, estado, formato)) {
@@ -496,22 +524,22 @@ public:
             const bool expulsado = LeerEstadoExpulsion(ej) && ej.phase == 3 && !ej.ready;
             m_tarjeta->estado = expulsado ? "Expulsado" : estado == "waiting_for_device" ? "Sin conectar" : "Revisando…";
             m_tarjeta->tono = expulsado ? Ambar : Tenue; m_tarjeta->total = 0;
-            m_tarjeta->pista(expulsado ? "Ya puedes sacarlo." : estado == "waiting_for_device" ? "Conéctalo para ver su espacio." : "Un momento…");
+            m_tarjeta->pista(expulsado ? (g_retenido ? "Se queda así." : "Ya puedes sacarlo.") : estado == "waiting_for_device" ? "Conéctalo para ver su espacio." : "Un momento…");
         }
         // Respuesta al pedido de expulsar: se ve aquí mismo, sin cerrar el overlay.
         if (m_nonce) {
             nexus_eject::Snapshot ej{};
             if (LeerEstadoExpulsion(ej) && ej.ack == m_nonce) {
-                if (ej.ack_result) { Exp("En uso"); m_nota->setText(MotivoEnUso(m_nonce)); m_nonce = 0; m_ocultar = false; }
-                else if (ej.phase == 4) { Exp("No se pudo"); m_nota->setText("No se pudo expulsar: el USB sigue\nconectado. Vuelve a intentar."); m_nonce = 0; }
+                if (ej.ack_result) { Resp("En uso"); m_nota->setText(MotivoEnUso(m_nonce)); m_nonce = 0; m_ocultar = false; }
+                else if (ej.phase == 4) { Resp("No se pudo"); m_nota->setText("No se pudo expulsar: el USB sigue\nconectado. Vuelve a intentar."); m_nonce = 0; }
                 else if (ej.phase == 3 && !ej.ready) {
-                    Exp("Ya puedes sacarlo");
+                    Resp(m_accion == nexus_eject::Hold ? "Quedó expulsado" : "Ya puedes sacarlo");
                     m_tarjeta->estado = "Expulsado"; m_tarjeta->tono = Ambar; m_tarjeta->total = 0;
-                    m_tarjeta->pista("Ya puedes sacarlo.");
+                    m_tarjeta->pista(m_accion == nexus_eject::Hold ? "Se queda así." : "Ya puedes sacarlo.");
                     m_nonce = 0; m_listo = ahora; m_ocultar = false;
                 }
             } else if (ahora - m_desde > 30000) {
-                Exp("Sin respuesta");
+                Resp("Sin respuesta");
                 m_nota->setText("No hubo respuesta. Vuelve a intentar\nen unos segundos.");
                 m_nonce = 0;
             }
@@ -520,13 +548,14 @@ public:
             nexus_eject::Snapshot ej{};
             if (LeerEstadoExpulsion(ej) && ej.ack == m_nonce_volver) {
                 Vol(ej.ack_result ? "No se pudo" : "Montando…");
-                if (ej.ack_result) m_nota->setText("No se pudo volver a conectar:\nsácalo y vuelve a ponerlo.");
+                if (!ej.ack_result) { m_nota->setText(NotaNormal); Exp(""); Ret(""); }
+                else m_nota->setText("No se pudo volver a conectar:\nsácalo y vuelve a ponerlo.");
                 m_nonce_volver = 0; m_listo = 0;
             } else if (ahora - m_desde_volver > 15000) { Vol("Sin respuesta"); m_nota->setText("No hubo respuesta. Vuelve a intentar\nen unos segundos."); m_nonce_volver = 0; }
         } else if (m_st.mounted && m_st.ready && m_volver) {
             Vol("");
         }
-        if (m_listo && ahora - m_listo > 20000) { Exp(""); m_listo = 0; }
+        if (m_listo && ahora - m_listo > 20000) { Exp(""); Ret(""); m_listo = 0; }
         if (m_tarjeta->alto(m_tarjeta->total != 0) && m_tarjeta->getParent()) m_tarjeta->getParent()->invalidate();
     }
 };
