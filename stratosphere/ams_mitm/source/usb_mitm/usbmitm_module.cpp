@@ -3247,6 +3247,7 @@ namespace ams::mitm::usb_storage {
                 "metadata_route_enabled=%u\n"
                 "build_id=%s\n"
                 "usb_eject_owner_logging=1\n"
+                "eject_held=%u\n"
                 "io_read_cache_slots=8\n"
                 "io_same_drive_cache=S1\n"
                 "io_performance=S2\n"
@@ -3431,6 +3432,7 @@ namespace ams::mitm::usb_storage {
                 ncm::IsUsbContentNativePathEnabled() ? 1u : 0u,
                 ncm::IsUsbContentMetadataRouteEnabled() ? 1u : 0u,
                 BuildId,
+                g_storage_service.IsEjectHeld() ? 1u : 0u,
                 static_cast<unsigned long long>(usb::io_diagnostics::file_opens.load()),
                 static_cast<unsigned long long>(usb::io_diagnostics::read_hits.load()),
                 static_cast<unsigned long long>(usb::io_diagnostics::write_hits.load()),

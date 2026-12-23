@@ -1401,6 +1401,14 @@ namespace ams::usb::storage {
         m_status.writable=0;
         R_SUCCEED();
     }
+    Result Service::HoldAfterEject() {
+        std::scoped_lock lk(m_mutex);
+        R_UNLESS(m_eject.Hold(),usb::ResultOperationDenied());
+        R_SUCCEED();
+    }
+    bool Service::IsEjectHeld() const {
+        std::scoped_lock lk(m_mutex); return m_eject.Held();
+    }
     Result Service::ResumeAfterEject() {
         R_TRY(BeginSystemOperation());
         ON_SCOPE_EXIT { EndSystemOperation(); };
@@ -1522,6 +1530,7 @@ namespace ams::usb::storage {
     }
 
     bool Service::ProcessEject() {
+        bool held = false;
         {
             std::scoped_lock lk(m_mutex);
             if(!m_eject.Blocked()) return false;
@@ -1543,11 +1552,20 @@ namespace ams::usb::storage {
             if(m_eject.Get().phase==eject::Phase::Safe) {
                 // OQB: sigue expulsado mientras el USB esté puesto. Cuando lo sacan,
                 // se vuelve a esperar uno nuevo (se monta solo al conectarlo otra vez).
+                // Con «Dejar expulsado» no se pregunta nada: si otra app toma el USB, la
+                // lista de disponibles queda vacía y parecería que lo sacaron.
+                held = m_eject.Held();
                 static u64 s_last_presence_check_ns = 0;
                 const u64 now = impl::UsbNowNs();
-                if (now - s_last_presence_check_ns < 2000000000ULL) return true;
-                s_last_presence_check_ns = now;
+                if (!held) {
+                    if (now - s_last_presence_check_ns < 2000000000ULL) return true;
+                    s_last_presence_check_ns = now;
+                }
             } else if(m_eject.Get().phase!=eject::Phase::Pending) return true;
+        }
+        if (held) {
+            if (m_client.IsInitialized()) static_cast<void>(m_client.Finalize());
+            return true;
         }
         if(m_eject.Get().phase==eject::Phase::Safe) {
             // Solo se pregunta qué interfaces hay disponibles: no se toma ni se lee el USB.
@@ -1564,7 +1582,7 @@ namespace ams::usb::storage {
             if (count > 0) return true; // todavía conectado: se queda expulsado
             static_cast<void>(m_client.Finalize());
             std::scoped_lock lk(m_mutex);
-            if (!m_eject.Resume()) return true;
+            if (m_eject.Held() || !m_eject.Resume()) return true;
             if (!m_reconnect_requested) io_diagnostics::reconnect_requests.fetch_add(1, std::memory_order_relaxed);
             m_reconnect_requested=true;
             m_status.state=State::Starting;
@@ -2361,6 +2379,8 @@ namespace ams::usb::storage {
     eject::Status Service::GetEjectStatus() const { return {}; }
     Result Service::RequestEject(u64,u64,eject::Attempt &attempt) { attempt.check = "unsupported_platform"; R_THROW(usb::ResultOperationDenied()); }
     Result Service::ResumeAfterEject() { R_THROW(usb::ResultOperationDenied()); }
+    Result Service::HoldAfterEject() { R_THROW(usb::ResultOperationDenied()); }
+    bool Service::IsEjectHeld() const { return false; }
     Result Service::ControlKeepAliveTest(NexusUsbKeepAliveStatus *, u64, const NexusUsbKeepAliveRequest &) { R_THROW(usb::ResultOperationDenied()); }
     Result Service::ControlWriteTransferTest(NexusUsbWriteTransferStatus *, u64, const NexusUsbWriteTransferRequest &) { R_THROW(usb::ResultOperationDenied()); }
     Result Service::ControlCompletionProbeTest(NexusUsbCompletionProbeStatus *, u64, const NexusUsbCompletionProbeRequest &) { R_THROW(usb::ResultOperationDenied()); }

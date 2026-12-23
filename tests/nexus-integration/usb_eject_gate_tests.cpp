@@ -27,4 +27,18 @@ static void OnlyFailedRecovers(){
     CHECK(!safe.RecoverFromFailure()&&safe.Get().phase==Phase::Safe&&safe.Resume()&&!safe.Blocked());
     Gate busy;busy.NewGeneration(3);CHECK(busy.Acquire(3)&&!busy.Request(1,3));busy.Release(3);CHECK(busy.Request(1,3));
 }
-int main(){FailedEjectRecovers();OnlyFailedRecovers();std::printf("PASS %u eject gate checks\n",checks);return 0;}
+// «Dejar expulsado»: se mantiene hasta Resume, y un fallo o un pedido nuevo no lo heredan.
+static void HoldLastsUntilResume(){
+    Gate g;g.NewGeneration(4);
+    CHECK(!g.Hold()&&!g.Held());
+    CHECK(g.Request(1,4)&&g.Hold()&&g.Held());
+    g.At(Stage::Unmount);g.NewGeneration(5);g.Complete();
+    CHECK(g.Held()&&g.Get().phase==Phase::Safe&&g.Blocked());
+    CHECK(g.Resume()&&!g.Held()&&!g.Blocked());
+    CHECK(g.Request(2,5));g.Complete();
+    CHECK(!g.Held()&&g.Hold()&&g.Held());
+    CHECK(g.Resume());
+    CHECK(g.Request(3,5)&&g.Hold());g.Fail(0x99);
+    CHECK(g.RecoverFromFailure()&&!g.Held());
+}
+int main(){FailedEjectRecovers();OnlyFailedRecovers();HoldLastsUntilResume();std::printf("PASS %u eject gate checks\n",checks);return 0;}

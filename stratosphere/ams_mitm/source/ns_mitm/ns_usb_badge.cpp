@@ -115,6 +115,32 @@ namespace {
         return Apply(client,id,buffer,size,variant);
     }
 
+    // El juego está en un USB que no está puesto y la consola ya no tiene su nombre
+    // ni su ícono: se usa la copia que guardó Nexus Manager. 0 = no hay copia.
+    u32 Remembered(ncm::ProgramId client,ncm::ProgramId id,const sf::OutBuffer &buffer,u8 variant,u32* flags) {
+        if(client!=ncm::SystemAppletId::Qlaunch || !nexus_badge::Title(id.value) || variant>1)return 0;
+        char path[96];
+        util::SNPrintf(path,sizeof(path),"%s/%016llx-%u.ctl",nexus_badge::ControlDirectory,static_cast<unsigned long long>(id.value),variant);
+        std::scoped_lock lock(g_badge_mutex);
+        FsFile file{};
+        if(R_FAILED(mitm::fs::OpenSdFile(&file,path,FsOpenMode_Read)))return 0;
+        ON_SCOPE_EXIT {fsFileClose(&file);};
+        s64 length{};u64 got{};nexus_badge::ControlHeader h{};
+        if(R_FAILED(fsFileGetSize(&file,&length)) || length<static_cast<s64>(sizeof(h)) ||
+            R_FAILED(fsFileRead(&file,0,&h,sizeof(h),FsReadOption_None,&got)) || got!=sizeof(h) ||
+            !nexus_badge::ValidControl(h,id.value,variant,static_cast<size_t>(length)) || h.size>buffer.GetSize())return 0;
+        auto* base=static_cast<u8*>(buffer.GetPointer());
+        for(u32 at=0;at<h.size;) {
+            const u32 n=std::min<u32>(h.size-at,sizeof(g_badge_jpeg));
+            if(R_FAILED(fsFileRead(&file,sizeof(h)+at,g_badge_jpeg,n,FsReadOption_None,&got)) || got!=n)return 0;
+            std::memcpy(base+at,g_badge_jpeg,n);at+=n;
+        }
+        u8 digest[32];crypto::GenerateSha256Hash(digest,sizeof(digest),base,h.size);
+        if(std::memcmp(digest,h.hash,sizeof(digest))!=0)return 0;
+        if(flags){flags[0]=h.flags[0];flags[1]=h.flags[1];}
+        return h.size;
+    }
+
     struct Request {u8 source,flag,index,pad[5];u64 id;};
     static_assert(sizeof(Request)==16);
 }
@@ -123,7 +149,12 @@ Result NsControlDataTraceMitmService::GetBadgeControlData(u8 source,ncm::Program
     const auto call=handoff::Next();handoff::Record(call,id,0,0,"control-send");
     const Result rc=serviceDispatchInOut(m_forward_service.get(),0,in,out,
         .buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_Out},.buffers={{buffer.GetPointer(),buffer.GetSize()}});
-    handoff::Record(call,id,0,0,"control-return",rc);R_TRY(rc);
+    handoff::Record(call,id,0,0,"control-return",rc);
+    if(R_FAILED(rc)) {
+        out=Remembered(m_client_info.program_id,id,buffer,0,nullptr);
+        if(!out)R_THROW(rc);
+        handoff::Record(call,id,0,0,"control-remembered");
+    }
     handoff::Record(call,id,0,0,"badge-begin");
     size.SetValue(ApplyAll(m_client_info.program_id,id,buffer,out,0));
     handoff::Record(call,id,0,0,"badge-end");R_SUCCEED();
@@ -145,7 +176,12 @@ Result NsControlDataTraceMitmService::GetBadgeControlData3(u8 source,u8 flag,ncm
     const auto call=handoff::Next();handoff::Record(call,id,19,0,"control-send");
     const Result rc=serviceDispatchInOut(m_forward_service.get(),19,in,out,
         .buffer_attrs={SfBufferAttr_HipcMapAlias|SfBufferAttr_Out},.buffers={{buffer.GetPointer(),buffer.GetSize()}});
-    handoff::Record(call,id,19,0,"control-return",rc);R_TRY(rc);
+    handoff::Record(call,id,19,0,"control-return",rc);
+    if(R_FAILED(rc)) {
+        out.size=Remembered(m_client_info.program_id,id,buffer,flag,out.flags);
+        if(!out.size)R_THROW(rc);
+        handoff::Record(call,id,19,0,"control-remembered");
+    }
     handoff::Record(call,id,19,0,"badge-begin");
     out.size=ApplyAll(m_client_info.program_id,id,buffer,out.size,flag);
     reply.SetValue(out);handoff::Record(call,id,19,0,"badge-end");R_SUCCEED();

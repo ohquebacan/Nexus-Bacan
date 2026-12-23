@@ -194,6 +194,8 @@ namespace ams::usb::storage {
             eject::Status GetEjectStatus() const;
             Result RequestEject(u64 request, u64 generation, eject::Attempt &attempt);
             Result ResumeAfterEject();
+            Result HoldAfterEject();
+            bool IsEjectHeld() const;
             Result ControlKeepAliveTest(NexusUsbKeepAliveStatus *out, u64 caller_pid, const NexusUsbKeepAliveRequest &request);
             Result ControlWriteTransferTest(NexusUsbWriteTransferStatus *out, u64 caller_pid, const NexusUsbWriteTransferRequest &request);
             Result ControlCompletionProbeTest(NexusUsbCompletionProbeStatus *out, u64 caller_pid, const NexusUsbCompletionProbeRequest &request);

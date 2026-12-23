@@ -16,9 +16,17 @@ namespace ams::usb::eject {
     // between two reads/writes on an open file. Old-media releases are ignored.
     class Gate {
         Status value{};
+        // OQB: expulsado a mano hasta «Volver a conectar». Otra app puede tomar el
+        // disco sin que se confunda con que lo sacaron.
+        bool held{};
     public:
         Status Get() const { return value; }
         bool Blocked() const { return value.phase != Phase::Online; }
+        bool Held() const { return held; }
+        bool Hold() {
+            if (value.phase!=Phase::Pending && value.phase!=Phase::Flushing && value.phase!=Phase::Safe) return false;
+            held=true; return true;
+        }
         void NewGeneration(uint64_t generation) { value.generation=generation; value.handles=0; }
         bool Acquire(uint64_t generation) {
             if (Blocked() || generation==0 || generation!=value.generation || value.handles==UINT32_MAX) return false;
@@ -36,6 +44,7 @@ namespace ams::usb::eject {
         void Complete() { value.result=0; value.stage=Stage::Complete; value.phase=Phase::Safe; }
         bool Resume() {
             if(value.phase!=Phase::Safe) return false;
+            held=false;
             value.phase=Phase::Online; value.stage=Stage::None; value.result=0; value.request=0; return true;
         }
         // A failed eject used to stay Blocked() for the whole boot, so every
@@ -43,6 +52,7 @@ namespace ams::usb::eject {
         // Online for a full remount; the failure code stays visible.
         bool RecoverFromFailure() {
             if(value.phase!=Phase::Failed) return false;
+            held=false;
             value.phase=Phase::Online; value.stage=Stage::None; value.request=0; return true;
         }
     };

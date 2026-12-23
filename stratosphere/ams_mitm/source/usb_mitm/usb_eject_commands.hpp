@@ -167,6 +167,7 @@ void ApplyEjectCommand() {
             static_cast<void>(ams::mitm::fs::PurgeUnreferencedLayeredRomfsStorages());
             g_eject_ack=g_eject_pending.nonce;
             g_eject_ack_result=g_storage_service.RequestEject(g_eject_pending.nonce,g_eject_pending.generation,attempt).GetValue();
+            if(!g_eject_ack_result && g_eject_pending.action==nexus_eject::Hold) static_cast<void>(g_storage_service.HoldAfterEject());
             FormatEjectAttempt(attempt, g_eject_pending, now);
             g_eject_pending={};
         }
@@ -180,8 +181,19 @@ void ApplyEjectCommand() {
     const auto deleted=mitm::fs::DeleteAtmosphereSdFile(EjectCommandPath);
     if(R_FAILED(deleted) || R_FAILED(size_rc) || R_FAILED(rc) || size!=sizeof(request) || read!=sizeof(request)) return;
     if(!nexus_eject::Valid(request,g_eject_boot,now) || request.nonce==g_eject_ack || request.nonce==g_eject_pending.nonce) return;
+    // «Dejar expulsado» sobre un USB que ya se expulsó: solo cambia que no vuelva solo.
+    if(request.action==nexus_eject::Hold) {
+        const auto snapshot=g_storage_service.GetEjectStatus();
+        if(snapshot.phase==usb::eject::Phase::Safe) {
+            g_eject_pending={};
+            g_eject_ack=request.nonce;
+            g_eject_ack_result=request.generation==snapshot.generation
+                ? g_storage_service.HoldAfterEject().GetValue() : usb::ResultMediaChanged().GetValue();
+            return;
+        }
+    }
     usb::eject::Attempt espera{};
-    if(request.action==nexus_eject::Eject && !UsbLaunchInUse(espera) && ApplicationOrAlbumInUse(espera)) {
+    if(request.action!=nexus_eject::Resume && !UsbLaunchInUse(espera) && ApplicationOrAlbumInUse(espera)) {
         g_eject_pending=request;g_eject_pending_since=now;
         return;
     }
@@ -195,7 +207,7 @@ void ApplyEjectCommand() {
     }
     // OQB: un juego con mods deja su capa de RomFS en caché con el archivo del
     // USB abierto aunque ya se haya cerrado; se sueltan las que nadie usa.
-    if (request.action==nexus_eject::Eject) static_cast<void>(ams::mitm::fs::PurgeUnreferencedLayeredRomfsStorages());
+    static_cast<void>(ams::mitm::fs::PurgeUnreferencedLayeredRomfsStorages());
     // The panel also refuses running application/Album processes. Backend
     // ownership checks independently protect USB launch/virtual-SD lifetimes.
     usb::eject::Attempt attempt{};
@@ -204,6 +216,7 @@ void ApplyEjectCommand() {
         g_eject_ack_result = usb::ResultResourceBusy().GetValue();
     } else {
         g_eject_ack_result = g_storage_service.RequestEject(request.nonce, request.generation, attempt).GetValue();
+        if (!g_eject_ack_result && request.action == nexus_eject::Hold) static_cast<void>(g_storage_service.HoldAfterEject());
     }
     FormatEjectAttempt(attempt, request, now);
 }
