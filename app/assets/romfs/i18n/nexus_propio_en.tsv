@@ -896,3 +896,33 @@ Conecta el USB donde están para jugarlos.	Connect the USB drive that has them t
 OTRO USB	OTHER USB
 No está en este USB · conecta el suyo	Not on this USB drive · connect its own
 No está en el USB conectado. Lo más probable es que esté en otro: conéctalo para jugarlo. Si lo borraste de ese USB, vuelve a instalarlo.	Not on the connected USB drive. It is most likely on another one: connect it to play. If you deleted it from that drive, install it again.
+Estante	Shelf
+ESTANTE	SHELF
+Jugar	Play
+Volver a jugar	Play again
+Sacar	Eject
+Se abre cuando el USB está conectado	Opens when the USB drive is connected
+Está en otro USB · conéctalo para jugarlo	On another USB drive · connect it to play
+Está en la ranura	In the slot
+Ranura libre	Empty slot
+Ambiente	Scene
+Abrir igual	Open anyway
+El juego base	The base game
+La actualización	The update
+A este juego le faltan partes	This game has missing parts
+Están registradas en la consola, pero sus archivos no están completos en el USB. Puede que la consola no lo abra. Para arreglarlo, vuelve a agregarlo con «NSP y XCI desde USB».	They are registered on the console, but their files are not complete on the USB drive. The console may refuse to open it. To fix it, add it again with “NSP and XCI from USB”.
+Clásico	Classic
+Clásico realista	Realistic classic
+Neón realista	Realistic neon
+Movimiento	Motion
+Fila	Row
+¡Fium!	Whoosh!
+Abanico	Fan
+Rueda	Wheel
+Diagonal	Diagonal
+Girar	Turn
+Conecta el USB para jugar	Connect the USB drive to play
+Abriendo %s…	Opening %s…
+No se pudo abrir el juego. Ábrelo desde el HOME.	Could not open the game. Open it from HOME.
+La consola no abrió el juego. Ábrelo desde el HOME.	The console did not open the game. Open it from HOME.
+Tus juegos de Direct Play ya no están en el HOME.	Your Direct Play games are no longer on HOME.

@@ -3,8 +3,10 @@ if(NOT DEFINED SOURCE_DIR OR NOT DEFINED DEST OR NOT DEST MATCHES "/usbloader-ro
     message(FATAL_ERROR "Expected an explicit generated usbloader-romfs directory")
 endif()
 file(MAKE_DIRECTORY "${DEST}/themes")
-file(COPY "${SOURCE_DIR}/assets/usb-loader-icon.jpg" "${SOURCE_DIR}/assets/romfs/logo-nexus.png" "${SOURCE_DIR}/assets/romfs/logo-oqb.png" "${SOURCE_DIR}/assets/romfs/insignia-usb.png" DESTINATION "${DEST}")
+file(COPY "${SOURCE_DIR}/assets/usb-loader-icon.jpg" "${SOURCE_DIR}/assets/romfs/logo-nexus.png" "${SOURCE_DIR}/assets/romfs/logo-oqb.png" "${SOURCE_DIR}/assets/romfs/insignia-usb.png" "${SOURCE_DIR}/assets/romfs/cartucho.png" DESTINATION "${DEST}")
 file(COPY "${SOURCE_DIR}/assets/usb-loader-icon.jpg" DESTINATION "${DEST}")
+# Nexus Bacán: las fotos y piezas de los ambientes realistas del Estante.
+file(COPY "${SOURCE_DIR}/assets/romfs/estante" DESTINATION "${DEST}")
 # Clean the retired integrated installer from incremental Manager builds.
 file(REMOVE "${DEST}/nexus-hats/hats-installer.bin" "${DEST}/nexus-hats/hekate_ipl_mod.ini" "${DEST}/nexus-hats/nexus-exclusions.json")
 foreach(folder certs theme i18n fonts)

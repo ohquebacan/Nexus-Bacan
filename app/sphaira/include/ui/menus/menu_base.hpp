@@ -36,6 +36,9 @@ struct MenuBase : Widget {
     virtual void Draw(NVGcontext* vg, Theme* theme);
     void OnFocusGained() override;
     void OnFocusLost() override;
+    // Una pantalla con su propio fondo lo dibuja aquí, detrás de la cabecera, y devuelve
+    // verdadero: entonces no van el color liso ni las dos líneas.
+    virtual bool DibujarFondo(NVGcontext*) { return false; }
 
     auto IsMenu() const -> bool override {
         return true;

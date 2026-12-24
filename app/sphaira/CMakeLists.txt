@@ -133,6 +133,10 @@ add_executable(sphaira
     source/nexus/mods_core.cpp
     source/ui/menus/nexus_mods_menu.cpp
     source/ui/menus/nexus_menu.cpp
+    source/ui/menus/estante_menu.cpp
+    source/ui/nexus_estante.cpp
+    source/ui/nexus_estante_ambientes.cpp
+    source/ui/nexus_estante_giro.cpp
     source/ui/menus/main_menu.cpp
     source/ui/menus/menu_base.cpp
 

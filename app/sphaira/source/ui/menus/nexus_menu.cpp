@@ -16,6 +16,7 @@
 #include "ui/menus/nexus_menu.hpp"
 #include "ui/menus/manager_tools_menu.hpp"
 #include "ui/menus/extended_tools_menu.hpp"
+#include "ui/menus/estante_menu.hpp"
 #include "ui/nvg_util.hpp"
 #include "ui/nexus_layout.hpp"
 #include "ui/nexus_library.hpp"
@@ -533,7 +534,7 @@ void Menu::SugWorker(void* arg){
         std::set<u64> fuera;
         if(ok)for(const u64 id:m->dp_ids_hilo){
             if(m->sug_stop)break;
-            nexusapp::Game g;if(R_SUCCEEDED(nexusapp::InspectGameQuiet(id,g))&&g.otro_usb)fuera.insert(id);
+            nexusapp::Game g;if(R_SUCCEEDED(nexusapp::InspectGameQuiet(id,g))&&g.EnOtroUsb())fuera.insert(id);
         }
         // Los que no están instalados primero, después por nombre.
         std::stable_sort(en_usb.begin(),en_usb.end(),[](const DpEnUsb& a,const DpEnUsb& b){return a.instalado!=b.instalado?!a.instalado:nexus::files::Fold(a.nombre)<nexus::files::Fold(b.nombre);});
@@ -676,6 +677,22 @@ void Menu::EsperarRevision(int orden){
     App::Push<PantallaEspera>([this](u32& h,u32& n){h=sug_hechos;n=sug_total;},
         [this]{return bool(sug_listo_hilo)||!sug_running;},
         [this,orden]{RecogerRevision();if(sug_listo)AbrirLiberar(orden);});
+}
+// Lo que dejó el hilo que mira el USB (los juegos de Direct Play, cuánto pesan y cuáles son de otro USB).
+void Menu::RecogerDp(){
+    dp_listo_hilo=false;
+    mutexLock(&sug_mutex);
+    if(!dp_juegos_out.empty()){auto j=std::move(dp_juegos_out);dp_juegos_out.clear();GuardarJuegosDp(j);}
+    else if(!dp_juegos_archivo&&!dp_agregados.empty())GuardarJuegosDp({});
+    jugados=std::move(jugados_out);jugados_out.clear();
+    medias_n=medias_n_out;medias_b=medias_b_out;ocultos_n=ocultos_n_out;carpetas_info=std::move(carpetas_info_out);
+    juegos_consola=juegos_consola_out;dp_fuera=std::move(dp_fuera_out);dp_fuera_out.clear();
+    if(dp_ok_out){dp_nuevos=std::move(dp_out);dp_gen=dp_gen_out;dp_paquetes=dp_paquetes_out;dp_usb=std::move(dp_usb_out);}
+    else{dp_nuevos.clear();dp_paquetes=0;dp_usb.clear();}
+    mutexUnlock(&sug_mutex);
+    dp_listo=true;actions_dirty=true;
+    // Nombres y portadas desde ya: no esperan a que termine la revisión de la SD.
+    if(!title_service_ready&&R_SUCCEEDED(title::Init()))title_service_ready=true;
 }
 void Menu::DetenerSugerencia(){
     if(!sug_running)return;
@@ -1012,6 +1029,68 @@ void Menu::AbrirJugarUsb(){
     sb->Add<SidebarEntryCallback>(TR("Elegir en el USB"),[this]{OpenDirectNsp();},true,
         TR("Abre las carpetas del USB para elegir archivos o la carpeta de un juego."));
     App::Push(std::move(sb));
+}
+// Lo que pesa en el USB un juego de Direct Play, con su actualización y DLC (0 si no se sabe).
+u64 Menu::PesoDp(u64 id,const std::string& nombre) const{
+    for(const auto& d:dp_usb)if(d.id==id)return d.bytes;
+    // El archivo no trae el ID: por el nombre, y solo si coincide uno.
+    const auto simple=[](const std::string& t){std::string o;for(char c:t){if(c>='A'&&c<='Z')c+=32;if((c>='a'&&c<='z')||(c>='0'&&c<='9'))o+=c;}return o;};
+    const auto n=simple(nombre);u64 bytes=0;size_t hay=0;
+    if(n.size()>=4)for(const auto& d:dp_usb){
+        if(d.id)continue;
+        if(simple(d.nombre)==n){bytes=d.bytes;++hay;}
+    }
+    return hay==1?bytes:0;
+}
+void Menu::AbrirEstante(){
+    if(App::IsApplet()){Report(nexus::Unavailable,"Open Nexus Manager in full-memory mode (hold R while starting a game), not through Album.");return;}
+    if(!title_service_ready&&R_SUCCEEDED(title::Init()))title_service_ready=true;
+    // Los que se borraron en Configuración siguen en la lista guardada, pero ya no se abren.
+    const auto en_consola=IdsEnConsola();
+    const auto nombre=[this](u64 id){
+        if(title_service_ready&&title_requested.insert(id).second)title::PushAsync(id);
+        auto n=NombreSug(id);
+        char t[17];std::snprintf(t,sizeof(t),"%016lX",id);
+        if(n!=t)return n;
+        const auto* r=title_service_ready?title::GetAsync(id):nullptr;
+        return r&&r->status==title::NacpLoadStatus::Error?n:std::string{};
+    };
+    estantemenu::Datos d;
+    for(const u64 id:dp_juegos){
+        if(!en_consola.empty()&&!en_consola.contains(id))continue;
+        nexusapp::Game g;g.id=id;g.name=nombre(id);
+        d.juegos.push_back({id,g.name,TipoDp(g),PesoDp(id,g.name),dp_fuera.contains(id)});
+    }
+    if(d.juegos.empty()){App::Notify(TR("Tus juegos de Direct Play ya no están en el HOME."));return;}
+    d.nombre=nombre;
+    d.portada=[this](NVGcontext* vg,float x,float y,float s,u64 id,float radio){Portada(vg,x,y,s,id,radio);};
+    d.imagen=[this](u64 id){return IconoSug(id);};
+    // La revisión del USB puede terminar con el Estante ya abierto: trae el peso y si está en otro USB.
+    d.al_dia=[this](std::vector<estante::Juego>& juegos,bool siempre){
+        if(dp_listo_hilo)RecogerDp();else if(!siempre)return;
+        for(auto& j:juegos){j.fuera=dp_fuera.contains(j.id);if(const u64 b=PesoDp(j.id,j.nombre))j.bytes=b;}
+    };
+    d.preparar=[this](u64 id)->estantemenu::Datos::Aviso{
+        DetenerSugerencia();   // abrir el juego cierra Nexus: que no quede leyendo el USB
+        nexusapp::Game g;
+        if(R_FAILED(nexusapp::InspectGameQuiet(id,g))||g.ausentes.empty())return {};
+        for(const auto& a:g.ausentes)nexus::Log("estante-falta-parte",0,a.id);
+        if(!g.programa_presente){
+            if(g.usb_sin_conectar&&!g.otro_usb)return {TR("Conecta el USB primero.")};
+            if(g.EnOtroUsb())return {TR("No está en el USB conectado. Lo más probable es que esté en otro: conéctalo para jugarlo. Si lo borraste de ese USB, vuelve a instalarlo.")};
+        }
+        // Está a medias: la consola suele rechazarlo con un código que no explica nada.
+        std::string partes;size_t dlc=0;
+        const auto suma=[&](const std::string& t){partes+="\n· "+t;};
+        for(const auto& a:g.ausentes){
+            if(a.tipo==NcmContentMetaType_Application)suma(TR("El juego base"));
+            else if(a.tipo==NcmContentMetaType_Patch)suma(TR("La actualización"));
+            else ++dlc;
+        }
+        if(dlc)suma("DLC: "+std::to_string(dlc));
+        return {std::string(TR("A este juego le faltan partes"))+"\n"+partes+"\n\n"+TR("Están registradas en la consola, pero sus archivos no están completos en el USB. Puede que la consola no lo abra. Para arreglarlo, vuelve a agregarlo con «NSP y XCI desde USB»."),true};
+    };
+    App::Push<estantemenu::Menu>(std::move(d));
 }
 void Menu::InstalarPortsUsb(const std::vector<nexus::batch::Entry>& ports,u64 gen){
     std::vector<nexus::batch::Entry> ok;
@@ -2364,7 +2443,8 @@ void Menu::SetupActions(){
         SetAction(Button::START,Action{"Remaining",[this]{ReviewBatch();}});
     }else{
         // Sin USB, X sigue explicando qué hacer, pero no se anuncia abajo.
-        if(page==Page::Home)SetAction(Button::X,GetPolledData().usb_state==1?Action{TR("Ver el USB"),[this]{if(GetPolledData().usb_state==1&&!App::IsApplet())OpenDirectNsp();else AbrirJugarUsb();}}:Action{[this]{AbrirJugarUsb();}});
+        if(page==Page::Home&&HayEstante())SetAction(Button::X,Action{TR("Estante"),[this]{AbrirEstante();}});
+        else if(page==Page::Home)SetAction(Button::X,GetPolledData().usb_state==1?Action{TR("Ver el USB"),[this]{if(GetPolledData().usb_state==1&&!App::IsApplet())OpenDirectNsp();else AbrirJugarUsb();}}:Action{[this]{AbrirJugarUsb();}});
         else SetAction(Button::X,page==Page::More?Action{[this]{Refresh();}}:Action{"Refresh",[this]{Refresh();}});
         if(page!=Page::More)SetAction(Button::SELECT,Action{"Help & options",[this]{Updates();}});
         SetAction(Button::START,Action{"Exit",App::Exit});
@@ -3283,21 +3363,7 @@ void Menu::Update(Controller* c,TouchInfo* touch){
     }
     // Sugerencia de Inicio: se revisa en segundo plano mientras se ve Inicio.
     RecogerRevision();
-    if(dp_listo_hilo){
-        dp_listo_hilo=false;
-        mutexLock(&sug_mutex);
-        if(!dp_juegos_out.empty()){auto j=std::move(dp_juegos_out);dp_juegos_out.clear();GuardarJuegosDp(j);}
-        else if(!dp_juegos_archivo&&!dp_agregados.empty())GuardarJuegosDp({});
-        jugados=std::move(jugados_out);jugados_out.clear();
-        medias_n=medias_n_out;medias_b=medias_b_out;ocultos_n=ocultos_n_out;carpetas_info=std::move(carpetas_info_out);
-        juegos_consola=juegos_consola_out;dp_fuera=std::move(dp_fuera_out);dp_fuera_out.clear();
-        if(dp_ok_out){dp_nuevos=std::move(dp_out);dp_gen=dp_gen_out;dp_paquetes=dp_paquetes_out;dp_usb=std::move(dp_usb_out);}
-        else{dp_nuevos.clear();dp_paquetes=0;dp_usb.clear();}
-        mutexUnlock(&sug_mutex);
-        dp_listo=true;actions_dirty=true;
-        // Nombres y portadas desde ya: no esperan a que termine la revisión de la SD.
-        if(!title_service_ready&&R_SUCCEEDED(title::Init()))title_service_ready=true;
-    }
+    if(dp_listo_hilo)RecogerDp();
     {   // Al volver a conectar el USB se revisa de nuevo (cambia qué juegos están fuera de la SD).
         const auto usb=GetPolledData().usb_state;
         if(usb!=1&&(!dp_nuevos.empty()||dp_paquetes)){dp_nuevos.clear();dp_paquetes=0;dp_usb.clear();actions_dirty=true;}

@@ -30,7 +30,9 @@ constexpr std::array buttons = {
     std::pair{Button::START, "\uE0EF"},
     std::pair{Button::SELECT, "\uE0F0"},
     // std::pair{Button::LS, "\uE101"},
-    // std::pair{Button::RS, "\uE102"},
+    std::pair{Button::RS_ANY, "\uE102"},
+    std::pair{Button::DPAD_UP, "\uE0EB"},
+    std::pair{Button::DPAD_DOWN, "\uE0EC"},
     std::pair{Button::L3, "\uE104"},
     std::pair{Button::R3, "\uE105"},
 };

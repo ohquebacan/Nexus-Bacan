@@ -101,6 +101,7 @@ private:
     void RecogerRevision();
     void IniciarSugerencia();
     void DetenerSugerencia();
+    void RecogerDp();
     Sugerencia CalcularSugerencia() const;
     std::string NombreSug(u64 id) const;
     int IconoSug(u64 id);
@@ -169,6 +170,10 @@ private:
     void AgregarNuevosAlHome();
     void InstalarPortsUsb(const std::vector<nexus::batch::Entry>& ports,u64 gen);
     void AbrirJugarUsb();
+    // Los mismos juegos de Direct Play, como cartuchos (X en su tarjeta del Inicio).
+    bool HayEstante() const{return selected==1&&panel_sel<0&&!dp_juegos.empty();}
+    void AbrirEstante();
+    u64 PesoDp(u64 id,const std::string& nombre) const;
     void DibujarJugarUsb(NVGcontext* vg,const Vec4& r,bool grande,bool focus);
     void DibujarLiberarSd(NVGcontext* vg,const Vec4& r,bool grande,bool focus);
     void MoverVarios(std::vector<u64> ids);

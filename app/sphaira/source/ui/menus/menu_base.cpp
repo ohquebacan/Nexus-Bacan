@@ -120,7 +120,8 @@ void MenuBase::Update(Controller* controller,TouchInfo* touch){Widget::Update(co
 void MenuBase::Draw(NVGcontext* vg,Theme* theme){
     // Nexus Bacán: fondo plano del tema, sin la imagen violeta.
     gfx::drawRect(vg,0,0,1280,720,violet::Background());
-    gfx::drawRect(vg,30,98,1220,1,violet::Line());
+    const bool fondo_propio=DibujarFondo(vg);
+    if(!fondo_propio)gfx::drawRect(vg,30,98,1220,1,violet::Line());
     // Nexus Bacán: el logo (la U es un USB) en vez del nombre escrito.
     const float logo_w=violet::Logo(vg,50,22,58);
     if(App::IsApplet())gfx::drawText(vg,50+logo_w+20,44,15,violet::Gold(),TR("Memoria limitada: ábrela desde un juego"));
@@ -129,7 +130,7 @@ void MenuBase::Draw(NVGcontext* vg,Theme* theme){
     StorageCard(vg,810,TR("Consola"),p.emmc_valid,p.emmc_free,p.emmc_total,TR("No disponible"),violet::Circle());
     const char* const usb_states[]={TR("Revisando…"),TR("Conectado"),TR("Sin conectar"),TR("Falta el firmware"),TR("Error del disco")};
     StorageCard(vg,1020,"USB",p.usb_state==1,p.usb_free,p.usb_total,usb_states[std::min(p.usb_state,4u)],violet::Accent());
-    gfx::drawRect(vg,30,652,1220,1,violet::Line());
+    if(!fondo_propio)gfx::drawRect(vg,30,652,1220,1,violet::Line());
     Widget::Draw(vg,theme);
     m_scroll_sub_heading.Draw(vg,true,50,673,205,15,NVG_ALIGN_LEFT|NVG_ALIGN_TOP,violet::Lilac(),m_sub_heading);
 }

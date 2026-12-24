@@ -28,8 +28,14 @@ struct Game {
     bool usb_sin_conectar{};
     // Hay un USB conectado, pero no es donde está este juego (o su port).
     bool otro_usb{};
+    // El juego base o su actualización están completos en algún lugar conectado. Con esto,
+    // un DLC que falte no hace pasar todo el juego por ausente o de otro USB.
+    bool programa_presente{};
+    // Partes registradas cuyos archivos no están completos en ningún lugar conectado.
+    struct Ausente{u64 id{};NcmContentMetaType tipo{};};
+    std::vector<Ausente> ausentes;
     // Un acceso a un port del USB está instalado en la consola: cuenta el port, no el acceso.
-    bool EnOtroUsb() const{return otro_usb&&(usb_forwarder||(!bytes[0]&&!bytes[1]));}
+    bool EnOtroUsb() const{return otro_usb&&(usb_forwarder||(!bytes[0]&&!bytes[1]&&!programa_presente));}
     // Bytes de copias a medias en cada lugar (SD, consola, USB): restos de un movimiento cancelado.
     std::array<u64,3> restos{};
     // El juego base está solo en el USB, pero su actualización o DLC quedó completo

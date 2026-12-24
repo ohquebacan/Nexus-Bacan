@@ -1165,7 +1165,9 @@ static Result ScanGameDetails(ui::ProgressBox* p,std::vector<Game>& games,u64 on
                     if(record.key.type==NcmContentMetaType_Application && completo_en[2] && !completo_en[0])base_solo_usb=true;
                     if((record.key.type==NcmContentMetaType_Patch || record.key.type==NcmContentMetaType_AddOnContent) &&
                        completo_en[0] && !completo_en[2] && !incierto){sueltos_bytes+=bytes_en_sd;++sueltos_n;}
+                    if(completo && (record.key.type==NcmContentMetaType_Application || record.key.type==NcmContentMetaType_Patch))g.programa_presente=true;
                     if(!registrado || completo || incierto)continue;
+                    g.ausentes.push_back({record.key.id,NcmContentMetaType(record.key.type)});
                     // Va al USB según la tabla de ubicaciones y el USB no está: no falta, está desconectado.
                     // Con un USB puesto y ni un archivo del juego en él: es de otro USB, no está dañado.
                     if(ruta_vista && todo_en_ruta && (!usb_ok || !algo_presente)){g.usb_sin_conectar=true;g.otro_usb=usb_ok;continue;}
