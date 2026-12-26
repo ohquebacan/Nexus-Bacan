@@ -9,6 +9,7 @@ Se distribuye en [OQB-HATS-PACK](https://github.com/ohquebacan/OQB-HATS-PACK/rel
 | Rama | Qué es | Licencia |
 |---|---|---|
 | [`atmosphere`](../../tree/atmosphere) | Atmosphère con el soporte USB de Nexus (base NX2) y nuestros cambios (package3, `stratosphere.romfs`, `nexus-loader.kip`) | GPL-2.0 |
+| [`atmosphere-oc`](../../tree/atmosphere-oc) | La misma base con overclock, Horizon-OC 2.7.0 (`nexus-oc/`: `hoc.kip` y `exosphere.bin`) | GPL-2.0 |
 | [`manager`](../../tree/manager) | Nexus Manager Bacán (la app de la Switch), basado en Sphaira | GPL-3.0 |
 | [`overlay`](../../tree/overlay) | Overlay «Nexus Bacán» para Ultrahand/Tesla: estado del USB y expulsar con seguridad, hecho con libtesla | GPL-2.0 |
 
