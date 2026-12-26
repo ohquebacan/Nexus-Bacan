@@ -42,12 +42,18 @@ namespace ams::ldr {
 
         void SetLaunchedBootProgramImpl(ncm::ProgramId program_id) {
             for (size_t i = 0; i < MaxBootPrograms; ++i) {
+                /* OQB: with the separate Nexus loader, HOME is created there, so this loader */
+                /* never sees qlaunch and keeps recording for the whole session. Relaunching */
+                /* the same program must not use another entry. */
+                if (g_launched_boot_programs[i] == program_id) {
+                    return;
+                }
                 if (g_launched_boot_programs[i] == ncm::InvalidProgramId) {
                     g_launched_boot_programs[i] = program_id;
                     return;
                 }
             }
-            AMS_ABORT("Too many boot programs");
+            /* OQB: a full record is not worth a fatal error; boot is long over by then. */
         }
 
     }

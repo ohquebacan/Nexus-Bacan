@@ -75,6 +75,14 @@
                 "svcCreateProcess"                   : "0x79",
                 "svcCallSecureMonitor"               : "0x7F"
             }
+        }, {
+			"type":	"map",
+			"value":	{
+				"address":	"0x7000F000",
+				"is_ro":	false,
+				"size":	"0x00001000",
+				"is_io":	true
+			}
         }
     ]
 }
