@@ -61,6 +61,25 @@ namespace ams::nxboot {
         }
     }
 
+    bool LoadErrorWindowOverlay() {
+        fs::FileHandle file;
+        if (R_FAILED(fs::OpenFile(std::addressof(file), "sdmc:/atmosphere/package3", fs::OpenMode_Read))) {
+            return false;
+        }
+        ON_SCOPE_EXIT { fs::CloseFile(file); };
+
+        constexpr size_t Size = sizeof(ExternalPackage{}.ovl_ventana);
+        if (s64 size; R_FAILED(fs::GetFileSize(std::addressof(size), file)) || size != static_cast<s64>(ExternalPackageSize)) {
+            return false;
+        }
+        if (R_FAILED(fs::ReadFile(file, AMS_OFFSETOF(ExternalPackage, ovl_ventana), GetOverlayDestination(), Size))) {
+            return false;
+        }
+
+        const u32 *ovl = reinterpret_cast<const u32 *>(GetOverlayDestination());
+        return ovl[-3] != 0 && ovl[-3] == ovl[(Size / sizeof(u32)) - 1];
+    }
+
     void SaveMemoryTrainingOverlay() {
         if (fuse::GetSocType() == fuse::SocType_Erista) {
             /* NOTE: Erista does not do memory clock restoration. */

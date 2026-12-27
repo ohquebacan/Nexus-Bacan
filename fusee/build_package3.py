@@ -157,6 +157,8 @@ def main(argc, argv):
     mariko_mtc = get_overlay(fusee_program, 2)
     erista_hsh = hashlib.sha256(erista_mtc[:-4]).digest()[:4]
     mariko_hsh = hashlib.sha256(mariko_mtc[:-4]).digest()[:4]
+    ventana     = get_overlay(fusee_program, 3)[:0x12000]
+    ventana_hsh = hashlib.sha256(ventana[:-4]).digest()[:4]
     # Read other files
     exosphere    = read_file(os.path.join(ams_dir, 'exosphere/%s/exosphere.bin' % build_out_dir))
     warmboot     = read_file(os.path.join(ams_dir, 'exosphere/warmboot/%s/warmboot.bin' % build_boot_out_dir))
@@ -193,7 +195,10 @@ def main(argc, argv):
         # Write rebootstub
         f.write(pad(rebootstub, 0x1000))
         # Pad to 8 MB
-        f.write(b'\xCC' * (0x800000 - 0x7E1000))
+        # Write error window
+        f.write(ventana[:-4] + ventana_hsh)
+        # Write reserved
+        f.write(b'\xCC' * (0x800000 - 0x7F3000))
 
 
     return 0

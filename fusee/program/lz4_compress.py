@@ -25,7 +25,9 @@ def main(argc, argv):
     mariko_mtc = get_overlay(data, 2)
     erista_hsh = hashlib.sha256(erista_mtc[:-4]).digest()[:4]
     mariko_hsh = hashlib.sha256(mariko_mtc[:-4]).digest()[:4]
-    fusee_program = lz4_compress(data[:0x2B000 - 8] + erista_hsh + mariko_hsh + get_overlay(data, 0)[:0x11000])
+    ventana_hsh = hashlib.sha256(get_overlay(data, 3)[:0x12000 - 4]).digest()[:4]
+    assert data[0x2B000 - 12:0x2B000] == b'\x00' * 12
+    fusee_program = lz4_compress(data[:0x2B000 - 12] + ventana_hsh + erista_hsh + mariko_hsh + get_overlay(data, 0)[:0x11000])
     with open(argv[2], 'wb') as f:
         f.write(fusee_program)
 

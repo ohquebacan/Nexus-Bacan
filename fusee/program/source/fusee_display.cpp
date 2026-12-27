@@ -18,6 +18,7 @@
 #include "fusee_display.hpp"
 #include "fusee_print.hpp"
 #include "fusee_fatal.hpp"
+#include "fusee_overlay_manager.hpp"
 
 namespace ams::nxboot {
 
@@ -586,10 +587,20 @@ namespace ams::nxboot {
         return g_lcd_vendor;
     }
 
+    void VentanaError(u32 *frame_buffer, const ams::impl::FatalErrorContext *f_ctx, bool guardado);
+
     void ShowFatalError(const ams::impl::FatalErrorContext *f_ctx, const Result save_result) {
         /* If needed, initialize the display. */
         if (!IsDisplayInitialized()) {
             InitializeDisplay();
+        }
+
+        /* OQB: si no se puede cargar la ventana, queda el texto de siempre. */
+        if (LoadErrorWindowOverlay()) {
+            VentanaError(g_frame_buffer, f_ctx, R_SUCCEEDED(save_result));
+            hw::FlushDataCache(g_frame_buffer, FrameBufferSize);
+            ShowDisplay();
+            return;
         }
 
         /* Initialize the console. */

@@ -79,7 +79,8 @@ namespace ams::nxboot {
         u8 splash_screen_fb[FrameBufferSize]; /* 0x400000-0x7C0000 */
         u8 fusee[0x20000];                    /* 0x7C0000-0x7E0000 */
         u8 reboot_stub[0x1000];               /* 0x7E0000-0x7E1000 */
-        u8 reserved[0x1F000];                 /* 0x7E1000-0x800000 */
+        u8 ovl_ventana[0x12000];              /* 0x7E1000-0x7F3000 */
+        u8 reserved[0xD000];                  /* 0x7F3000-0x800000 */
     };
     static_assert(sizeof(ExternalPackage) == ExternalPackageSize);
 
