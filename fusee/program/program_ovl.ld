@@ -4,7 +4,7 @@ MEMORY
     main  : ORIGIN = 0x40001000, LENGTH = 0x2B000
     ovl   : ORIGIN = 0x4002C000, LENGTH = 0x14000
 
-    glob  : ORIGIN = ORIGIN(main), LENGTH = LENGTH(main) + LENGTH(ovl) * 3
+    glob  : ORIGIN = ORIGIN(main), LENGTH = LENGTH(main) + LENGTH(ovl) * 4
 }
 
 SECTIONS {
@@ -39,6 +39,18 @@ SECTIONS {
             fusee_mtc_mariko.o(SORT(.data*));
             fusee_mtc_mariko.o(SORT(.bss*));
             FILL(0x00000000)
+            . = ORIGIN(ovl) + LENGTH(ovl) - 1;
+            BYTE(0x00);
+        }
+        /* OQB: ventana de error. Termina antes de 0x4003E000, donde está la información del error. */
+        .ovl_ventana {
+            fusee_oqb_ventana.o(.text*);
+            fusee_oqb_ventana.o(SORT(.rodata*));
+            fusee_oqb_ventana.o(SORT(.data*));
+            fusee_oqb_ventana.o(SORT(.bss*));
+            FILL(0x00000000)
+            . = ORIGIN(ovl) + 0x12000 - 1;
+            BYTE(0x00);
             . = ORIGIN(ovl) + LENGTH(ovl) - 1;
             BYTE(0x00);
         }

@@ -18,6 +18,7 @@
 #include "fatal_save_context.hpp"
 #include "fatal_sound.hpp"
 #include "fatal_display.hpp"
+#include "fatal_oqb.hpp"
 
 namespace ams::secmon::fatal {
 
@@ -59,6 +60,11 @@ namespace ams::secmon::fatal {
             AMS_SECMON_LOG("Saved fatal error context to /atmosphere/fatal_reports/report_%016" PRIx64 ".bin!\n", f_ctx->report_identifier);
         } else {
             AMS_SECMON_LOG("Failed to save fatal error context: %08x\n", result.GetValue());
+        }
+
+        /* OQB: qué hay en la SD, para decir qué hacer. */
+        if (R_SUCCEEDED(result)) {
+            oqb::RevisarSd(f_ctx->program_id);
         }
 
         /* Ensure that i2c-1/i2c-5 are usable for communicating with the audio device/pmic. */

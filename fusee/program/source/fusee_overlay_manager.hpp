@@ -26,6 +26,9 @@ namespace ams::nxboot {
 
     void LoadOverlay(fs::FileHandle archive_file, OverlayId ovl);
 
+    /* OQB: devuelve false si package3 no trae la ventana de error de esta misma versión. */
+    bool LoadErrorWindowOverlay();
+
     void SaveMemoryTrainingOverlay();
     void RestoreMemoryTrainingOverlay();
     void RestoreSecureMonitorOverlay();
